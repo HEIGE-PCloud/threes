@@ -1,0 +1,4 @@
+#!/bin/sh
+# VS Code can start the server before it loads the workspace environment.
+cd "$(dirname "$0")/.." || exit 1
+exec direnv exec . rust-analyzer "$@"
