@@ -1,26 +1,32 @@
 use crate::block::Block;
 
+#[derive(Default, PartialEq, Debug)]
 pub struct Board {
-    board: [[Option<Block>; 4]; 4],
+    board: [[Option<Block>; Board::COLS]; Board::ROWS],
+}
+
+impl From<[[Option<Block>; 4]; 4]> for Board {
+    fn from(cells: [[Option<Block>; 4]; 4]) -> Self {
+        Board { board: cells }
+    }
 }
 
 impl Board {
-    pub fn contains(self, block: Block) -> bool {
-        for row in self.board {
-            for option_b in row {
-                match option_b {
-                    Some(b) => {
-                        if (b == block) {
-                            return true;
-                        }
-                    }
-                    _ => continue,
-                };
-            }
-        }
-        return false;
+    pub const ROWS: usize = 4;
+    pub const COLS: usize = 4;
+
+    pub fn iter(&self) -> impl Iterator<Item = &Option<Block>> {
+        self.board.iter().flatten()
     }
+
+    pub fn contains(&self, block: Block) -> bool {
+        self.iter().flatten().any(|b: &Block| b == &block)
+    }
+
     pub fn board_result(self) -> BoardResult {
+        if self.contains(Block::B12288) {
+            return BoardResult::Win;
+        }
         todo!()
     }
     pub fn swipe(self: Board, direction: Direction) -> Board {
@@ -48,17 +54,47 @@ pub enum Direction {
     Right,
 }
 
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+impl Direction {
+    pub fn dx(self) -> i32 {
+        use Direction::*;
+        match self {
+            Up => 0,
+            Down => 0,
+            Left => -1,
+            Right => 1,
+        }
+    }
+    pub fn dy(self) -> i32 {
+        use Direction::*;
+        match self {
+            Up => -1,
+            Down => 1,
+            Left => 0,
+            Right => 0,
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // use super::*;
+
+    use crate::Board;
 
     #[test]
     fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+        let board = Board::from([
+            [None, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+        ]);
+        let expected_board = Board::from([
+            [None, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+        ]);
+        assert_eq!(board, expected_board);
     }
 }
