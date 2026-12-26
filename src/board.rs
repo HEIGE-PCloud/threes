@@ -75,26 +75,85 @@ impl Direction {
     }
 }
 
+macro_rules! cell {
+    (_) => {
+        None
+    };
+    (1) => {
+        Some(Block::B1)
+    };
+    (2) => {
+        Some(Block::B2)
+    };
+    (3) => {
+        Some(Block::B3)
+    };
+    (6) => {
+        Some(Block::B6)
+    };
+    (12) => {
+        Some(Block::B12)
+    };
+    (24) => {
+        Some(Block::B24)
+    };
+    (48) => {
+        Some(Block::B48)
+    };
+    (96) => {
+        Some(Block::B96)
+    };
+    (192) => {
+        Some(Block::B192)
+    };
+    (384) => {
+        Some(Block::B384)
+    };
+    (768) => {
+        Some(Block::B768)
+    };
+    (1536) => {
+        Some(Block::B1536)
+    };
+    (3072) => {
+        Some(Block::B3072)
+    };
+    (6144) => {
+        Some(Block::B6144)
+    };
+    (12288) => {
+        Some(Block::B12288)
+    };
+    ($invalid:tt) => {
+        compile_error!(concat!(stringify!($invalid), " is not a valaid block"))
+    };
+}
+
+macro_rules! board {
+    ($($($x:tt),+);+ $(;)?) => {
+        Board::from([$([$(cell!($x)),+]),+])
+    };
+}
+
 #[cfg(test)]
 mod tests {
-    // use super::*;
-
-    use crate::Board;
+    use super::*;
 
     #[test]
     fn it_works() {
-        let board = Board::from([
-            [None, None, None, None],
-            [None, None, None, None],
+        use Block::*;
+        let board = board![
+            1, 2, _, _;
+            3, 3, 6, _;
+            _, _, _, _;
+            _, _, _, _;
+        ];
+        let expected = Board::from([
+            [Some(B1), Some(B2), None, None],
+            [Some(B3), Some(B3), Some(B6), None],
             [None, None, None, None],
             [None, None, None, None],
         ]);
-        let expected_board = Board::from([
-            [None, None, None, None],
-            [None, None, None, None],
-            [None, None, None, None],
-            [None, None, None, None],
-        ]);
-        assert_eq!(board, expected_board);
+        assert_eq!(board, expected);
     }
 }
