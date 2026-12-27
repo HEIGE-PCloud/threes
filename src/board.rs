@@ -1,12 +1,32 @@
+use std::fmt;
 use crate::block::Block;
 
-#[derive(Default, PartialEq, Debug)]
+pub type Cell = Option<Block>;
+
+#[derive(Default, PartialEq)]
 pub struct Board {
-    board: [[Option<Block>; Board::COLS]; Board::ROWS],
+    board: [[Cell; Board::COLS]; Board::ROWS],
 }
 
-impl From<[[Option<Block>; 4]; 4]> for Board {
-    fn from(cells: [[Option<Block>; 4]; 4]) -> Self {
+impl fmt::Debug for Board {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for row in &self.board {
+            write!(f, "\n[")?;
+            for cell in row {
+                match cell {
+                    Some(block) => write!(f, "{:>6}", block.value())?,
+                    None => write!(f, "{:>6}", "_")?,
+                }
+                write!(f, " ")?;
+            }
+            write!(f, "]")?;
+        }
+        Ok(())
+    }
+}
+
+impl From<[[Cell; 4]; 4]> for Board {
+    fn from(cells: [[Cell; 4]; 4]) -> Self {
         Board { board: cells }
     }
 }
@@ -15,7 +35,7 @@ impl Board {
     pub const ROWS: usize = 4;
     pub const COLS: usize = 4;
 
-    pub fn iter(&self) -> impl Iterator<Item = &Option<Block>> {
+    pub fn iter(&self) -> impl Iterator<Item = &Cell> {
         self.board.iter().flatten()
     }
 
@@ -29,7 +49,7 @@ impl Board {
         }
         todo!()
     }
-    pub fn swipe(self: Board, direction: Direction) -> Board {
+    pub fn swipe(self: Board) -> Board {
         todo!()
     }
 }
@@ -75,85 +95,26 @@ impl Direction {
     }
 }
 
-macro_rules! cell {
-    (_) => {
-        None
-    };
-    (1) => {
-        Some(Block::B1)
-    };
-    (2) => {
-        Some(Block::B2)
-    };
-    (3) => {
-        Some(Block::B3)
-    };
-    (6) => {
-        Some(Block::B6)
-    };
-    (12) => {
-        Some(Block::B12)
-    };
-    (24) => {
-        Some(Block::B24)
-    };
-    (48) => {
-        Some(Block::B48)
-    };
-    (96) => {
-        Some(Block::B96)
-    };
-    (192) => {
-        Some(Block::B192)
-    };
-    (384) => {
-        Some(Block::B384)
-    };
-    (768) => {
-        Some(Block::B768)
-    };
-    (1536) => {
-        Some(Block::B1536)
-    };
-    (3072) => {
-        Some(Block::B3072)
-    };
-    (6144) => {
-        Some(Block::B6144)
-    };
-    (12288) => {
-        Some(Block::B12288)
-    };
-    ($invalid:tt) => {
-        compile_error!(concat!(stringify!($invalid), " is not a valaid block"))
-    };
-}
-
-macro_rules! board {
-    ($($($x:tt),+);+ $(;)?) => {
-        Board::from([$([$(cell!($x)),+]),+])
-    };
-}
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::board;
 
     #[test]
-    fn it_works() {
-        use Block::*;
+    fn debug_print() {
         let board = board![
-            1, 2, _, _;
-            3, 3, 6, _;
-            _, _, _, _;
-            _, _, _, _;
+          1, 2, 3, 6;
+          12, 24, 48, 96;
+          192, 384, 768, 1536;
+          3072, 6144, 12288, _;
         ];
-        let expected = Board::from([
-            [Some(B1), Some(B2), None, None],
-            [Some(B3), Some(B3), Some(B6), None],
-            [None, None, None, None],
-            [None, None, None, None],
-        ]);
-        assert_eq!(board, expected);
+        let actual = format!("{board:?}");
+        let expected = "
+[     1      2      3      6 ]
+[    12     24     48     96 ]
+[   192    384    768   1536 ]
+[  3072   6144  12288      _ ]";
+        
+        assert_eq!(actual, expected);
     }
 }

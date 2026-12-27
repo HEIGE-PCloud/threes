@@ -38,4 +38,24 @@ impl Block {
             _ => None,
         }
     }
+
+    pub fn value(self: Block) -> i32 {
+        match self {
+            Block::B1 => 1,
+            Block::B2 => 2,
+            Block::B3 => 3,
+            Block::B6 => 6,
+            Block::B12 => 12,
+            Block::B24 => 24,
+            Block::B48 => 48,
+            Block::B96 => 96,
+            Block::B192 => 192,
+            Block::B384 => 384,
+            Block::B768 => 768,
+            Block::B1536 => 1536,
+            Block::B3072 => 3072,
+            Block::B6144 => 6144,
+            Block::B12288 => 12288,
+        }
+    }
 }
