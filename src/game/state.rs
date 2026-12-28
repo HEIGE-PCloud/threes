@@ -231,12 +231,7 @@ impl Game {
     }
 
     fn draw_bonus_hint(&mut self) -> Option<Hint> {
-        let highest = self
-            .board
-            .iter()
-            .flatten()
-            .copied()
-            .max_by_key(|b| b.value())?;
+        let highest = self.board.largest_block()?;
         if highest < Block::B48 {
             return None;
         }

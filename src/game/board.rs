@@ -66,6 +66,11 @@ impl Board {
         self.iter().flatten().copied().map(Block::score).sum()
     }
 
+    /// Returns the highest block, or None for an empty board.
+    pub fn largest_block(&self) -> Option<Block> {
+        self.iter().flatten().copied().max_by_key(|b| b.value())
+    }
+
     pub fn is_won(&self) -> bool {
         self.contains(Block::B12288)
     }

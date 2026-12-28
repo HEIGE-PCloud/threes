@@ -8,15 +8,13 @@ pub struct RandomAgent {
     rng: StdRng,
 }
 
-impl RandomAgent {
-    pub fn new(seed: u64) -> Self {
+impl Agent for RandomAgent {
+    fn new(seed: u64) -> Self {
         Self {
             rng: StdRng::seed_from_u64(seed),
         }
     }
-}
 
-impl Agent for RandomAgent {
     fn act(&mut self, board: Board, _hint: Hint) -> Direction {
         Direction::ALL
             .into_iter()
