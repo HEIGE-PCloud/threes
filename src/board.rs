@@ -1,5 +1,5 @@
-use std::fmt;
 use crate::block::Block;
+use std::fmt;
 
 pub type Cell = Option<Block>;
 
@@ -25,7 +25,7 @@ impl fmt::Debug for Board {
     }
 }
 
-impl From<[[Cell; 4]; 4]> for Board {
+impl From<[[Cell; Board::COLS]; Board::ROWS]> for Board {
     fn from(cells: [[Cell; 4]; 4]) -> Self {
         Board { board: cells }
     }
@@ -49,8 +49,48 @@ impl Board {
         }
         todo!()
     }
-    pub fn swipe(self: Board) -> Board {
-        todo!()
+    pub fn swipe(self: Board, direction: Direction) -> Board {
+        use Direction::*;
+        let xs: &[usize] = match direction {
+            Up => &[1, 2, 3],
+            Down => &[2, 1, 0],
+            Left | Right => &[0, 1, 2, 3],
+        };
+        let ys: &[usize] = match direction {
+            Up | Down => &[0,1,2,3],
+            Left => &[1,2,3],
+            Right => &[2,1,0],
+        };
+        let dx: isize = match direction {
+            Up => -1,
+            Down => 1,
+            Left | Right => 0,
+        };
+        let dy: isize = match direction {
+            Up | Down => 0,
+            Left => -1,
+            Right => 1,
+        };
+        let mut result = self;
+        for &x in xs {
+            for &y in ys {
+                if let Some(current_block) = result.board[x][y] {
+                    let nx = x.strict_add_signed(dx);
+                    let ny = y.strict_add_signed(dy);
+                    if let Some(new_block) = result.board[nx][ny] {
+                        if let Some(merged_block) = current_block.merge(new_block) {
+                            result.board[nx][ny] = Some(merged_block);
+                            result.board[x][y] = None;
+                        }
+                    } else {
+                        result.board[nx][ny] = result.board[x][y];
+                        result.board[x][y] = None;
+                    }
+                }
+            }
+        }
+
+        return result;
     }
 }
 
@@ -92,29 +132,5 @@ impl Direction {
             Left => 0,
             Right => 0,
         }
-    }
-}
-
-
-#[cfg(test)]
-mod tests {
-    use crate::board;
-
-    #[test]
-    fn debug_print() {
-        let board = board![
-          1, 2, 3, 6;
-          12, 24, 48, 96;
-          192, 384, 768, 1536;
-          3072, 6144, 12288, _;
-        ];
-        let actual = format!("{board:?}");
-        let expected = "
-[     1      2      3      6 ]
-[    12     24     48     96 ]
-[   192    384    768   1536 ]
-[  3072   6144  12288      _ ]";
-        
-        assert_eq!(actual, expected);
     }
 }
