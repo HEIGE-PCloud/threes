@@ -11,8 +11,8 @@
 //!
 //! The ordinary deck holds four copies each of 1, 2, and 3. Deal nine blocks
 //! to distinct random cells. A boosted start uses eight ordinary blocks and
-//! one boost block. Then draw the first hint from the ordinary deck. On a
-//! standard start this leaves two cards in the deck and one in the hint.
+//! one boost block in the selected corner. Draw the first hint from the ordinary
+//! deck, leaving two cards for a normal start or three for a boosted start.
 //!
 //! An ordinary hint shows the exact block that will enter on the next
 //! successful swipe. The draw happens when the hint is prepared.
@@ -53,9 +53,13 @@
 //! 4. If play continues, increment the successful move count, then prepare
 //!    the next hint using the updated board and count.
 
-use rand::{Rng, rngs::StdRng, seq::IteratorRandom};
+use rand::{
+    Rng, SeedableRng,
+    rngs::StdRng,
+    seq::{IteratorRandom, SliceRandom},
+};
 
-use crate::{Block, Board, Deck};
+use crate::{Block, Board, Deck, Direction, Position};
 
 /// A pending hint, represented by its highest possible block.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,15 +95,142 @@ impl Hint {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Corner {
+    fn position(self) -> Position {
+        match self {
+            Self::TopLeft => (0, 0),
+            Self::TopRight => (0, Board::COLS - 1),
+            Self::BottomLeft => (Board::ROWS - 1, 0),
+            Self::BottomRight => (Board::ROWS - 1, Board::COLS - 1),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Start {
+    Normal,
+    /// Supply the block to place (one eighth of a personal best of at least 48).
+    Boost {
+        block: Block,
+        corner: Corner,
+    },
+}
+
 pub struct Game {
     board: Board,
+    hint: Hint,
+    moves: usize,
     ordinary_deck: Deck<Block, 12>,
     bonus_deck: Deck<bool, 21>,
     rng: StdRng,
 }
 
 impl Game {
-    pub fn new() -> Self {
+    /// Deals nine blocks and prepares the first hint using the supplied seed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the boost block is outside the range 6 through 1536.
+    pub fn new(seed: u64, start: Start) -> Self {
+        use Block::*;
+
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut ordinary_deck: Deck<Block, 12> =
+            Deck::new(std::array::from_fn(|i| [B1, B2, B3][i % 3]), &mut rng);
+        let bonus_deck = Deck::new(std::array::from_fn(|i| i == 0), &mut rng);
+        let mut board = Board::default();
+
+        let ordinary_count = match start {
+            Start::Normal => 9,
+            Start::Boost { block, corner } => {
+                assert!(
+                    (B6..=B1536).contains(&block),
+                    "Invalid boost block: {block:?}"
+                );
+                board = board.spawn(corner.position(), block);
+                8
+            }
+        };
+
+        let mut positions: [Position; Board::ROWS * Board::COLS] =
+            std::array::from_fn(|i| (i / Board::COLS, i % Board::COLS));
+        positions.shuffle(&mut rng);
+        for position in positions
+            .into_iter()
+            .filter(move |&position| board.is_empty(position))
+            .take(ordinary_count)
+        {
+            board = board.spawn(position, ordinary_deck.draw(&mut rng));
+        }
+
+        let hint = Hint::new(ordinary_deck.draw(&mut rng));
+        Self {
+            board,
+            hint,
+            moves: 0,
+            ordinary_deck,
+            bonus_deck,
+            rng,
+        }
+    }
+
+    pub fn board(&self) -> Board {
+        self.board
+    }
+
+    pub fn hint(&self) -> Hint {
+        self.hint
+    }
+
+    pub fn moves(&self) -> usize {
+        self.moves
+    }
+
+    pub fn step(&mut self, direction: Direction) -> bool {
         todo!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Block::*;
+
+    #[test]
+    fn opening_and_hint_consume_only_ordinary_cards() {
+        let boost = Start::Boost {
+            block: B192,
+            corner: Corner::TopLeft,
+        };
+        for (start, remaining) in [(Start::Normal, 2), (boost, 3)] {
+            for seed in 0..32 {
+                let mut game = Game::new(seed, start);
+                let mut counts = [0; 3];
+                let dealt = game.board.iter().flatten().copied().filter(|&b| b != B192);
+                let rest = (0..remaining).map(|_| game.ordinary_deck.draw(&mut game.rng));
+                for block in dealt.chain(game.hint.candidates()).chain(rest) {
+                    match block {
+                        B1 => counts[0] += 1,
+                        B2 => counts[1] += 1,
+                        B3 => counts[2] += 1,
+                        _ => panic!("Unexpected ordinary block: {block:?}"),
+                    }
+                }
+                assert_eq!(counts, [4, 4, 4]);
+
+                let bonuses = (0..21)
+                    .filter(|_| game.bonus_deck.draw(&mut game.rng))
+                    .count();
+                assert_eq!(bonuses, 1);
+            }
+        }
     }
 }

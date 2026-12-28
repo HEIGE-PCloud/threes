@@ -48,6 +48,17 @@ impl Board {
         self.board.iter().flatten()
     }
 
+    pub fn is_empty(&self, (row, col): Position) -> bool {
+        self.board[row][col].is_none()
+    }
+
+    /// Yields unoccupied cells in row-major order.
+    pub fn empty_positions(&self) -> impl Iterator<Item = Position> {
+        self.iter()
+            .enumerate()
+            .filter_map(|(i, cell)| cell.is_none().then_some((i / Self::COLS, i % Self::COLS)))
+    }
+
     pub fn contains(&self, block: Block) -> bool {
         self.iter().flatten().any(|b: &Block| b == &block)
     }
@@ -118,7 +129,7 @@ impl Board {
 
     pub fn spawn(mut self, (row, col): Position, block: Block) -> Self {
         assert!(
-            self.board[row][col].is_none(),
+            self.is_empty((row, col)),
             "Cannot spawn a block at occupied position ({row}, {col})"
         );
 
