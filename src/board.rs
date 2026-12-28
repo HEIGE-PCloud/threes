@@ -49,48 +49,41 @@ impl Board {
         }
         todo!()
     }
-    pub fn swipe(self: Board, direction: Direction) -> Board {
+
+    pub fn swipe(mut self, direction: Direction) -> Self {
         use Direction::*;
-        let xs: &[usize] = match direction {
-            Up => &[1, 2, 3],
-            Down => &[2, 1, 0],
-            Left | Right => &[0, 1, 2, 3],
+
+        let all: &[usize] = &[0, 1, 2, 3];
+        let forward: &[usize] = &[1, 2, 3];
+        let backward: &[usize] = &[2, 1, 0];
+        let (rows, cols, dr, dc) = match direction {
+            Up => (forward, all, -1, 0),
+            Down => (backward, all, 1, 0),
+            Left => (all, forward, 0, -1),
+            Right => (all, backward, 0, 1),
         };
-        let ys: &[usize] = match direction {
-            Up | Down => &[0,1,2,3],
-            Left => &[1,2,3],
-            Right => &[2,1,0],
-        };
-        let dx: isize = match direction {
-            Up => -1,
-            Down => 1,
-            Left | Right => 0,
-        };
-        let dy: isize = match direction {
-            Up | Down => 0,
-            Left => -1,
-            Right => 1,
-        };
-        let mut result = self;
-        for &x in xs {
-            for &y in ys {
-                if let Some(current_block) = result.board[x][y] {
-                    let nx = x.strict_add_signed(dx);
-                    let ny = y.strict_add_signed(dy);
-                    if let Some(new_block) = result.board[nx][ny] {
-                        if let Some(merged_block) = current_block.merge(new_block) {
-                            result.board[nx][ny] = Some(merged_block);
-                            result.board[x][y] = None;
-                        }
-                    } else {
-                        result.board[nx][ny] = result.board[x][y];
-                        result.board[x][y] = None;
-                    }
+
+        for &row in rows {
+            for &col in cols {
+                let Some(block) = self.board[row][col] else {
+                    continue;
+                };
+
+                let next_row = row.strict_add_signed(dr);
+                let next_col = col.strict_add_signed(dc);
+                let next = match self.board[next_row][next_col] {
+                    None => Some(block),
+                    Some(destination) => block.merge(destination),
+                };
+
+                if let Some(next_block) = next {
+                    self.board[next_row][next_col] = Some(next_block);
+                    self.board[row][col] = None;
                 }
             }
         }
 
-        return result;
+        self
     }
 }
 
