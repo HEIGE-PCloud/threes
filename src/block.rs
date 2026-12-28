@@ -18,6 +18,28 @@ pub enum Block {
 }
 
 impl Block {
+    /// Returns the next smaller block in rank order.
+    pub fn previous(self) -> Option<Self> {
+        use Block::*;
+        match self {
+            B1 => None,
+            B2 => Some(B1),
+            B3 => Some(B2),
+            B6 => Some(B3),
+            B12 => Some(B6),
+            B24 => Some(B12),
+            B48 => Some(B24),
+            B96 => Some(B48),
+            B192 => Some(B96),
+            B384 => Some(B192),
+            B768 => Some(B384),
+            B1536 => Some(B768),
+            B3072 => Some(B1536),
+            B6144 => Some(B3072),
+            B12288 => Some(B6144),
+        }
+    }
+
     pub fn merge(self: Block, other: Block) -> Option<Block> {
         use Block::*;
         match (self, other) {

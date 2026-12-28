@@ -7,4 +7,4 @@ mod macros;
 pub use block::Block;
 pub use board::{Board, BoardStatus, Cell, Direction, Position, SpawnPositions};
 pub use deck::Deck;
-pub use game::Game;
+pub use game::{Game, Hint};

@@ -53,9 +53,43 @@
 //! 4. If play continues, increment the successful move count, then prepare
 //!    the next hint using the updated board and count.
 
-use rand::rngs::StdRng;
+use rand::{Rng, rngs::StdRng, seq::IteratorRandom};
 
 use crate::{Block, Board, Deck};
+
+/// A pending hint, represented by its highest possible block.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hint(Block);
+
+impl Hint {
+    pub fn new(highest: Block) -> Self {
+        Self(highest)
+    }
+
+    pub fn is_normal(self) -> bool {
+        use crate::Block::*;
+        matches!(self.0, B1 | B2 | B3)
+    }
+
+    pub fn is_bonus(self) -> bool {
+        !self.is_normal()
+    }
+
+    /// Yields the possible blocks from highest to lowest, up to three in total.
+    pub fn candidates(self) -> impl Iterator<Item = Block> {
+        std::iter::successors(Some(self.0), |block| {
+            block.previous().filter(|&previous| previous >= Block::B6)
+        })
+        .take(3)
+    }
+
+    /// Chooses uniformly from the blocks shown in this hint.
+    pub fn resolve(self, rng: &mut impl Rng) -> Block {
+        self.candidates()
+            .choose(rng)
+            .expect("a hint always includes its highest block")
+    }
+}
 
 pub struct Game {
     board: Board,
