@@ -42,16 +42,16 @@
 //!
 //! # Resolving a swipe
 //!
-//! 1. Apply `Board::swipe`. If the board is unchanged, stop. Keep the pending
-//!    hint, both decks, and the successful move count unchanged.
+//! 1. Apply `Board::swipe_with_positions`. If there are no eligible positions,
+//!    stop without changing the board, hint, decks, move count, or RNG.
 //! 2. Choose uniformly among rows (horizontal swipe) or columns (vertical
 //!    swipe) where a block moved or merged. An empty edge cell alone does
 //!    not qualify a line.
 //! 3. Resolve the pending hint and place the block on the opposite edge of
 //!    the chosen line. A merge during this swipe cannot change the values
 //!    offered by the current hint.
-//! 4. If play continues, increment the successful move count, then prepare
-//!    the next hint using the updated board and count.
+//! 4. Count the successful move. If play continues, prepare the next hint
+//!    using the updated board and count.
 
 use rand::{
     Rng, SeedableRng,
@@ -59,7 +59,7 @@ use rand::{
     seq::{IteratorRandom, SliceRandom},
 };
 
-use crate::{Block, Board, Deck, Direction, Position};
+use crate::{Block, Board, BoardStatus, Deck, Direction, Position};
 
 /// A pending hint, represented by its highest possible block.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,15 +194,71 @@ impl Game {
         self.moves
     }
 
-    pub fn step(&mut self, direction: Direction) -> bool {
-        todo!()
+    /// Returns the resulting board status and whether the swipe took effect.
+    /// A move that ends the game still counts. A blocked swipe or a swipe
+    /// after the game ends leaves all state unchanged.
+    pub fn step(&mut self, direction: Direction) -> (BoardStatus, bool) {
+        // A winning board can still have legal swipes. A lost board has none.
+        if self.board.is_won() {
+            return (BoardStatus::Won, false);
+        }
+
+        let (board, positions) = self.board.swipe_with_positions(direction);
+        let Some(position) = positions.into_iter().flatten().choose(&mut self.rng) else {
+            return (self.board.board_status(), false);
+        };
+
+        let block = self.hint.resolve(&mut self.rng);
+        self.board = board.spawn(position, block);
+        self.moves += 1;
+
+        let status = self.board.board_status();
+        if status.is_in_progress() {
+            self.hint = self.draw_hint();
+        }
+        (status, true)
+    }
+
+    fn draw_hint(&mut self) -> Hint {
+        // Spend the bonus draw even when the largest block is still below 48.
+        if self.moves >= 22
+            && self.bonus_deck.draw(&mut self.rng)
+            && let Some(hint) = self.draw_bonus_hint()
+        {
+            return hint;
+        }
+        Hint::new(self.ordinary_deck.draw(&mut self.rng))
+    }
+
+    fn draw_bonus_hint(&mut self) -> Option<Hint> {
+        let highest = self
+            .board
+            .iter()
+            .flatten()
+            .copied()
+            .max_by_key(|b| b.value())?;
+        if highest < Block::B48 {
+            return None;
+        }
+
+        // Three ranks down gives the largest eligible bonus (highest / 8).
+        let limit = highest.previous()?.previous()?.previous()?;
+        // Each full window is identified by its top block, starting at 24.
+        // Below 24 there is only one possible hint, containing 6 or 6 and 12.
+        let top = std::iter::successors(Some(limit), |block| block.previous())
+            .take_while(|&block| block >= Block::B24)
+            .choose(&mut self.rng)
+            .unwrap_or(limit);
+        Some(Hint::new(top))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board;
     use Block::*;
+    use Direction::*;
 
     #[test]
     fn opening_and_hint_consume_only_ordinary_cards() {
@@ -232,5 +288,147 @@ mod tests {
                 assert_eq!(bonuses, 1);
             }
         }
+    }
+
+    #[test]
+    fn blocked_swipe_preserves_the_pending_bonus_decks_and_rng() {
+        let mut game = Game::new(42, Start::Normal);
+        let mut control = Game::new(42, Start::Normal);
+        let board = Board::default().spawn((0, 0), B768);
+        game.board = board;
+        game.hint = Hint::new(B96);
+        game.moves = 22;
+
+        assert_eq!(game.step(Left), (BoardStatus::InProgress, false));
+        assert_eq!(game.board, board);
+        assert_eq!(game.moves, 22);
+        assert_eq!(game.hint, Hint::new(B96));
+        assert_eq!(game.rng.next_u64(), control.rng.next_u64());
+        for _ in 0..21 {
+            assert_eq!(
+                game.bonus_deck.draw(&mut game.rng),
+                control.bonus_deck.draw(&mut control.rng)
+            );
+            assert_eq!(
+                game.ordinary_deck.draw(&mut game.rng),
+                control.ordinary_deck.draw(&mut control.rng)
+            );
+        }
+    }
+
+    #[test]
+    fn move_22_can_unlock_a_bonus_for_move_23() {
+        let mut game = Game::new(42, Start::Normal);
+        game.moves = 20;
+        game.bonus_deck = Deck::new([true; 21], &mut game.rng);
+        game.board = Board::default().spawn((0, 1), B48);
+        assert_eq!(game.step(Left), (BoardStatus::InProgress, true));
+        assert!(game.hint.is_normal());
+
+        // The merge reaches 48. The current hint still supplies the incoming 2.
+        game.board = board![
+            24, 24, _, _;
+             _,  _, _, _;
+             _,  _, _, _;
+             _,  _, _, _;
+        ];
+        game.hint = Hint::new(B2);
+        assert_eq!(game.step(Left), (BoardStatus::InProgress, true));
+        assert_eq!(
+            game.board,
+            board![
+                48, _, _, 2;
+                 _, _, _, _;
+                 _, _, _, _;
+                 _, _, _, _;
+            ]
+        );
+        assert_eq!(game.moves, 22);
+        assert_eq!(game.hint, Hint::new(B6));
+    }
+
+    #[test]
+    fn a_bonus_draw_below_48_is_spent_and_falls_back_to_an_ordinary_card() {
+        let mut game = Game::new(42, Start::Normal);
+        let mut control = Game::new(42, Start::Normal);
+        game.moves = 21;
+        // Advance both decks to the single bonus opportunity in this cycle.
+        while !control.bonus_deck.draw(&mut control.rng) {
+            assert!(!game.bonus_deck.draw(&mut game.rng));
+        }
+        game.board = Board::default().spawn((0, 1), B24);
+        assert_eq!(game.step(Left), (BoardStatus::InProgress, true));
+        assert_eq!(
+            game.hint,
+            Hint::new(control.ordinary_deck.draw(&mut control.rng))
+        );
+        for _ in 0..21 {
+            assert_eq!(
+                game.bonus_deck.draw(&mut game.rng),
+                control.bonus_deck.draw(&mut control.rng)
+            );
+        }
+    }
+
+    #[test]
+    fn bonus_hints_leave_the_ordinary_deck_untouched() {
+        let mut game = Game::new(42, Start::Normal);
+        let mut control = Game::new(42, Start::Normal);
+        game.moves = 21;
+        game.bonus_deck = Deck::new([true; 21], &mut game.rng);
+        game.board = Board::default().spawn((0, 1), B96);
+
+        assert_eq!(game.step(Left), (BoardStatus::InProgress, true));
+        assert_eq!(game.hint, Hint::new(B12));
+        game.bonus_deck = Deck::new([false; 21], &mut game.rng);
+        assert_eq!(game.step(Right), (BoardStatus::InProgress, true));
+        assert!(matches!(game.board.iter().next(), Some(Some(B6 | B12))));
+        assert_eq!(
+            game.hint,
+            Hint::new(control.ordinary_deck.draw(&mut control.rng))
+        );
+    }
+
+    #[test]
+    fn a_high_board_selects_only_complete_bonus_windows() {
+        let mut game = Game::new(42, Start::Normal);
+        game.board = Board::default().spawn((0, 0), B768);
+        let draws: [_; 100] = std::array::from_fn(|_| game.draw_bonus_hint().unwrap());
+        let windows = [Hint::new(B24), Hint::new(B48), Hint::new(B96)];
+        assert!(draws.iter().all(|hint| windows.contains(hint)));
+        assert!(windows.iter().all(|hint| draws.contains(hint)));
+    }
+
+    #[test]
+    fn winning_swipe_counts_and_ends_play_even_if_tiles_can_still_move() {
+        let mut game = Game::new(42, Start::Normal);
+        game.board = Board::default().spawn((0, 0), B6144).spawn((0, 1), B6144);
+        game.hint = Hint::new(B2);
+        assert_eq!(game.step(Left), (BoardStatus::Won, true));
+        let won = game.board;
+        assert_eq!(won.board_status(), BoardStatus::Won);
+        assert!(won.contains(B2));
+        assert_eq!(game.step(Down), (BoardStatus::Won, false));
+        assert_eq!(game.board, won);
+        assert_eq!(game.moves, 1);
+        assert_eq!(game.hint, Hint::new(B2));
+    }
+
+    #[test]
+    fn losing_swipe_counts_but_does_not_draw_another_hint() {
+        let mut game = Game::new(42, Start::Normal);
+        game.board = board![
+            _, 3, 6, 3;
+            6, 3, 6, 3;
+            3, 6, 3, 6;
+            6, 3, 6, 3;
+        ];
+        game.hint = Hint::new(B1);
+        game.ordinary_deck = Deck::new([B2; 12], &mut game.rng);
+        assert_eq!(game.step(Left), (BoardStatus::Lost, true));
+        assert_eq!(game.board.board_status(), BoardStatus::Lost);
+        assert_eq!(game.step(Right), (BoardStatus::Lost, false));
+        assert_eq!(game.moves, 1);
+        assert_eq!(game.hint, Hint::new(B1));
     }
 }

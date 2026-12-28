@@ -33,8 +33,11 @@ fn winning_pair_is_in_progress_until_merged() {
            6,    3, 6, 3;
     ];
 
+    assert!(!board.is_won());
     assert_eq!(board.board_status(), BoardStatus::InProgress);
+
     let merged = board.swipe(Direction::Left);
+    assert!(merged.is_won());
     assert_eq!(merged.board_status(), BoardStatus::Won);
 }
 
