@@ -61,6 +61,11 @@ impl Board {
         self.iter().flatten().any(|b: &Block| b == &block)
     }
 
+    /// Sums the scores of all blocks currently on the board.
+    pub fn score(&self) -> u32 {
+        self.iter().flatten().copied().map(Block::score).sum()
+    }
+
     pub fn is_won(&self) -> bool {
         self.contains(Block::B12288)
     }

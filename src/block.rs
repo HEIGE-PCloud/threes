@@ -61,6 +61,14 @@ impl Block {
         }
     }
 
+    /// B3 scores 3 points and each subsequent rank triples the score.
+    pub const fn score(self) -> u32 {
+        match self {
+            Self::B1 | Self::B2 => 0,
+            _ => 3_u32.pow(self as u32 - 1),
+        }
+    }
+
     pub fn value(self: Block) -> i32 {
         match self {
             Block::B1 => 1,
