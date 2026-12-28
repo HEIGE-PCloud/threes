@@ -18,16 +18,21 @@ pub struct EpisodeResult {
 /// ```
 /// use threes::{Start, agents::RandomAgent, evaluation::play_episode};
 ///
-/// let result = play_episode::<RandomAgent>(123, 42, Start::Normal);
+/// let result = play_episode::<RandomAgent>(123, 42, Start::Normal, &());
 /// assert!(result.moves > 0);
 /// ```
 ///
 /// # Panics
 ///
 /// Panics if the boost is invalid or the agent chooses a blocked swipe.
-pub fn play_episode<A: Agent>(game_seed: u64, agent_seed: u64, start: Start) -> EpisodeResult {
+pub fn play_episode<A: Agent>(
+    game_seed: u64,
+    agent_seed: u64,
+    start: Start,
+    config: &A::Config,
+) -> EpisodeResult {
     let mut game = Game::new(game_seed, start);
-    let mut agent = A::new(agent_seed);
+    let mut agent = A::new(agent_seed, config);
 
     loop {
         let direction = agent.act(game.board(), game.hint());
@@ -54,20 +59,27 @@ pub fn play_episode<A: Agent>(game_seed: u64, agent_seed: u64, start: Start) -> 
     }
 }
 
+/// Create a fresh agent per seed pair using the same configuration.
 pub fn evaluate<A: Agent>(
     seeds: impl IntoIterator<Item = (u64, u64)>,
     start: Start,
+    config: &A::Config,
 ) -> impl Iterator<Item = EpisodeResult> {
     seeds
         .into_iter()
-        .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start))
+        .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start, config))
 }
 
+/// Share the configuration across workers while keeping agent state local to each game.
 pub fn evaluate_parallel<A: Agent>(
     seeds: impl IntoParallelIterator<Item = (u64, u64)>,
     start: Start,
-) -> impl ParallelIterator<Item = EpisodeResult> {
+    config: &A::Config,
+) -> impl ParallelIterator<Item = EpisodeResult>
+where
+    A::Config: Sync,
+{
     seeds
         .into_par_iter()
-        .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start))
+        .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start, config))
 }

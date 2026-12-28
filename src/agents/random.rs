@@ -9,7 +9,9 @@ pub struct RandomAgent {
 }
 
 impl Agent for RandomAgent {
-    fn new(seed: u64) -> Self {
+    type Config = ();
+
+    fn new(seed: u64, _: &Self::Config) -> Self {
         Self {
             rng: StdRng::seed_from_u64(seed),
         }

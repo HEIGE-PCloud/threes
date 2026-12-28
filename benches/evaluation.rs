@@ -13,12 +13,14 @@ fn bench_evaluation(c: &mut Criterion) {
     group.throughput(Throughput::Elements(seeds.len() as u64));
 
     group.bench_function("sequential", |b| {
-        b.iter(|| evaluate::<RandomAgent>(seeds.iter().copied(), Start::Normal).collect::<Vec<_>>())
+        b.iter(|| {
+            evaluate::<RandomAgent>(seeds.iter().copied(), Start::Normal, &()).collect::<Vec<_>>()
+        })
     });
 
     group.bench_function("parallel", |b| {
         b.iter(|| {
-            evaluate_parallel::<RandomAgent>(seeds.par_iter().copied(), Start::Normal)
+            evaluate_parallel::<RandomAgent>(seeds.par_iter().copied(), Start::Normal, &())
                 .collect::<Vec<_>>()
         })
     });

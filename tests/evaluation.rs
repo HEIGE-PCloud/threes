@@ -1,14 +1,15 @@
 use rayon::iter::ParallelIterator;
 use threes::{
     Block, Board, Corner, Direction, Game, Hint, Start,
-    agents::{Agent, RandomAgent},
+    agents::{Agent, GreedyAgent, GreedyConfig, RandomAgent, TieBreaking},
     evaluation::{EpisodeResult, Statistics, evaluate, evaluate_parallel, play_episode, summarize},
 };
 
 #[test]
 fn recorded_inputs_reproduce_the_episode() {
-    let result = play_episode::<RandomAgent>(123, 42, Start::Normal);
-    let replay = play_episode::<RandomAgent>(result.game_seed, result.agent_seed, result.start);
+    let result = play_episode::<RandomAgent>(123, 42, Start::Normal, &());
+    let replay =
+        play_episode::<RandomAgent>(result.game_seed, result.agent_seed, result.start, &());
 
     assert_eq!(replay, result);
 }
@@ -19,9 +20,9 @@ fn episode_matches_a_manually_played_boosted_game() {
         block: Block::B192,
         corner: Corner::BottomRight,
     };
-    let result = play_episode::<RandomAgent>(123, 42, start);
+    let result = play_episode::<RandomAgent>(123, 42, start, &());
     let mut game = Game::new(123, start);
-    let mut agent = RandomAgent::new(42);
+    let mut agent = RandomAgent::new(42, &());
     let mut moves = 0;
     while game.board().board_status().is_in_progress() {
         let direction = agent.act(game.board(), game.hint());
@@ -52,7 +53,9 @@ fn blocked_swipes_fail_instead_of_looping_forever() {
     struct AlwaysUp;
 
     impl Agent for AlwaysUp {
-        fn new(_: u64) -> Self {
+        type Config = ();
+
+        fn new(_: u64, _: &Self::Config) -> Self {
             Self
         }
 
@@ -61,16 +64,16 @@ fn blocked_swipes_fail_instead_of_looping_forever() {
         }
     }
 
-    play_episode::<AlwaysUp>(123, 42, Start::Normal);
+    play_episode::<AlwaysUp>(123, 42, Start::Normal, &());
 }
 
 #[test]
 fn parallel_evaluate_eq_sequential_evaluate() {
     let seeds: Vec<_> = (0..100).map(|i| (i, i + 100)).collect();
 
-    let sequential: Vec<_> = evaluate::<RandomAgent>(seeds.clone(), Start::Normal).collect();
+    let sequential: Vec<_> = evaluate::<RandomAgent>(seeds.clone(), Start::Normal, &()).collect();
 
-    let parallel: Vec<_> = evaluate_parallel::<RandomAgent>(seeds, Start::Normal).collect();
+    let parallel: Vec<_> = evaluate_parallel::<RandomAgent>(seeds, Start::Normal, &()).collect();
 
     assert_eq!(sequential, parallel);
 }
@@ -95,7 +98,7 @@ fn statistics_interpolate_and_use_population_variance() {
 
 #[test]
 fn one_game_has_zero_variance() {
-    let result = play_episode::<RandomAgent>(123, 42, Start::Normal);
+    let result = play_episode::<RandomAgent>(123, 42, Start::Normal, &());
     let summary = summarize(&[result]).unwrap();
     assert_eq!(summary.scores.std_dev, 0.0);
     assert_eq!(summary.scores.median, result.score as f64);
@@ -137,7 +140,7 @@ fn cli_uses_the_requested_seed_and_the_next_range_for_agents() {
         .unwrap();
     assert!(output.status.success());
     let report = String::from_utf8(output.stdout).unwrap();
-    let expected = play_episode::<RandomAgent>(42, 43, Start::Normal);
+    let expected = play_episode::<RandomAgent>(42, 43, Start::Normal, &());
     let mean = report
         .lines()
         .find(|line| line.starts_with("Mean"))
@@ -161,5 +164,53 @@ fn cli_rejects_empty_batches_and_unknown_agents() {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2));
+    }
+}
+
+#[test]
+fn parallel_and_sequential_evaluation_use_the_same_greedy_config() {
+    let seeds: Vec<_> = (0..32).map(|i| (i, i + 32)).collect();
+    for tie_breaking in [TieBreaking::Deterministic, TieBreaking::Random] {
+        let config = GreedyConfig { tie_breaking };
+        let sequential: Vec<_> =
+            evaluate::<GreedyAgent>(seeds.iter().copied(), Start::Normal, &config).collect();
+        let parallel: Vec<_> =
+            evaluate_parallel::<GreedyAgent>(seeds.clone(), Start::Normal, &config).collect();
+        assert_eq!(parallel, sequential);
+    }
+}
+
+#[test]
+fn greedy_subcommand_applies_its_config_and_accepts_global_options_on_either_side() {
+    for (mode, tie_breaking) in [
+        ("deterministic", TieBreaking::Deterministic),
+        ("random", TieBreaking::Random),
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
+            .args([
+                "--games",
+                "5",
+                "greedy",
+                "--tie-breaking",
+                mode,
+                "--seed",
+                "42",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let report = String::from_utf8(output.stdout).unwrap();
+        let config = GreedyConfig { tie_breaking };
+        let results: Vec<_> =
+            evaluate::<GreedyAgent>((42..47).map(|i| (i, i + 5)), Start::Normal, &config).collect();
+        let summary = summarize(&results).unwrap();
+        let mean = report
+            .lines()
+            .find(|line| line.starts_with("Mean"))
+            .unwrap();
+        assert_eq!(
+            mean.split_whitespace().collect::<Vec<_>>().join(" "),
+            format!("Mean {:.2} {:.2}", summary.scores.mean, summary.moves.mean)
+        );
     }
 }

@@ -1,15 +1,18 @@
-mod random;
 mod greedy;
+mod random;
 
+pub use greedy::{GreedyAgent, GreedyConfig, TieBreaking};
 pub use random::RandomAgent;
-pub use greedy::GreedyAgent;
 
 use crate::game::{Board, Direction, Hint};
 
 /// A player that sees the same board and hint as a human.
 pub trait Agent {
+    /// Settings shared by every episode of an experiment.
+    type Config;
+
     /// Create a fresh agent for an episode. Deterministic agents can ignore the seed.
-    fn new(seed: u64) -> Self
+    fn new(seed: u64, config: &Self::Config) -> Self
     where
         Self: Sized;
 

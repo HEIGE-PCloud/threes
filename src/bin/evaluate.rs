@@ -1,47 +1,74 @@
-//! Run with `cargo run --release --bin evaluate -- --agent random --games 10000 --seed 0`.
+//! Run with `cargo run --release --bin evaluate -- greedy --tie-breaking random`.
 use std::num::NonZeroUsize;
 
-use clap::{Command, arg, value_parser};
+use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use rayon::prelude::*;
 use threes::{
     Start,
-    agents::RandomAgent,
+    agents::{GreedyAgent, GreedyConfig, RandomAgent},
     evaluation::{EvaluationSummary, evaluate_parallel, summarize},
 };
 
-fn main() {
-    let args = Command::new("evaluate")
-        .about("Evaluate an agent over a reproducible batch of normal-start games")
-        .arg(
-            arg!(--agent <NAME> "Agent to evaluate")
-                .value_parser(["random"])
-                .default_value("random"),
-        )
-        .arg(
-            arg!(--games <N> "Number of games")
-                .value_parser(value_parser!(NonZeroUsize))
-                .default_value("10000"),
-        )
-        .arg(
-            arg!(--seed <SEED> "First game seed. Agent seeds start at SEED + N")
-                .value_parser(value_parser!(u64))
-                .default_value("0"),
-        )
-        .get_matches();
+/// Evaluate an agent over a reproducible batch of normal-start games.
+#[derive(Parser)]
+#[command(name = "evaluate")]
+struct Cli {
+    /// Number of games.
+    #[arg(long, global = true, default_value = "10000")]
+    games: NonZeroUsize,
 
-    let agent = args.get_one::<String>("agent").unwrap();
-    let games = args.get_one::<NonZeroUsize>("games").unwrap().get();
-    let seed = *args.get_one::<u64>("seed").unwrap();
+    /// First game seed. Agent seeds start at SEED + GAMES.
+    #[arg(long, global = true, default_value_t = 0)]
+    seed: u64,
+
+    // Keep accepting the original --agent random invocation.
+    #[arg(long = "agent", hide = true, value_parser = ["random"])]
+    legacy_agent: Option<String>,
+
+    #[command(subcommand)]
+    agent: Option<AgentCommand>,
+}
+
+#[derive(Default, Subcommand)]
+enum AgentCommand {
+    /// Choose uniformly among legal swipes (default).
+    #[default]
+    Random,
+    /// Maximize the immediate board score.
+    Greedy(GreedyConfig),
+}
+
+fn main() {
+    let args = Cli::parse();
+    if args.legacy_agent.is_some() && args.agent.is_some() {
+        Cli::command()
+            .error(
+                ErrorKind::ArgumentConflict,
+                "choose either --agent random or an agent subcommand",
+            )
+            .exit();
+    }
+    let games = args.games.get();
+    let seed = args.seed;
 
     // Wrapping keeps even a batch starting at u64::MAX reproducible.
     let seeds = (0..games).into_par_iter().map(|i| {
         let game_seed = seed.wrapping_add(i as u64);
         (game_seed, game_seed.wrapping_add(games as u64))
     });
-    let results: Vec<_> = evaluate_parallel::<RandomAgent>(seeds, Start::Normal).collect();
+    let results: Vec<_> = match args.agent.unwrap_or_default() {
+        AgentCommand::Random => {
+            println!("Agent     random");
+            evaluate_parallel::<RandomAgent>(seeds, Start::Normal, &()).collect()
+        }
+        AgentCommand::Greedy(config) => {
+            println!("Agent     greedy");
+            println!("Tie break {:?}", config.tie_breaking);
+            evaluate_parallel::<GreedyAgent>(seeds, Start::Normal, &config).collect()
+        }
+    };
     let summary = summarize(&results).expect("the game count is positive");
 
-    println!("Agent     {agent}");
     println!("Episodes  {}", summary.episodes);
     println!("Start     Normal");
     println!("Seed      {seed}");
