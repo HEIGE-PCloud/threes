@@ -1,4 +1,4 @@
-#[derive(PartialEq, PartialOrd, Clone, Copy, Debug)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Debug)]
 pub enum Block {
     B1 = 0,
     B2 = 1,

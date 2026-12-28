@@ -2,7 +2,7 @@ use rayon::iter::ParallelIterator;
 use threes::{
     Block, Board, Corner, Direction, Game, Hint, Start,
     agents::{Agent, RandomAgent},
-    evaluation::{evaluate, evaluate_parallel, play_episode},
+    evaluation::{EpisodeResult, Statistics, evaluate, evaluate_parallel, play_episode, summarize},
 };
 
 #[test]
@@ -73,4 +73,93 @@ fn parallel_evaluate_eq_sequential_evaluate() {
     let parallel: Vec<_> = evaluate_parallel::<RandomAgent>(seeds, Start::Normal).collect();
 
     assert_eq!(sequential, parallel);
+}
+
+#[test]
+fn empty_batch_has_no_summary() {
+    assert_eq!(summarize(&[]), None);
+    assert_eq!(Statistics::new(vec![f64::NAN]), None);
+}
+
+#[test]
+fn statistics_interpolate_and_use_population_variance() {
+    let stats = Statistics::new(vec![30.0, 10.0, 0.0, 20.0]).unwrap();
+    assert_eq!(stats.mean, 15.0);
+    assert_eq!(stats.std_dev, 125.0_f64.sqrt());
+    assert_eq!(stats.min, 0.0);
+    assert!((stats.p10 - 3.0).abs() < 1e-12);
+    assert_eq!(stats.median, 15.0);
+    assert!((stats.p90 - 27.0).abs() < 1e-12);
+    assert_eq!(stats.max, 30.0);
+}
+
+#[test]
+fn one_game_has_zero_variance() {
+    let result = play_episode::<RandomAgent>(123, 42, Start::Normal);
+    let summary = summarize(&[result]).unwrap();
+    assert_eq!(summary.scores.std_dev, 0.0);
+    assert_eq!(summary.scores.median, result.score as f64);
+    assert_eq!(summary.moves.p10, result.moves as f64);
+    assert_eq!(summary.moves.p90, result.moves as f64);
+}
+
+#[test]
+fn summary_counts_largest_blocks_in_rank_order() {
+    let episode = |score, moves, largest_block| EpisodeResult {
+        game_seed: 0,
+        agent_seed: 1,
+        start: Start::Normal,
+        score,
+        moves,
+        largest_block,
+    };
+    let results = [
+        episode(300, 50, Block::B48),
+        episode(120, 30, Block::B12),
+        episode(360, 40, Block::B48),
+    ];
+    let summary = summarize(&results).unwrap();
+
+    assert_eq!(summary.episodes, 3);
+    assert_eq!(summary.scores.mean, 260.0);
+    assert_eq!(summary.moves.median, 40.0);
+    assert_eq!(
+        summary.largest_blocks.into_iter().collect::<Vec<_>>(),
+        [(Block::B12, 1), (Block::B48, 2)]
+    );
+}
+
+#[test]
+fn cli_uses_the_requested_seed_and_the_next_range_for_agents() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
+        .args(["--agent", "random", "--games", "1", "--seed", "42"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report = String::from_utf8(output.stdout).unwrap();
+    let expected = play_episode::<RandomAgent>(42, 43, Start::Normal);
+    let mean = report
+        .lines()
+        .find(|line| line.starts_with("Mean"))
+        .unwrap();
+    assert_eq!(
+        mean.split_whitespace().collect::<Vec<_>>().join(" "),
+        format!("Mean {}.00 {}.00", expected.score, expected.moves)
+    );
+    let row = report.lines().last().unwrap();
+    assert_eq!(
+        row.split_whitespace().collect::<Vec<_>>().join(" "),
+        format!("{} 1 100.00% 100.00%", expected.largest_block.value())
+    );
+}
+
+#[test]
+fn cli_rejects_empty_batches_and_unknown_agents() {
+    for args in [["--games", "0"], ["--agent", "unknown"]] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+    }
 }
