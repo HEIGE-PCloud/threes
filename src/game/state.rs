@@ -59,7 +59,7 @@ use rand::{
     seq::{IteratorRandom, SliceRandom},
 };
 
-use crate::{Block, Board, BoardStatus, Deck, Direction, Position};
+use super::{Block, Board, BoardStatus, Deck, Direction, Position};
 
 /// A pending hint, represented by its highest possible block.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,7 +71,7 @@ impl Hint {
     }
 
     pub fn is_normal(self) -> bool {
-        use crate::Block::*;
+        use Block::*;
         matches!(self.0, B1 | B2 | B3)
     }
 

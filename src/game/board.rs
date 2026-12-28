@@ -1,4 +1,4 @@
-use crate::block::Block;
+use super::Block;
 use std::fmt;
 
 pub type Cell = Option<Block>;
@@ -161,7 +161,7 @@ impl BoardStatus {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Direction {
     Up,
     Down,
