@@ -1,7 +1,8 @@
+use rayon::iter::ParallelIterator;
 use threes::{
     Block, Board, Corner, Direction, Game, Hint, Start,
     agents::{Agent, RandomAgent},
-    evaluation::play_episode,
+    evaluation::{evaluate, evaluate_parallel, play_episode},
 };
 
 #[test]
@@ -61,4 +62,15 @@ fn blocked_swipes_fail_instead_of_looping_forever() {
     }
 
     play_episode::<AlwaysUp>(123, 42, Start::Normal);
+}
+
+#[test]
+fn parallel_evaluate_eq_sequential_evaluate() {
+    let seeds: Vec<_> = (0..100).map(|i| (i, i + 100)).collect();
+
+    let sequential: Vec<_> = evaluate::<RandomAgent>(seeds.clone(), Start::Normal).collect();
+
+    let parallel: Vec<_> = evaluate_parallel::<RandomAgent>(seeds, Start::Normal).collect();
+
+    assert_eq!(sequential, parallel);
 }

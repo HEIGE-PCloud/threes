@@ -1,5 +1,6 @@
 use crate::agents::Agent;
 use crate::game::{Block, Game, Start};
+use rayon::prelude::*;
 
 /// The starting conditions and outcome of one complete game.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,4 +52,22 @@ pub fn play_episode<A: Agent>(game_seed: u64, agent_seed: u64, start: Start) -> 
         largest_block: board.largest_block().expect("a finished game has blocks"),
         moves: game.moves(),
     }
+}
+
+pub fn evaluate<A: Agent>(
+    seeds: impl IntoIterator<Item = (u64, u64)>,
+    start: Start,
+) -> impl Iterator<Item = EpisodeResult> {
+    seeds
+        .into_iter()
+        .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start))
+}
+
+pub fn evaluate_parallel<A: Agent>(
+    seeds: impl IntoParallelIterator<Item = (u64, u64)>,
+    start: Start,
+) -> impl ParallelIterator<Item = EpisodeResult> {
+    seeds
+        .into_par_iter()
+        .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start))
 }
