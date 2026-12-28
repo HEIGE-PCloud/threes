@@ -1,6 +1,8 @@
 mod random;
+mod greedy;
 
 pub use random::RandomAgent;
+pub use greedy::GreedyAgent;
 
 use crate::game::{Board, Direction, Hint};
 
