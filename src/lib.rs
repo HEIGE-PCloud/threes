@@ -3,4 +3,4 @@ mod board;
 mod macros;
 
 pub use block::Block;
-pub use board::{Board, BoardResult, Direction};
+pub use board::{Board, BoardStatus, Direction};

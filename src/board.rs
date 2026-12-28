@@ -3,7 +3,7 @@ use std::fmt;
 
 pub type Cell = Option<Block>;
 
-#[derive(Default, PartialEq)]
+#[derive(Default, Clone, Copy, PartialEq)]
 pub struct Board {
     board: [[Cell; Board::COLS]; Board::ROWS],
 }
@@ -43,11 +43,17 @@ impl Board {
         self.iter().flatten().any(|b: &Block| b == &block)
     }
 
-    pub fn board_result(self) -> BoardResult {
+    pub fn board_result(&self) -> BoardStatus {
         if self.contains(Block::B12288) {
-            return BoardResult::Win;
+            return BoardStatus::Won;
         }
-        todo!()
+        for direction in Direction::ALL {
+            let new_board = self.swipe(direction);
+            if &new_board != self {
+                return BoardStatus::InProgress;
+            }
+        }
+        return BoardStatus::Lost;
     }
 
     pub fn swipe(mut self, direction: Direction) -> Self {
@@ -87,19 +93,23 @@ impl Board {
     }
 }
 
-#[derive(PartialEq)]
-pub enum BoardResult {
-    Win,
-    Lose,
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum BoardStatus {
+    Won,
+    Lost,
     InProgress,
 }
 
-impl BoardResult {
-    pub fn in_progress(self: BoardResult) -> bool {
-        self == BoardResult::InProgress
+impl BoardStatus {
+    pub fn is_in_progress(self) -> bool {
+        self == BoardStatus::InProgress
+    }
+    pub fn is_terminal(self) -> bool {
+        !self.is_in_progress()
     }
 }
 
+#[derive(Clone, Copy)]
 pub enum Direction {
     Up,
     Down,
@@ -108,22 +118,5 @@ pub enum Direction {
 }
 
 impl Direction {
-    pub fn dx(self) -> i32 {
-        use Direction::*;
-        match self {
-            Up => 0,
-            Down => 0,
-            Left => -1,
-            Right => 1,
-        }
-    }
-    pub fn dy(self) -> i32 {
-        use Direction::*;
-        match self {
-            Up => -1,
-            Down => 1,
-            Left => 0,
-            Right => 0,
-        }
-    }
+    pub const ALL: [Self; 4] = [Self::Up, Self::Down, Self::Left, Self::Right];
 }
