@@ -1,3 +1,5 @@
+use rand::{Rng, seq::IteratorRandom};
+
 use crate::block::Block;
 use std::fmt;
 
@@ -112,6 +114,27 @@ impl Board {
         }
 
         (self, positions)
+    }
+
+    pub fn spawn(mut self, (row, col): Position, block: Block) -> Self {
+        assert!(
+            self.board[row][col].is_none(),
+            "Cannot spawn a block at occupied position ({row}, {col})"
+        );
+
+        self.board[row][col] = Some(block);
+        self
+    }
+
+    pub fn swipe_and_spawn(
+        self,
+        direction: Direction,
+        block: Block,
+        rng: &mut impl Rng,
+    ) -> Option<Self> {
+        let (new_board, positions) = self.swipe_with_positions(direction);
+        let position = positions.into_iter().flatten().choose(rng)?;
+        Some(new_board.spawn(position, block))
     }
 }
 
