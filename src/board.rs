@@ -43,7 +43,7 @@ impl Board {
         self.iter().flatten().any(|b: &Block| b == &block)
     }
 
-    pub fn board_result(&self) -> BoardStatus {
+    pub fn board_status(&self) -> BoardStatus {
         if self.contains(Block::B12288) {
             return BoardStatus::Won;
         }
