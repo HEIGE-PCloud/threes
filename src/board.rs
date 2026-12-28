@@ -3,6 +3,13 @@ use std::fmt;
 
 pub type Cell = Option<Block>;
 
+/// A zero-based (row, column) pair.
+pub type Position = (usize, usize);
+
+/// One slot per row for horizontal swipes or per column for vertical swipes.
+/// Unchanged lines have no spawn position.
+pub type SpawnPositions = [Option<Position>; 4];
+
 #[derive(Default, Clone, Copy, PartialEq)]
 pub struct Board {
     board: [[Cell; Board::COLS]; Board::ROWS],
@@ -48,15 +55,22 @@ impl Board {
             return BoardStatus::Won;
         }
         for direction in Direction::ALL {
-            let new_board = self.swipe(direction);
-            if &new_board != self {
+            let (_, positions) = self.swipe_with_positions(direction);
+            if positions.iter().any(Option::is_some) {
                 return BoardStatus::InProgress;
             }
         }
         return BoardStatus::Lost;
     }
 
-    pub fn swipe(mut self, direction: Direction) -> Self {
+    /// Moves and merges blocks without spawning a new block.
+    pub fn swipe(self, direction: Direction) -> Self {
+        self.swipe_with_positions(direction).0
+    }
+
+    /// Returns the shifted board and eligible positions on the opposite edge.
+    /// The caller chooses where to spawn the incoming block.
+    pub fn swipe_with_positions(mut self, direction: Direction) -> (Self, SpawnPositions) {
         use Direction::*;
 
         let all: &[usize] = &[0, 1, 2, 3];
@@ -69,6 +83,7 @@ impl Board {
             Right => (all, backward, 0, 1),
         };
 
+        let mut positions = [None; 4];
         for &row in rows {
             for &col in cols {
                 let Some(block) = self.board[row][col] else {
@@ -85,11 +100,18 @@ impl Board {
                 if let Some(next_block) = next {
                     self.board[next_row][next_col] = Some(next_block);
                     self.board[row][col] = None;
+
+                    match direction {
+                        Up => positions[col] = Some((Self::ROWS - 1, col)),
+                        Down => positions[col] = Some((0, col)),
+                        Left => positions[row] = Some((row, Self::COLS - 1)),
+                        Right => positions[row] = Some((row, 0)),
+                    }
                 }
             }
         }
 
-        self
+        (self, positions)
     }
 }
 
