@@ -19,7 +19,7 @@ pub enum Block {
 
 impl Block {
     /// Returns the next smaller block in rank order.
-    pub fn previous(self) -> Option<Self> {
+    pub const fn previous(self) -> Option<Self> {
         use Block::*;
         match self {
             B1 => None,
@@ -40,7 +40,7 @@ impl Block {
         }
     }
 
-    pub fn merge(self: Block, other: Block) -> Option<Block> {
+    pub const fn merge(self: Block, other: Block) -> Option<Block> {
         use Block::*;
         match (self, other) {
             (B1, B2) | (B2, B1) => Some(B3),

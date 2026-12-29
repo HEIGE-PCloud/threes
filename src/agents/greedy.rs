@@ -1,7 +1,7 @@
 use rand::{SeedableRng, rngs::StdRng, seq::SliceRandom};
 
 use super::Agent;
-use crate::game::{Board, Cell, Direction, Hint, SpawnPositions};
+use crate::game::{Block, Board, Cell, Direction, Hint, SpawnPositions};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
 pub enum TieBreaking {
@@ -149,12 +149,74 @@ fn snake_score(board: &Board, weight: impl Fn(u32) -> i64) -> i64 {
 
 // Treat 1 and 2 as the same size for layout, but use the actual merge rules
 // for compatibility. Empty = 0, 1 or 2 = 1, 3 = 2, 6 = 3, 12 = 4, ...
-fn rank(cell: Cell) -> i64 {
-    cell.map_or(0, |block| (block as i64).max(1))
+const fn rank(cell: Cell) -> i64 {
+    match cell {
+        None => 0,
+        Some(Block::B1) => 1,
+        Some(block) => block as i64,
+    }
+}
+
+// An edge is ordered from the cell nearer the top-left corner to the farther
+// one. Its contribution depends only on those two cells, even across boards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Edge {
+    compatible: bool,
+    inversions: i64,
+    exposed_rank: i64,
+    roughness: i64,
+}
+
+impl Edge {
+    const fn new(a: Cell, b: Cell) -> Self {
+        let near = rank(a);
+        let far = rank(b);
+        let gap = (near - far).abs();
+        let exposed = near == 0 || far == 0;
+        Self {
+            compatible: matches!((a, b), (Some(a), Some(b)) if a.merge(b).is_some()),
+            inversions: if far > near {
+                far.pow(3) - near.pow(3) - 3 * gap.pow(2)
+            } else {
+                0
+            },
+            exposed_rank: if exposed { gap } else { 0 },
+            roughness: if exposed { 0 } else { gap * (23 - gap) },
+        }
+    }
+}
+
+// Precompute all 16 × 16 pairs once at compile time. Empty cells use the
+// last index, leaving the distinct block discriminants intact (including 1 and 2).
+fn edge(a: Cell, b: Cell) -> Edge {
+    const EMPTY: usize = Block::B12288 as usize + 1;
+    const N: usize = EMPTY + 1;
+    static TABLE: [[Edge; N]; N] = {
+        let mut cells = [None; N];
+        let mut current = Some(Block::B12288);
+        while let Some(block) = current {
+            cells[block as usize] = Some(block);
+            current = block.previous();
+        }
+
+        let mut table = [[Edge::new(None, None); N]; N];
+        let mut i = 0;
+        while i < N {
+            let mut j = 0;
+            while j < N {
+                table[i][j] = Edge::new(cells[i], cells[j]);
+                j += 1;
+            }
+            i += 1;
+        }
+        table
+    };
+    let index = |cell: Cell| cell.map_or(EMPTY, |block| block as usize);
+    TABLE[index(a)][index(b)]
 }
 
 fn compatible(a: Cell, b: Cell) -> bool {
-    matches!((a, b), (Some(a), Some(b)) if a.merge(b).is_some())
+    edge(a, b).compatible
 }
 
 #[derive(Default)]
@@ -182,7 +244,8 @@ impl Features {
         for (first, second) in Board::adjacent_positions() {
             let a = board.cell(first);
             let b = board.cell(second);
-            if compatible(a, b) {
+            let pair = edge(a, b);
+            if pair.compatible {
                 paired[first.0][first.1] = true;
                 paired[second.0][second.1] = true;
                 features.pairs += 1;
@@ -190,7 +253,9 @@ impl Features {
             } else if rank(a) == 1 && a == b {
                 features.same_low += 1;
             }
-            features.add_edge(rank(a), rank(b));
+            features.inversions += pair.inversions;
+            features.exposed_rank += pair.exposed_rank;
+            features.roughness += pair.roughness;
         }
 
         for (row, line) in paired.iter().enumerate() {
@@ -237,19 +302,6 @@ impl Features {
         features
     }
 
-    fn add_edge(&mut self, near: i64, far: i64) {
-        let gap = (near - far).abs();
-        if far > near {
-            // A larger tile farther from the corner breaks the descending order.
-            self.inversions += far.pow(3) - near.pow(3) - 3 * gap.pow(2);
-        }
-        if near == 0 || far == 0 {
-            self.exposed_rank += gap;
-        } else {
-            self.roughness += gap * (23 - gap);
-        }
-    }
-
     /// Each empty cell gives as much space as completing one disjoint merge.
     fn merge_potential(&self) -> i64 {
         2 * self.empty + self.paired_tiles
@@ -275,7 +327,23 @@ impl Features {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Block, board};
+    use crate::board;
+
+    #[test]
+    fn lookup_matches_direct_scoring_for_every_ordered_pair() {
+        use Block::*;
+        let cells = [
+            B1, B2, B3, B6, B12, B24, B48, B96, B192, B384, B768, B1536, B3072, B6144, B12288,
+        ]
+        .into_iter()
+        .map(Some)
+        .chain([None]);
+        for a in cells.clone() {
+            for b in cells.clone() {
+                assert_eq!(edge(a, b), Edge::new(a, b), "{a:?} and {b:?}");
+            }
+        }
+    }
 
     #[test]
     fn expected_value_averages_every_eligible_edge_and_bonus_card() {

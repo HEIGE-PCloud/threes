@@ -15,3 +15,7 @@ criterion = "0.8.2"
 [[bench]]
 name = "evaluation"
 harness = false
+
+[[bench]]
+name = "expectimax"
+harness = false
