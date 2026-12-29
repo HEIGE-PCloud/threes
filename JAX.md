@@ -173,6 +173,38 @@ The source must retain all the required continuous collections until read.
 For an active run with pruning, snapshot the files first if they might expire.
 The output directory must be new. The trial never edits the source.
 
+## Compare update budgets offline
+
+Use a snapshot of a continuous run started without `--from-run`. For
+generation 59 with a 24-collection replay window, retain `settings.json`,
+the Gen 58 checkpoint, Gen 59 metrics, and both `episodes.npy` and `self.bin`
+for generations 36 through 60. With pruning enabled, copy the oldest
+collection before the trainer finishes Gen 60. The source run is read-only.
+
+```sh
+python -m scripts.jax_zero.budget snapshot trial --generation 59 --require-gpu \
+  --budgets 12000 24000 48000 --interval 1000 --samples 131072
+# Plotting requires Matplotlib only on the machine used for analysis.
+python -m scripts.jax_zero.plot_budget trial curves.png
+```
+
+Each branch starts with identical weights and zeroed Adam moments. It uses
+the original training seed, batch size and starting learning rate. The
+learning rate decays to 20% over the selected budget, so the shorter
+branches have their own schedules. The samples and board symmetries match
+at shared update numbers. Only the 16 integer board ranks are stored as
+bytes to reduce device memory use. Training still uses float32 inputs.
+
+`curves.csv` contains losses on fixed uniform position samples from the
+training window and the next collection. The held-out games are disjoint
+by game ID. Component losses are unweighted. Total loss also includes
+0.5 times final-score loss and 0.25 times auxiliary loss. `block_mean`
+and `last_batch` describe stochastic minibatches during training.
+`loss-*.npz` saves sums by validation game and position counts for paired
+comparisons. `scores-*.npy` records greedy, zero-search gameplay separately,
+using the source validation seeds. A single trial measures one training
+cycle. It cannot predict how new self-play data evolves across cycles.
+
 ## Million-parameter run
 
 The `cnn-1m` option starts a fresh 990,542-parameter score CNN with 128

@@ -37,7 +37,7 @@ def score_targets(points):
     return jnp.maximum(0.0, 1.0 - jnp.abs(gap) / jnp.where(gap < 0, left, right))
 
 
-def loss(w, rows):
+def loss_terms(w, rows):
     logits, y = network.forward(w, rows)
 
     def ce(logits, target):
@@ -50,6 +50,11 @@ def loss(w, rows):
     survive = (rows[:, 31:32] > 50) | (ranks == 15)
     targets = jnp.concatenate([ranks >= jnp.arange(9, 16), survive], axis=1)
     aux = (nn.softplus(y[:, :8]) - targets * y[:, :8]).mean(1)
+    return policy, gain, final, aux
+
+
+def loss(w, rows):
+    policy, gain, final, aux = loss_terms(w, rows)
     return (policy + gain + 0.5 * final + 0.25 * aux).mean()
 
 
@@ -61,10 +66,8 @@ def train(weights, replay, key, lr, batch, steps, valid_rows=None):
     counts[0] += batch - sum(counts)
     if min(counts) < 1:
         raise ValueError("training batch is smaller than the replay window")
-    transforms = jnp.asarray(permutations())
 
-    def update(carry, t):
-        w, m, v = carry
+    def sample(key, t):
         keys = random.split(random.fold_in(key, t), len(replay) + 1)
         if valid_rows is not None:
             # A single padded, rolling replay. Never sample the padding.
@@ -76,7 +79,22 @@ def train(weights, replay, key, lr, batch, steps, valid_rows=None):
                     for k, n, pool in zip(keys[:-1], counts, replay)
                 ]
             )
-        rows = rows[:, transforms[random.randint(keys[-1], (), 0, 8)]]
+        return rows, keys[-1]
+
+    (weights, _, _), stats = scan_updates(
+        (weights, zeros, zeros), sample, key, lr, steps, jnp.arange(1, steps + 1)
+    )
+    return weights, stats
+
+
+def scan_updates(state, sample, key, lr, steps, ticks):
+    """Run given 1-based update numbers, retaining Adam state across blocks."""
+    transforms = jnp.asarray(permutations())
+
+    def update(carry, t):
+        w, m, v = carry
+        rows, transform_key = sample(key, t)
+        rows = rows[:, transforms[random.randint(transform_key, (), 0, 8)]]
         cost, grad = jax.value_and_grad(loss)(w, rows)
         norm = jnp.sqrt(sum((g * g).sum() for g in grad))
         grad = jax.tree.map(lambda g: g / jnp.maximum(1.0, norm), grad)
@@ -86,10 +104,7 @@ def train(weights, replay, key, lr, batch, steps, valid_rows=None):
         w = jax.tree.map(lambda p, a, b: p - scale * a / (jnp.sqrt(b) + 1e-8), w, m, v)
         return (w, m, v), jnp.stack([cost, norm])
 
-    (weights, _, _), stats = lax.scan(
-        update, (weights, zeros, zeros), jnp.arange(1, steps + 1)
-    )
-    return weights, stats
+    return lax.scan(update, state, ticks)
 
 
 def read(path):
