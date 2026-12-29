@@ -1,3 +1,4 @@
 /target
 /.direnv
 /scripts/__pycache__/
+/scripts/jax_zero/__pycache__/
