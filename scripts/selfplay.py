@@ -1,0 +1,167 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mlx==0.33.0", "numpy>=2.0"]
+# ///
+"""Train score search on fresh normal games, starting from random weights."""
+
+import argparse
+import json
+from pathlib import Path
+
+import mlx.core as mx
+import zero
+
+
+def write(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    tmp.replace(path)
+
+
+def ranking(result):
+    # Prioritize actual wins. Below the win threshold, score gives a signal
+    # every game and avoids choosing checkpoints on a single rare merge.
+    return result["wins"], result["mean_score"]
+
+
+def train(args):
+    directory = args.output
+    settings = {
+        k: v for k, v in vars(args).items() if k not in ("output", "rounds", "resume")
+    }
+    settings["format"] = 1
+    manifest = directory / "settings.json"
+    if args.resume:
+        if json.loads(manifest.read_text()) != settings:
+            raise ValueError("resume requires the same configuration except for rounds")
+    else:
+        directory.mkdir(parents=True)
+        write(manifest, settings)
+
+    def generation(i):
+        return directory / f"gen-{i:04}"
+
+    completed = 0
+    best = None
+    while (generation(completed + 1) / "metrics.json").exists():
+        completed += 1
+        report = json.loads((generation(completed) / "metrics.json").read_text())
+        if best is None or ranking(report["validation"]) > ranking(best["validation"]):
+            best = report
+    if completed:
+        model = zero.load(generation(completed) / "model.npz")
+        if not model.score:
+            raise ValueError("wrong checkpoint type")
+    else:
+        model = zero.initialize(args.seed, score=True)
+
+    print(
+        f"device={mx.default_device()} parameters={sum(p.size for p in model.weights)} completed={completed} rounds={args.rounds}",
+        flush=True,
+    )
+    for i in range(completed + 1, args.rounds + 1):
+        gen = generation(i)
+        gen.mkdir(exist_ok=args.resume)
+        seed = args.seed + (i - 1) * args.games
+        print(f"generation={i} seed={seed}", flush=True)
+
+        def sample(name, start, games, explore, *, folder=gen, player=model):
+            path = folder / (name + ".bin")
+            if args.resume:
+                path.with_suffix(".partial").unlink(missing_ok=True)
+                if path.exists() and explore:
+                    rows = zero.read(path, score=True)
+                    ends = rows[rows[:, 31] == 1, 30]
+                    if len(ends) != games:
+                        raise ValueError(f"incomplete replay in {path}")
+                    return {
+                        "games": games,
+                        "seed": start,
+                        "positions": len(rows),
+                        "reached": [
+                            int((ends >= rank).sum()) for rank in range(12, 16)
+                        ],
+                        "reused": True,
+                        **zero.score_metrics(rows),
+                    }
+                # An interrupted generation is trained again before validation.
+                path.unlink(missing_ok=True)
+            return zero.play(
+                player,
+                path,
+                start,
+                games,
+                args.simulations,
+                args.batch,
+                explore=explore,
+            )
+
+        history = range(max(1, i - args.window + 1), i + 1)
+        current = sample("self", seed, args.games, True)
+        replay = [(generation(j) / "self.bin", 1 / len(history)) for j in history]
+        lr = 0.0004 / (1 + (i - 1) / 24) ** 0.5
+        candidate = zero.fit(model, replay, args.steps, seed, lr)
+        zero.save(candidate, gen / "model.npz")
+        validation = sample(
+            "validation",
+            args.validation_seed,
+            args.validation_games,
+            False,
+            player=candidate,
+        )
+        report = {
+            "generation": i,
+            "learning_rate": lr,
+            "self_play": current,
+            "validation": validation,
+            "total_games": i * args.games,
+            "total_steps": i * args.steps,
+        }
+        if best is None or ranking(validation) > ranking(best["validation"]):
+            best = report
+        write(gen / "metrics.json", report)
+        write(
+            directory / "progress.json",
+            {
+                "latest": i,
+                "best": best["generation"],
+                "games": i * args.games,
+                "steps": i * args.steps,
+            },
+        )
+        print(
+            f"complete={i} best={best['generation']} games={i * args.games} steps={i * args.steps}",
+            flush=True,
+        )
+        model = candidate
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--rounds", type=zero.positive, default=128)
+    parser.add_argument("--games", type=zero.positive, default=2048)
+    parser.add_argument("--steps", type=zero.positive, default=1200)
+    parser.add_argument("--batch", type=zero.positive, default=2048)
+    parser.add_argument("--window", type=zero.positive, default=6)
+    parser.add_argument("--simulations", type=zero.positive, default=32)
+    parser.add_argument("--seed", type=int, default=20000000)
+    parser.add_argument("--validation-seed", type=int, default=30000000)
+    parser.add_argument("--validation-games", type=zero.positive, default=512)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    if args.simulations < 4 or args.window > 2048:
+        parser.error("need at least 4 simulations and at most 2048 replay generations")
+    end = args.seed + args.rounds * args.games
+    val_end = args.validation_seed + args.validation_games
+    if min(args.seed, args.validation_seed) < 0 or max(end, val_end) > 2**64:
+        parser.error("seeds must fit in u64")
+    if args.seed < val_end and args.validation_seed < end:
+        parser.error("training and validation seeds overlap")
+    if mx.default_device() != mx.gpu:
+        raise RuntimeError("self-play training requires the MLX GPU backend")
+    train(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -14,22 +14,41 @@ from pathlib import Path
 import mlx.core as mx
 import numpy as np
 
+# Geometric spacing gives fine resolution for small merges and covers even
+# a board full of the highest tile. Interpolate in points, not log points.
+SUPPORT = np.array([0] + [3 * 2**i for i in range(24)], dtype="f")
+SCORE_OUTPUTS = 12 + 2 * len(SUPPORT)
+SCORE_HEADER = b"THRSP01\n"
+
 
 @dataclass
 class Model:
     weights: list
     normalize: bool
 
+    @property
+    def score(self):
+        return self.weights[-1].size == SCORE_OUTPUTS
 
-def initialize(seed, width=384, blocks=3, normalize=False):
+
+def initialize(seed, width=384, blocks=3, normalize=False, score=False):
     rng = np.random.default_rng(seed)
-    sizes = [16 * 16 + 16 + 5] + [width] * (1 + 2 * blocks) + [12]
+    outputs = SCORE_OUTPUTS if score else 12
+    sizes = [16 * 16 + 16 + 5] + [width] * (1 + 2 * blocks) + [outputs]
     params = []
     for i, (n, m) in enumerate(itertools.pairwise(sizes)):
-        scale = (2 / n) ** 0.5 if m != 12 else 0.005
+        scale = (2 / n) ** 0.5 if i < len(sizes) - 2 else 0.005
         params.extend(
             [mx.array(rng.normal(size=(n, m)).astype("f") * scale), mx.zeros((m,))]
         )
+    if score:
+        # A uniform distribution over exponentially spaced bins predicts
+        # millions of points before training and hides all immediate rewards.
+        k = np.arange(len(SUPPORT), dtype="f")
+        bias = np.concatenate(
+            [np.zeros(12, dtype="f"), -0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2]
+        )
+        params[-1] = mx.array(bias)
     return Model(params, normalize)
 
 
@@ -65,8 +84,23 @@ def forward(params, x, normalize):
     y = layer(-2, norm(h)).astype(mx.float32)
     # Prior and legal mask are outside the neural network.
     prior = prior_logits(x, normalize)
-    logits = mx.where(prior > -1000, prior + y[:, :4], -1e6)
+    raw = y[:, :4] if y.shape[1] == SCORE_OUTPUTS else prior + y[:, :4]
+    logits = mx.where(prior > -1000, raw, -1e6)
     return logits, y[:, 4:]
+
+
+def score_targets(points):
+    # Linear interpolation on adjacent atoms preserves the expected score.
+    atoms = mx.array(SUPPORT)
+    delta = atoms[1:] - atoms[:-1]
+    left = mx.concatenate([delta[:1], delta])
+    right = mx.concatenate([delta, delta[-1:]])
+    gap = mx.clip(points, 0.0, float(SUPPORT[-1]))[:, None] - atoms
+    return mx.maximum(0.0, 1.0 - mx.abs(gap) / mx.where(gap < 0.0, left, right))
+
+
+def score_loss(logits, points):
+    return mx.logsumexp(logits, axis=1) - (score_targets(points) * logits).sum(axis=1)
 
 
 def loss(params, rows, normalize):
@@ -78,7 +112,12 @@ def loss(params, rows, normalize):
     reached = rows[:, 30:31] >= mx.arange(9, 16)
     survive = (rows[:, 31:32] > 50) | (rows[:, 30:31] == 15)
     targets = mx.concatenate([reached, survive], axis=1).astype(mx.float32)
-    bce = mx.logaddexp(y, 0.0) - targets * y
+    aux = y[:, :8]
+    bce = mx.logaddexp(aux, 0.0) - targets * aux
+    if params[-1].size == SCORE_OUTPUTS:
+        gain = score_loss(y[:, 8 : 8 + len(SUPPORT)], rows[:, 33])
+        final = score_loss(y[:, 8 + len(SUPPORT) :], rows[:, 32])
+        return (ce + gain + 0.5 * final + 0.25 * bce.mean(axis=1)).mean()
     return (ce + bce[:, :6].mean(axis=1) + bce[:, 6] + 0.5 * bce[:, 7]).mean()
 
 
@@ -95,14 +134,14 @@ def update(params, first, second, rows, scale, normalize):
     return params, first, second, cost, norm
 
 
-def symmetries():
+def symmetries(columns=32):
     # Each entry maps destination indices back to source indices.
     grid = np.arange(16).reshape(4, 4)
     dirs = np.array([0, 1, 2, 3])
     out = []
     for _ in range(4):
         for cells, actions in [(grid, dirs), (grid[:, ::-1], dirs[[0, 1, 3, 2]])]:
-            order = np.arange(32)
+            order = np.arange(columns)
             order[:16] = cells.ravel()
             order[22:26] = 22 + actions
             order[26:30] = 26 + actions
@@ -112,8 +151,13 @@ def symmetries():
     return np.stack(out)
 
 
-def read(path):
-    rows = np.memmap(path, dtype="<f4", mode="r").reshape(-1, 32)
+def read(path, score=False):
+    with Path(path).open("rb") as f:
+        if (f.read(len(SCORE_HEADER)) == SCORE_HEADER) != score:
+            raise ValueError(f"wrong replay format in {path}")
+    rows = np.memmap(
+        path, dtype="<f4", mode="r", offset=len(SCORE_HEADER) if score else 0
+    ).reshape(-1, 34 if score else 32)
     if rows[-1, 31] != 1:
         raise ValueError(f"incomplete episode in {path}")
     return rows
@@ -147,11 +191,11 @@ def fit(model, sources, steps, seed, lr, batch=2048):
     normalize = mx.array(model.normalize)
     first = [mx.zeros_like(p) for p in params]
     second = [mx.zeros_like(p) for p in params]
-    replay = [(read(path), fraction) for path, fraction in sources]
+    replay = [(read(path, model.score), fraction) for path, fraction in sources]
     counts = [int(batch * f) for _, f in replay]
     counts[0] += batch - sum(counts)
     assert min(counts) > 0
-    permutations = symmetries()
+    permutations = symmetries(34 if model.score else 32)
     start = time.monotonic()
     for step in range(1, steps + 1):
         data = np.concatenate(
@@ -160,8 +204,8 @@ def fit(model, sources, steps, seed, lr, batch=2048):
                 for (pool, _), n in zip(replay, counts)
             ]
         )
-        # Retain the original orientation in half the batches.
-        if rng.integers(2):
+        # The legacy teacher favors one corner. Pure self-play uses all eight transforms uniformly.
+        if model.score or rng.integers(2):
             data = data[:, permutations[rng.integers(8)]]
         scale = (
             lr * (1 - 0.999**step) ** 0.5 / (1 - 0.9**step) * (1 - 0.8 * step / steps)
@@ -209,6 +253,10 @@ def bootstrap(args):
 @mx.compile
 def predict(params, x, normalize):
     logits, outcomes = forward(params, x, normalize)
+    if params[-1].size == SCORE_OUTPUTS:
+        dist = mx.softmax(outcomes[:, 8 : 8 + len(SUPPORT)], axis=1)
+        gain = (dist * mx.array(SUPPORT)).sum(axis=1, keepdims=True)
+        return mx.concatenate([mx.softmax(logits, axis=1), gain], axis=1)
     p = mx.sigmoid(outcomes)
     # Keep the final merge as the dominant objective. The other outcomes
     # distinguish states while wins from a normal deal are still rare.
@@ -234,6 +282,8 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
         "--batch",
         str(batch),
     ]
+    if params.score:
+        cmd.append("--score")
     if practice is not None:
         cmd.extend(["--practice", str(practice)])
     if explore:
@@ -264,7 +314,7 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
             leaves += n
         if rust.wait():
             raise RuntimeError("search failed")
-    rows = read(tmp)
+    rows = read(tmp, params.score)
     ends = rows[rows[:, 31] == 1, 30]
     if len(ends) != games:
         raise RuntimeError("episode count mismatch")
@@ -284,8 +334,23 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
         "leaves": leaves,
         "seconds": round(time.monotonic() - start, 2),
     }
+    if params.score:
+        result.update(score_metrics(rows))
     print(json.dumps(result), flush=True)
     return result
+
+
+def score_metrics(rows):
+    final = rows[rows[:, 31] == 1, 32]
+    return {
+        "mean_score": float(final.mean(dtype=np.float64)),
+        "median_score": float(np.median(final)),
+        "max_score": int(final.max()),
+        "mean_moves": len(rows) / len(final),
+        "root_coverage": float(
+            np.mean(((rows[:, 26:30] > 0) == (rows[:, 22:26] > -1000)).all(1))
+        ),
+    }
 
 
 def positive(text):
@@ -403,18 +468,23 @@ def train(args):
 
 def diagnose(args):
     """Measure model and prior on the same positions, excluding illegal actions."""
-    rows = read(args.replay)
+    params = load(args.model)
+    rows = read(args.replay, params.score)
     ids = np.random.default_rng(0).choice(
         len(rows), min(65536, len(rows)), replace=False
     )
     rows = rows[ids]
-    params = load(args.model)
     pred = []
     for i in range(0, len(rows), 2048):
         logits, values = forward(
             params.weights, mx.array(rows[i : i + 2048]), mx.array(params.normalize)
         )
-        pred.append(np.asarray(mx.concatenate([logits, mx.sigmoid(values)], axis=1)))
+        outputs = [logits, mx.sigmoid(values[:, :8])]
+        if params.score:
+            for start in (8, 8 + len(SUPPORT)):
+                probs = mx.softmax(values[:, start : start + len(SUPPORT)], axis=1)
+                outputs.append((probs * mx.array(SUPPORT)).sum(axis=1, keepdims=True))
+        pred.append(np.asarray(mx.concatenate(outputs, axis=1)))
     predictions = np.concatenate(pred)
     prior = np.asarray(prior_logits(mx.array(rows), mx.array(params.normalize)))
     legal = prior > -1000
@@ -438,20 +508,36 @@ def diagnose(args):
     def stats(a):
         return np.round(a.astype(float), 5).tolist()
 
+    extra = {}
+    if params.score:
+        visits = rows[:, 26:30]
+        # At evaluation ties in visit count go to the higher prior, then the last index.
+        favorite = 3 - logits[:, ::-1].argmax(axis=1)
+        extra = {
+            "policy_outvoted": float(
+                np.mean(visits[np.arange(len(visits)), favorite] < visits.max(axis=1))
+            ),
+            "mean_predicted_gain": float(predictions[:, 12].mean()),
+            "mean_discounted_gain": float(rows[:, 33].mean()),
+            "mean_predicted_final": float(predictions[:, 13].mean()),
+            "mean_final": float(rows[:, 32].mean()),
+        }
+    else:
+        extra = {
+            "prior_std": centered(prior),
+            "correction_std": centered(residual),
+            "prior_agreement": accuracy(prior),
+            "correction_agreement": accuracy(residual),
+            "policy_agreement": accuracy(logits),
+            "changed": float(np.mean(prior.argmax(axis=1) != logits.argmax(axis=1))),
+        }
     print(
         json.dumps(
             {
+                **extra,
                 "rows": len(rows),
                 "counter_min": stats(rows[:, 17:22].min(axis=0)),
                 "counter_max": stats(rows[:, 17:22].max(axis=0)),
-                "prior_std": centered(prior),
-                "correction_std": centered(residual),
-                "prior_agreement": accuracy(prior),
-                "correction_agreement": accuracy(residual),
-                "policy_agreement": accuracy(logits),
-                "changed": float(
-                    np.mean(prior.argmax(axis=1) != logits.argmax(axis=1))
-                ),
                 "mean_predictions": stats(predictions[:, 4:11].mean(axis=0)),
                 "observed": stats((rows[:, 30:31] >= np.arange(9, 16)).mean(axis=0)),
                 "win_range": stats(np.percentile(predictions[:, 10], [0, 50, 99, 100])),

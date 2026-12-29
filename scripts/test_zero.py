@@ -45,6 +45,62 @@ class ZeroTests(unittest.TestCase):
         output = zero.predict(w, mx.zeros((8, 26)), mx.array(False))
         self.assertTrue(np.isfinite(np.asarray(output)).all())
 
+    def test_score_distribution_preserves_points(self):
+        points = np.array(
+            [0, 0.25, 3, 9, 420.5, 500000, 1594323, zero.SUPPORT[-1]], "f"
+        )
+        dist = np.asarray(zero.score_targets(mx.array(points)))
+        np.testing.assert_allclose(dist.sum(1), 1, atol=1e-6)
+        np.testing.assert_allclose(dist @ zero.SUPPORT, points, atol=1e-5, rtol=1e-6)
+        self.assertTrue((dist >= 0).all())
+        self.assertTrue(((dist > 0).sum(1) <= 2).all())
+        for perm in zero.symmetries(34):
+            np.testing.assert_array_equal(perm[30:], np.arange(30, 34))
+
+    def test_score_model_uses_only_the_mask(self):
+        model = zero.initialize(13, width=32, blocks=1, score=True)
+        x = np.zeros((2, 26), "f")
+        x[0, 22:] = [0, -10, -1000, -6]
+        x[1, 22:] = [-5, 0, -1000, 0]
+        y = np.asarray(zero.predict(model.weights, mx.array(x), mx.array(False)))
+        np.testing.assert_allclose(y[0], y[1])
+        self.assertEqual(y[0, 2], 0.0)
+        self.assertGreater(y[0, 4], 1.0)
+
+    def test_score_replay_from_real_games(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = zero.initialize(0, width=32, blocks=1, score=True)
+            path = Path(tmp) / "score.bin"
+            report = zero.play(model, path, 420, 4, 6, 4, explore=True)
+            rows = zero.read(path, score=True)
+            with self.assertRaises(ValueError):
+                zero.read(path)
+            self.assertEqual(report["root_coverage"], 1.0)
+            self.assertTrue(np.isin(rows[:, 22:26], [-1000, 0]).all())
+            np.testing.assert_allclose(rows[:, 26:30].sum(1), 1, atol=1e-6)
+            # Recompute gains from board ranks, including the terminal spawn.
+            scores = np.array([0, 0, 0] + [3 ** (r - 2) for r in range(3, 16)])[
+                rows[:, :16].astype(int)
+            ].sum(1)
+            last = rows[:, 31] == 1
+            next_score = np.where(last, rows[:, 32], np.roll(scores, -1))
+            gain = (
+                next_score - scores + 0.98 * np.where(last, 0, np.roll(rows[:, 33], -1))
+            )
+            np.testing.assert_allclose(gain, rows[:, 33], rtol=1e-5)
+            updated = zero.fit(model, [(path, 1.0)], 3, 42, 0.0004, batch=64)
+            checkpoint = Path(tmp) / "score.npz"
+            zero.save(updated, checkpoint)
+            restored = zero.load(checkpoint)
+            self.assertTrue(restored.score)
+            for sl in [slice(0, 4), slice(4, 12), slice(12, 37), slice(37, None)]:
+                self.assertFalse(
+                    np.array_equal(
+                        np.asarray(restored.weights[-1])[sl],
+                        np.asarray(model.weights[-1])[sl],
+                    )
+                )
+
     def test_search_train_save_reload(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
