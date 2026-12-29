@@ -30,8 +30,8 @@ fn key_code(direction: Direction) -> u16 {
 /// Post exactly one down/up pair. macOS does not acknowledge delivery, so
 /// callers must observe the next frame to learn whether the board changed.
 pub fn send_arrow(direction: Direction) -> Result<(), Box<dyn std::error::Error>> {
-    // SAFETY: Both permission APIs take no arguments. Only request access
-    // in response to an explicit key press, never when viewing a frame.
+    // SAFETY: Both permission APIs take no arguments. Request access
+    // only when sending a move, never for a read-only snapshot.
     if !unsafe { CGPreflightPostEventAccess() || CGRequestPostEventAccess() } {
         return Err("Allow Accessibility for the app running iphone in System Settings > Privacy & Security > Accessibility, then restart the command.".into());
     }

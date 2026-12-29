@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Block, Board, BoardStatus, Direction, Game, Hint, Start};
+use crate::{Block, Board, BoardStatus, Direction, Game, Hint, Start, agents::Agent};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -242,6 +242,7 @@ fn draw(
 
 #[derive(Default)]
 struct LiveView {
+    autoplay: bool,
     last: Option<(Board, Hint)>,
     frame: u64,
     pending: Option<Direction>,
@@ -249,10 +250,36 @@ struct LiveView {
 }
 
 impl LiveView {
+    /// A missed key or a stale screenshot must not trigger another swipe.
+    /// The spawn location and the value of a bonus are the only unknowns.
+    fn matches_move(&self, next: Board) -> bool {
+        let (Some((board, hint)), Some(direction)) = (self.last, self.pending) else {
+            return true;
+        };
+        let (swiped, positions) = board.swipe_with_positions(direction);
+        positions.into_iter().flatten().any(|position| {
+            hint.candidates()
+                .any(|block| swiped.spawn(position, block) == next)
+        })
+    }
+
+    fn plan(&self, agent: &mut impl Agent) -> Option<Direction> {
+        let (board, hint) = self.last?;
+        if !self.autoplay
+            || self.pending.is_some()
+            || self.error.is_some()
+            || board.board_status().is_terminal()
+        {
+            return None;
+        }
+        Some(agent.act(board, hint))
+    }
+
     /// Lock immediately on a plain arrow press. A failed capture must not
     /// unlock input while the displayed board is stale.
     fn begin_move(&mut self, key: KeyEvent) -> Option<Direction> {
-        if self.pending.is_some()
+        if self.autoplay
+            || self.pending.is_some()
             || self.last.is_none()
             || self.error.is_some()
             || key.kind != KeyEventKind::Press
@@ -273,6 +300,9 @@ impl LiveView {
 
     fn update(&mut self, observation: Result<(Board, Hint), Box<dyn std::error::Error>>) {
         match observation {
+            Ok((next, _)) if self.autoplay && !self.matches_move(next) => {
+                self.error = Some("Waiting for expected board".into());
+            }
             Ok(position) => {
                 self.last = Some(position);
                 self.frame += 1;
@@ -313,24 +343,40 @@ impl LiveView {
             let reason = reason.split(". ").next().unwrap_or_default();
             write!(out, "{}", format!("{reason:.41}").yellow())?;
         } else if let Some(direction) = self.pending {
-            write!(out, "Sending {direction:?}")?;
+            let player = if self.autoplay {
+                "Expectimax"
+            } else {
+                "Manual"
+            };
+            write!(out, "{player}  {direction:?}")?;
+        } else if self
+            .last
+            .is_some_and(|(board, _)| board.board_status().is_terminal())
+        {
+            write!(out, "Game over")?;
+        } else if self.autoplay {
+            write!(out, "Expectimax thinking...")?;
         }
         queue!(out, MoveTo(x, y + height - 1))?;
         let status = match (&self.last, &self.error, self.pending) {
             (None, _, _) => "Retrying in 1s",
             (_, Some(_), _) => "Last good frame - retrying in 1s",
+            _ if self.autoplay => "Space manual",
             (_, _, Some(_)) => "Updating board - input locked",
-            _ => "Arrow keys to move",
+            _ => "Arrows move   Space auto",
         };
         write!(out, "{status:<35}Q quit")?;
         out.flush()
     }
 }
 
-/// Refresh every second while idle and allow 500 ms for a move to animate.
+/// In automatic mode the agent acts once per confirmed observation. Manual
+/// mode keeps the same input lock and lets the user choose the next move.
 pub fn watch(
     mut observe: impl FnMut() -> Result<(Board, Hint), Box<dyn std::error::Error>>,
     mut send: impl FnMut(Direction) -> Result<(), Box<dyn std::error::Error>>,
+    mut agent: impl Agent,
+    autoplay: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
         let (board, hint) = observe()?;
@@ -340,16 +386,20 @@ pub fn watch(
 
     let _terminal = Terminal::enter()?;
     let mut out = io::BufWriter::new(io::stdout());
-    let mut view = LiveView::default();
+    let mut view = LiveView {
+        autoplay,
+        ..Default::default()
+    };
     let idle_interval = Duration::from_secs(1);
     let animation_delay = Duration::from_millis(500);
     loop {
         let mut deadline = Instant::now() + idle_interval;
         view.update(observe());
         view.draw(&mut out, terminal::size()?)?;
+        let mut planned = view.plan(&mut agent);
 
-        // The terminal buffers keystrokes during synchronous capture and
-        // drawing. Discard those moves before listening for a fresh press.
+        // Handle quit or pause queued during capture and search before
+        // sending a planned move. Discard queued arrows as in manual mode.
         let mut draining = true;
         loop {
             let timeout = if draining {
@@ -357,26 +407,38 @@ pub fn watch(
             } else {
                 deadline.saturating_duration_since(Instant::now())
             };
-            if !event::poll(timeout)? {
-                if draining {
-                    draining = false;
-                    continue;
-                }
-                break;
-            }
-            match event::read()? {
-                Event::Key(key) if matches!(action(key), Some(Action::Quit)) => return Ok(()),
-                Event::Resize(cols, rows) => view.draw(&mut out, (cols, rows))?,
-                Event::Key(key) if !draining => {
-                    if let Some(direction) = view.begin_move(key) {
+            let direction = if event::poll(timeout)? {
+                match event::read()? {
+                    Event::Key(key) if matches!(action(key), Some(Action::Quit)) => return Ok(()),
+                    Event::Key(key)
+                        if key.code == KeyCode::Char(' ') && key.kind == KeyEventKind::Press =>
+                    {
+                        planned = None;
+                        view.autoplay = !view.autoplay;
                         view.draw(&mut out, terminal::size()?)?;
-                        send(direction)?;
-                        deadline = Instant::now() + animation_delay;
+                        None
                     }
+                    Event::Resize(cols, rows) => {
+                        view.draw(&mut out, (cols, rows))?;
+                        None
+                    }
+                    Event::Key(key) if !draining => view.begin_move(key),
+                    _ => None,
                 }
-                _ => {}
+            } else if draining {
+                draining = false;
+                planned.take()
+            } else {
+                break;
+            };
+
+            if let Some(direction) = direction {
+                view.pending = Some(direction);
+                view.draw(&mut out, terminal::size()?)?;
+                send(direction)?;
+                deadline = Instant::now() + animation_delay;
             }
-            if Instant::now() >= deadline {
+            if !draining && Instant::now() >= deadline {
                 break;
             }
         }
@@ -439,6 +501,82 @@ mod tests {
         let mut out = Vec::new();
         view.draw(&mut out, size).unwrap();
         String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn autoplay_waits_for_the_expected_spawn_and_handles_repeated_hints() {
+        use crate::agents::{ExpectimaxAgent, ExpectimaxConfig};
+        let mut agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
+        let mut view = LiveView {
+            autoplay: true,
+            ..Default::default()
+        };
+        let mut game = Game::new(42, Start::Normal);
+        assert_eq!(view.plan(&mut agent), None);
+        for _ in 0..12 {
+            let position = (game.board(), game.hint());
+            view.update(Ok(position));
+            assert!(view.error.is_none());
+            assert_eq!(
+                view.begin_move(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)),
+                None
+            );
+            let direction = view.plan(&mut agent).unwrap();
+            view.pending = Some(direction);
+            assert!(game.step(direction).1);
+
+            // Retries must neither choose another move nor replace the last good frame.
+            for frame in [
+                Err("unreadable hint".into()),
+                Ok(position),
+                Ok((Board::default(), game.hint())),
+            ] {
+                view.update(frame);
+                assert_eq!(view.plan(&mut agent), None);
+                assert_eq!(view.last, Some(position));
+                assert_eq!(view.pending, Some(direction));
+            }
+        }
+        assert_eq!(view.frame, 12);
+    }
+
+    #[test]
+    fn autoplay_checks_the_previous_hint_and_the_changed_edge() {
+        let board = Board::default().spawn((1, 0), Block::B192);
+        let mut view = LiveView {
+            autoplay: true,
+            last: Some((board, Hint::new(Block::B24))),
+            pending: Some(Direction::Up),
+            ..Default::default()
+        };
+        let swiped = board.swipe(Direction::Up);
+        assert!(!view.matches_move(swiped.spawn((3, 1), Block::B12)));
+        assert!(!view.matches_move(swiped.spawn((3, 0), Block::B3)));
+        for bonus in [Block::B6, Block::B12, Block::B24] {
+            assert!(view.matches_move(swiped.spawn((3, 0), bonus)));
+        }
+        let next = (swiped.spawn((3, 0), Block::B6), Hint::new(Block::B1));
+        view.update(Ok(next));
+        assert_eq!(view.last, Some(next));
+        assert_eq!(view.pending, None);
+    }
+
+    #[test]
+    fn manual_mode_and_terminal_boards_never_invoke_the_agent() {
+        use crate::agents::{ExpectimaxAgent, ExpectimaxConfig};
+        let mut agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
+        let mut view = LiveView::default();
+        let hint = Hint::new(Block::B3);
+        view.update(Ok((Board::default().spawn((0, 0), Block::B3), hint)));
+        assert_eq!(view.plan(&mut agent), None);
+        view.autoplay = true;
+        for board in [
+            Board::default(),
+            Board::default().spawn((0, 0), Block::B12288),
+        ] {
+            view.update(Ok((board, hint)));
+            assert_eq!(view.plan(&mut agent), None);
+        }
     }
 
     #[test]
