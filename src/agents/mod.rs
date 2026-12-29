@@ -1,6 +1,7 @@
 mod card_counter;
 mod expectimax;
 mod greedy;
+pub mod policy;
 mod random;
 
 pub use card_counter::{CardCounter, HintProbability};

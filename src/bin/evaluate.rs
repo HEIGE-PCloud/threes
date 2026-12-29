@@ -1,4 +1,11 @@
-use std::num::NonZeroUsize;
+use std::{num::NonZeroUsize, path::PathBuf, sync::Arc};
+use threes::{
+    Board, Direction, Hint,
+    agents::{
+        Agent,
+        policy::{Network, PolicyValue},
+    },
+};
 
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use threes::{
@@ -35,9 +42,30 @@ enum AgentCommand {
     Greedy(GreedyConfig),
     /// Search with the visible hint and an optional count of both decks.
     Expectimax(ExpectimaxConfig),
+    /// Search with a learned policy and discounted loss predictor.
+    Learned {
+        #[arg(conflicts_with = "heuristic")]
+        model: PathBuf,
+        #[arg(long, value_parser = threes::agents::policy::parse_risk, default_value_t = 16.0)]
+        risk_weight: f32,
+        #[command(flatten)]
+        search: ExpectimaxConfig,
+    },
 }
 
-fn main() {
+struct Learned(ExpectimaxAgent);
+
+impl Agent for Learned {
+    type Config = (ExpectimaxConfig, Arc<PolicyValue>);
+    fn new(_: u64, (search, evaluator): &Self::Config) -> Self {
+        Self(ExpectimaxAgent::with_evaluator(search, evaluator.clone()))
+    }
+    fn act(&mut self, board: Board, hint: Hint) -> Direction {
+        self.0.act(board, hint)
+    }
+}
+
+fn main() -> std::io::Result<()> {
     let Evaluate {
         games,
         seed,
@@ -54,6 +82,26 @@ fn main() {
     }
 
     let summary = match agent.unwrap_or_default() {
+        AgentCommand::Learned {
+            model,
+            risk_weight,
+            search,
+        } => {
+            println!(
+                "Agent     learned {} (risk weight {risk_weight})",
+                model.display()
+            );
+            println!("Search    {search:?}");
+            let network = Network::load(&model)?;
+            let config = (
+                search,
+                Arc::new(PolicyValue {
+                    network,
+                    risk_weight,
+                }),
+            );
+            evaluate_batch::<Learned>(games, seed, Start::Normal, &config)
+        }
         AgentCommand::Random => {
             println!("Agent     random");
             evaluate_batch::<RandomAgent>(games, seed, Start::Normal, &())
@@ -86,4 +134,5 @@ fn main() {
     println!("Start     Normal");
     println!("Seed      {seed}\n");
     print!("{summary}");
+    Ok(())
 }

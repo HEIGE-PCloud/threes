@@ -122,6 +122,27 @@ impl GreedyAgent {
     }
 }
 
+/// Reuse the exact features behind the warm-start policy. Keep these in
+/// checkpoint order, with roughly comparable magnitudes for the network.
+pub(super) fn layout(board: &Board) -> [f32; 13] {
+    let f = Features::extract(board);
+    [
+        f.balanced() as f32 / 1000.0,
+        f.empty as f32 / 4.0,
+        f.pairs as f32 / 4.0,
+        (2 * f.pairs - f.paired_tiles) as f32 / 2.0,
+        f.pair_rank as f32 / 8.0,
+        f.unmatched_rank as f32 / 40.0,
+        f.same_low as f32 / 2.0,
+        f.gap_pairs as f32 / 2.0,
+        f.blocked_pairs as f32 / 2.0,
+        f.diagonal_pairs as f32 / 4.0,
+        f.roughness as f32 / 700.0,
+        f.exposed_rank as f32 / 30.0,
+        f.inversions as f32 / 500.0,
+    ]
+}
+
 impl Heuristic {
     pub fn evaluate(&self, board: &Board) -> i64 {
         match self {

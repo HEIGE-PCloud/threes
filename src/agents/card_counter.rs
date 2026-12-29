@@ -20,6 +20,18 @@ pub struct HintProbability {
 }
 
 impl CardCounter {
+    pub(super) fn features(self) -> [f32; 5] {
+        let [one, two, three] = self.ordinary.map(|n| n as f32 / 4.0);
+        let cycle = self.moves.saturating_add(1).saturating_sub(BONUS_START);
+        [
+            one,
+            two,
+            three,
+            (cycle % BONUS_PERIOD) as f32 / BONUS_PERIOD as f32,
+            self.bonus_slots as f32 / BONUS_PERIOD as f32,
+        ]
+    }
+
     /// Count the opening deal and the visible first hint. A boost is not a draw.
     /// Returns `None` if the board and hint cannot be an opening deal.
     pub fn from_opening(board: Board, hint: Hint) -> Option<Self> {
