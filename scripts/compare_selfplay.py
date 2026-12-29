@@ -71,7 +71,26 @@ def summarize(out, baseline, results):
     selfplay.write(out / "results.json", results)
 
 
-def compare(run, out, generation, budgets):
+def compare_policies(run, out, generation, baseline, results, seed):
+    """Evaluate each distinct checkpoint without using its value estimate."""
+    folder = out / "policy"
+    folder.mkdir()
+    metrics = {}
+    for name in results:
+        if name == "switch-only":
+            continue  # Same model as baseline, different value head during search only.
+        path = (
+            run / f"gen-{generation:04}" / "model.npz"
+            if name == baseline
+            else out / f"{name}.npz"
+        )
+        metrics[name] = zero.play(
+            zero.load(path), folder / f"{name}.bin", seed, 4096, 0, 2048
+        )
+    summarize(folder, baseline, metrics)
+
+
+def compare(run, out, generation, budgets, policy_seed=None):
     if generation < 2 or mx.default_device() != mx.gpu:
         raise ValueError("need a previous checkpoint and an MLX GPU")
 
@@ -87,6 +106,15 @@ def compare(run, out, generation, budgets):
         raise ValueError("need a completed discounted self-play run")
     if settings["steps"] not in budgets:
         raise ValueError("include the original step budget for comparison")
+    if policy_seed is not None:
+        if not 0 <= policy_seed <= 2**64 - 4096:
+            raise ValueError("policy seeds must fit in u64")
+        for start, size in (
+            (settings["seed"], settings["games"] * generation),
+            (val["seed"], val["games"]),
+        ):
+            if policy_seed < start + size and start < policy_seed + 4096:
+                raise ValueError("policy seeds overlap training or validation")
     out.mkdir(parents=True)
     selfplay.write(
         out / "experiment.json",
@@ -94,6 +122,7 @@ def compare(run, out, generation, budgets):
             "run": str(run.resolve()),
             "generation": generation,
             "steps": budgets,
+            "policy_seed": policy_seed,
             "baseline": report,
             "settings": settings,
         },
@@ -143,7 +172,10 @@ def compare(run, out, generation, budgets):
                     val,
                     settings["batch"],
                 )
-    summarize(out, f"discounted-{settings['steps']}", results)
+    baseline = f"discounted-{settings['steps']}"
+    summarize(out, baseline, results)
+    if policy_seed is not None:
+        compare_policies(run, out, generation, baseline, results, policy_seed)
 
 
 def fit_and_validate(model, replay, steps, seed, lr, out, name, val, batch):
@@ -173,5 +205,16 @@ if __name__ == "__main__":
     parser.add_argument(
         "--steps", type=zero.positive, nargs="+", default=[1200, 4800, 12000]
     )
+    parser.add_argument(
+        "--policy-seed",
+        type=int,
+        help="Also test the raw policy on 4,096 different deals starting at this seed.",
+    )
     args = parser.parse_args()
-    compare(args.run, args.output, args.generation, sorted(set(args.steps)))
+    compare(
+        args.run,
+        args.output,
+        args.generation,
+        sorted(set(args.steps)),
+        args.policy_seed,
+    )
