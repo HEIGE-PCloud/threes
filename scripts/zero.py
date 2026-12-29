@@ -276,6 +276,9 @@ def prediction(params, x, normalize, final_score=False):
 predict = mx.compile(prediction)
 
 
+DEFER = 1 << 31  # Must match the pipeline packet flag in Rust.
+
+
 def inference_size(n, compact):
     # Bound graph specializations while avoiding jumps like 1025 -> 2048.
     if not compact or n <= 256:
@@ -283,7 +286,18 @@ def inference_size(n, compact):
     return ((n + 127) // 128) * 128
 
 
-def play(params, path, seed, games, simulations, batch, practice=None, explore=False):
+def play(
+    params,
+    path,
+    seed,
+    games,
+    simulations,
+    batch,
+    practice=None,
+    explore=False,
+    *,
+    pipeline=False,
+):
     import subprocess
 
     if path.exists():
@@ -309,6 +323,8 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
         cmd.extend(["--practice", str(practice)])
     if explore:
         cmd.append("--explore")
+    if pipeline:
+        cmd.append("--pipeline")
     start = time.monotonic()
     calls = leaves = padded_leaves = 0
     last_update = start
@@ -322,26 +338,54 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
     # original power-of-two shapes on all evaluation and legacy runs.
     compact = params.score and explore
     inputs = np.zeros((inference_size(min(batch, games), compact), 26), dtype="<f4")
-    buffer = memoryview(inputs).cast("B")
+    buffers = [inputs, np.zeros_like(inputs)] if pipeline else [inputs]
+    pending = None
+    overlapped = 0
+
+    def send(writer, result, count):
+        reply = np.asarray(result)[:count]
+        if not np.isfinite(reply).all():
+            raise FloatingPointError(f"nonfinite inference at batch {calls}")
+        writer.write(memoryview(reply).cast("B"))
+        writer.flush()
+
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as rust:
         while True:
             header = rust.stdout.read(4)
             if len(header) != 4:
                 raise RuntimeError("search exited before the final packet")
             n = int.from_bytes(header, "little")
+            deferred = bool(n & DEFER)
+            n &= ~DEFER
+            if deferred and not pipeline:
+                raise RuntimeError("unexpected pipelined request")
+            if not deferred and pending is not None:
+                raise RuntimeError("missing pipeline drain")
             if n == 0:
-                break
+                if not deferred:
+                    break
+                if pending is None:
+                    raise RuntimeError("unexpected pipeline drain")
+                send(rust.stdin, *pending)
+                pending = None
+                continue
             if n > min(batch, games):
                 raise RuntimeError("oversize leaf batch")
+            inputs = buffers[calls % len(buffers)]
+            buffer = memoryview(inputs).cast("B")
             size = n * 26 * 4
             if rust.stdout.readinto(buffer[:size]) != size:
                 raise RuntimeError("truncated leaf batch")
             padded = inference_size(n, compact)
-            reply = np.asarray(infer(mx.array(inputs[:padded])))[:n]
-            if not np.isfinite(reply).all():
-                raise FloatingPointError(f"nonfinite inference at batch {calls}")
-            rust.stdin.write(memoryview(reply).cast("B"))
-            rust.stdin.flush()
+            result = infer(mx.array(inputs[:padded]))
+            if deferred:
+                mx.async_eval(result)
+                if pending is not None:
+                    send(rust.stdin, *pending)
+                pending = result, n
+                overlapped += 1
+            else:
+                send(rust.stdin, result, n)
             padded_leaves += padded
             calls += 1
             leaves += n
@@ -373,6 +417,8 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
         "calls": calls,
         "leaves": leaves,
         "padded_leaves": padded_leaves,
+        "pipeline": pipeline,
+        "deferred_batches": overlapped,
         "seconds": round(time.monotonic() - start, 2),
     }
     if params.score:
@@ -608,10 +654,22 @@ def main():
     test.add_argument("--games", type=positive, default=512)
     test.add_argument("--batch", type=positive, default=1024)
     test.add_argument("--simulations", type=int, default=8)
+    test.add_argument(
+        "--pipeline",
+        action="store_true",
+        help="Overlap independent search jobs and GPU inference",
+    )
     test.add_argument("--practice", type=int, choices=range(6))
     test.set_defaults(
         run=lambda a: play(
-            load(a.model), a.output, a.seed, a.games, a.simulations, a.batch, a.practice
+            load(a.model),
+            a.output,
+            a.seed,
+            a.games,
+            a.simulations,
+            a.batch,
+            a.practice,
+            pipeline=a.pipeline,
         )
     )
     learn = commands.add_parser("train")

@@ -1,5 +1,7 @@
 //! Batched PUCT with stochastic outcomes. One pending leaf per game.
 //! The tree samples from the public counter, never the environment RNG.
+#[path = "zero_search/pipeline.rs"]
+mod pipeline;
 use clap::Parser;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use rayon::prelude::*;
@@ -46,6 +48,9 @@ struct Args {
     /// Network reports final board score. Back up undiscounted differences.
     #[arg(long, requires = "score")]
     final_score: bool,
+    /// Overlap CPU search jobs with GPU inference.
+    #[arg(long)]
+    pipeline: bool,
 }
 
 #[derive(Default)]
@@ -371,6 +376,48 @@ fn score_rows(rows: &[[f32; RECORD]], scores: &[u32]) -> Vec<[f32; RECORD + 2]> 
     result
 }
 
+fn write_episode(replay: &mut impl Write, g: &Episode, hits: &mut [usize; 4]) -> io::Result<()> {
+    for (j, count) in hits.iter_mut().enumerate() {
+        *count += usize::from(g.rows[0][30] >= 12. + j as f32);
+    }
+    if g.tree.score {
+        write_rows(replay, &score_rows(&g.rows, &g.scores))
+    } else {
+        write_rows(replay, &g.rows)
+    }
+}
+
+fn decode(bytes: &[u8; 20], score: bool) -> io::Result<[f32; 5]> {
+    let y: [f32; 5] =
+        std::array::from_fn(|i| f32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()));
+    if !y[..4].iter().all(|x| (0.0..=1.).contains(x))
+        || !y[4].is_finite()
+        || y[4] < 0.
+        || (!score && y[4] > 1.)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid prediction",
+        ));
+    }
+    Ok(y)
+}
+
+fn exchange(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    packet: &mut [u8],
+    response: &mut Vec<u8>,
+    count: usize,
+) -> io::Result<()> {
+    debug_assert_eq!(packet.len(), 4 + count * INPUT * 4);
+    packet[..4].copy_from_slice(&(count as u32).to_le_bytes());
+    output.write_all(packet)?;
+    output.flush()?;
+    response.resize(count * 20, 0);
+    input.read_exact(response)
+}
+
 /// Exchange only public observations and predictions with MLX. Each
 /// packet has a u32 count, then 26 floats per leaf. Reply is 5 floats
 /// per leaf (policy probabilities and value). Zero ends the stream.
@@ -388,8 +435,24 @@ fn main() -> io::Result<()> {
     if args.score {
         replay.write_all(SCORE_HEADER)?;
     }
+    if args.pipeline {
+        pipeline::run(&args, &mut input, &mut output, &mut replay)?;
+    } else {
+        synchronous(&args, &mut input, &mut output, &mut replay)?;
+    }
+    replay.flush()?;
+    output.write_all(&0u32.to_le_bytes())?;
+    output.flush()
+}
+
+fn synchronous(
+    args: &Args,
+    input: &mut impl Read,
+    output: &mut impl Write,
+    replay: &mut impl Write,
+) -> io::Result<()> {
     let mut started = args.batch.get().min(args.games.get());
-    let mut active: Vec<_> = (0..started).map(|i| Episode::new(&args, i)).collect();
+    let mut active: Vec<_> = (0..started).map(|i| Episode::new(args, i)).collect();
     let mut moves = 0;
     let mut hits = [0usize; 4];
     // Reuse the buffers for the whole run, including when the batch shrinks.
@@ -413,20 +476,12 @@ fn main() -> io::Result<()> {
             if count == 0 {
                 continue;
             }
-            packet[..4].copy_from_slice(&(count as u32).to_le_bytes());
-            output.write_all(&packet)?;
-            output.flush()?;
-            response.resize(count * 20, 0u8);
-            input.read_exact(&mut response)?;
+            exchange(input, output, &mut packet, &mut response, count)?;
             let mut chunks = response.as_chunks::<20>().0.iter();
             for g in &mut active {
                 if g.tree.pending.is_some() {
                     let bytes = chunks.next().unwrap();
-                    let y: [f32; 5] = std::array::from_fn(|i| {
-                        f32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap())
-                    });
-                    assert!(y[..4].iter().all(|x| (0.0..=1.).contains(x)));
-                    assert!(y[4].is_finite() && y[4] >= 0. && (args.score || y[4] <= 1.));
+                    let y = decode(bytes, args.score)?;
                     g.tree.receive(y, args.explore.then_some(&mut g.search));
                 }
             }
@@ -437,18 +492,10 @@ fn main() -> io::Result<()> {
                 i += 1;
                 continue;
             }
-            let rows = &active[i].rows;
-            moves += rows.len();
-            for (j, count) in hits.iter_mut().enumerate() {
-                *count += usize::from(rows[0][30] >= 12. + j as f32);
-            }
-            if args.score {
-                write_rows(&mut replay, &score_rows(rows, &active[i].scores))?;
-            } else {
-                write_rows(&mut replay, rows)?;
-            }
+            moves += active[i].rows.len();
+            write_episode(replay, &active[i], &mut hits)?;
             if started < args.games.get() {
-                active[i] = Episode::new(&args, started);
+                active[i] = Episode::new(args, started);
                 started += 1;
                 i += 1;
             } else {
@@ -456,9 +503,6 @@ fn main() -> io::Result<()> {
             }
         }
     }
-    replay.flush()?;
-    output.write_all(&0u32.to_le_bytes())?;
-    output.flush()?;
     eprintln!(
         "practice={:?} games={} moves={moves} reached={hits:?}",
         args.practice, args.games

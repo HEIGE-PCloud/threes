@@ -55,6 +55,99 @@ class ZeroTests(unittest.TestCase):
                 step = [-4, 4, -1, 1]
                 self.assertEqual(p[5 + step[dst]] - p[5], step[src])
 
+    def test_pipeline_preserves_games(self):
+        # A deterministic evaluator makes this sensitive to swapped replies,
+        # noise/RNG ordering and extra or missing simulations, not GPU rounding.
+        import subprocess
+
+        def run(folder, pipelined, games, batch, sims, flags):
+            path = folder / ("pipeline" if pipelined else "sync")
+            cmd = [
+                "target/release/zero_search",
+                str(path),
+                "--seed",
+                "511",
+                "--games",
+                str(games),
+                "--batch",
+                str(batch),
+                "--simulations",
+                str(sims),
+                *flags,
+            ]
+            if pipelined:
+                cmd.append("--pipeline")
+            sizes = []
+            pending = None
+            with subprocess.Popen(
+                cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            ) as rust:
+                while True:
+                    header = rust.stdout.read(4)
+                    self.assertEqual(len(header), 4)
+                    n = int.from_bytes(header, "little")
+                    if n == 0:
+                        self.assertIsNone(pending)
+                        break
+                    deferred = bool(n & zero.DEFER)
+                    n &= ~zero.DEFER
+                    if not n:
+                        self.assertIsNotNone(pending)
+                        rust.stdin.write(pending)
+                        rust.stdin.flush()
+                        pending = None
+                        continue
+                    self.assertLessEqual(n, batch)
+                    sizes.append(n)
+                    x = np.frombuffer(rust.stdout.read(n * 104), "<f4").reshape(n, 26)
+                    reply = np.empty((n, 5), dtype="<f4")
+                    reply[:, :4] = (x[:, :4] + 1) / 16
+                    reply[:, 4] = x[:, 4:16].sum(1) / (1 if "--score" in flags else 256)
+                    data = reply.tobytes()
+                    if deferred:
+                        data, pending = pending, data
+                    if data is not None:
+                        rust.stdin.write(data)
+                        rust.stdin.flush()
+                self.assertEqual(rust.wait(), 0)
+            rows = zero.read(path, score="--score" in flags)
+            ends = np.flatnonzero(rows[:, 31] == 1) + 1
+            self.assertEqual(len(ends), games)
+            episodes = sorted(r.tobytes() for r in np.split(rows, ends[:-1]))
+            return episodes, sum(sizes), sizes[0]
+
+        for games, batch, sims, flags in [
+            (1, 1, 0, ["--score"]),
+            (19, 7, 5, ["--score", "--explore", "--final-score"]),
+            (11, 4, 8, ["--practice", "3", "--explore"]),
+            (1109, 1057, 4, ["--score", "--explore"]),
+        ]:
+            with self.subTest(games=games), tempfile.TemporaryDirectory() as tmp:
+                a = run(Path(tmp), False, games, batch, sims, flags)
+                b = run(Path(tmp), True, games, batch, sims, flags)
+                self.assertEqual(a[1], b[1])
+                self.assertTrue(a[0] == b[0])
+                if batch > 1024:
+                    self.assertLess(b[2], a[2])
+
+    def test_pipeline_with_mlx(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = zero.initialize(11, width=32, blocks=1, score=True)
+            report = zero.play(
+                model,
+                Path(tmp) / "async.bin",
+                180,
+                1050,
+                4,
+                1024,
+                explore=True,
+                pipeline=True,
+            )
+            self.assertTrue(report["pipeline"])
+            self.assertEqual(report["games"], 1050)
+            self.assertGreater(report["deferred_batches"], 0)
+            self.assertEqual(report["root_coverage"], 1.0)
+
     def test_mask_and_scale(self):
         x = np.zeros((3, 26), np.float32)
         x[:, 22:] = [[0, -10, -1000, -1000], [-1000, 0, -1000, -1000], [0, 0, 0, 0]]
