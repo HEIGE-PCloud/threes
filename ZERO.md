@@ -12,22 +12,36 @@ cargo build --release --locked --bin zero_search --bin evaluate
 uv run --python 3.12 scripts/selfplay.py target/score-long
 ```
 
-The defaults give 128 generations, 2,048 new games per generation, 32 simulations per swipe and 1,200 optimizer updates per generation. This makes 262,144 self-play games and 153,600 updates with batches of 2,048 sampled decisions. MLX batches inference and backpropagation on the GPU. Rust handles the games, public card counter, chance sampling and tree search on the CPU.
+The defaults give 128 generations, 2,048 new games per generation, 32 simulations per swipe and 12,000 optimizer updates per generation. This makes 262,144 self-play games and 1,536,000 updates with batches of 2,048 sampled decisions. MLX batches inference and backpropagation on the GPU. Rust handles the games, public card counter, chance sampling and tree search on the CPU.
 
 - Training starts at seed 20,000,000. Each generation advances the seed by 2,048. Exploration adds 10% Dirichlet noise at the root and occasionally samples moves during the first 24 swipes. All eight rotations and reflections are sampled uniformly during fitting.
 - Updates draw approximately equal shares from each of the most recent six generations, including the current one. The optimizer restarts at generation boundaries. The most recent model generates the next games.
 - Validation uses the same 512 deals starting at seed 30,000,000 every generation with exploration off. Selection compares win counts first and breaks ties by mean final score. Reserve different seeds for the final evaluation.
 - The run retains all replays and checkpoints. At 400 moves per game the full run uses about 18 GB. A replay uses an eight-byte `THRSP01\n` header and 34 little-endian float32 fields per decision. Compared with the older 32-field layout below, the prior columns contain just a legal mask (0 or −1000). The two appended fields hold final score and discounted future score gain. Only the first 26 fields go to the player.
 
-### Increase search during training
+### Search and training schedule
 
-The long GPU experiment starts with 32 simulations per swipe. From generation 25 through 128 the training games use 256. Validation stays at 32 throughout. The following command continues the existing generation 24 run.
+The long experiment started at 32 simulations per swipe and 1,200 updates per generation. From generation 25 onward self-play uses 256 simulations. From generation 28 onward fitting uses 12,000 updates. Validation stays at 32 simulations. Resume that run with
 
 ```sh
-uv run --python 3.12 scripts/selfplay.py target/score-long --resume --increase-at 25 256
+uv run --python 3.12 scripts/selfplay.py target/score-long --resume \
+  --increase-at 25 256 --steps-at 28 12000 --pipeline
 ```
 
-Omit `--resume` to start the whole schedule from scratch in a fresh directory. The trainer records the transition in `settings.json`. Repeat the same arguments on subsequent resumes. A resumed run can add a single increase if it has no saved games or checkpoints at or after that boundary. The six-generation replay window gradually replaces the shallower games over the first six generations after the switch. The optimizer, reward, seed sequence and number of games per generation stay the same. See each generation's `metrics.json` for the two simulation counts and timing.
+For a fresh reproduction of that history use a new directory, omit `--resume` and include `--steps 1200` to specify the original budget. On resume, the trainer reads the starting step count and any recorded update increase from `settings.json`. The search budget change must precede any affected self-play. A step increase can reuse a finished replay if fitting has yet to produce a checkpoint. Each new report records the actual number of updates and the cumulative count including earlier generations.
+
+### Comparing discounts
+
+A new run can use `--discount 0.95` to change the multiplier in the gain target and every PUCT backup. The default is 0.98. The model stores this value for evaluation. Older checkpoints without a discount field use 0.98. The separate `--final-score` option selects the final-score head instead.
+
+To test several discounts on an existing generation with the same positions, run
+
+```sh
+uv run --python 3.12 scripts/compare_discounts.py target/score-long target/discounts-28 \
+  --generation 28 --discounts 0.90 0.95 0.97 0.98 0.99 0.995
+```
+
+Use a fresh output directory. The script checks the original gain targets before fitting. It computes consecutive board score differences, uses the saved terminal score for the last swipe, and accumulates gains backwards within each game. Each alternative starts with the same previous checkpoint and uses the original sampling seed, replay order, update schedule and validation deals. Only the gain labels and the discount during evaluation change. The script reuses the original validation as the baseline and pairs the scores by opening observation. The policy targets still come from the original self-play. This isolates a single refit and does not measure adaptation over multiple generations.
 
 ### Inference performance
 
@@ -61,7 +75,7 @@ The 32-simulation replays matched byte for byte after pairing episodes by starti
 
 The 1,017,662-parameter FP32 model uses a 384-unit projection and three residual blocks. It outputs four policy logits, seven tile milestone logits, a survival logit and two distributions over 25 score values. The inputs are the one-hot tile ranks and visible hint plus five scaled counter features. Illegal actions are masked separately.
 
-For a transition from board score `S` to `S'`, including the spawned tile, the gain is `S' - S`. The target for each move is this gain plus 0.98 times the next move's target, with zero future gain after termination. The other distribution predicts the undiscounted final score. Each label splits its mass between adjacent bins on the support `0, 3, 6, 12, …, 25,165,824` in proportion to the distance in points. The loss adds policy cross-entropy, gain cross-entropy, half the final-score cross-entropy and a quarter of the mean binary cross-entropy over the eight auxiliary outcomes.
+For a transition from board score `S` to `S'`, including the spawned tile, the gain is `S' - S`. By default the target for each move is this gain plus 0.98 times the next move's target, with zero future gain after termination. The other distribution predicts the undiscounted final score. Each label splits its mass between adjacent bins on the support `0, 3, 6, 12, …, 25,165,824` in proportion to the distance in points. The loss adds policy cross-entropy, gain cross-entropy, half the final-score cross-entropy and a quarter of the mean binary cross-entropy over the eight auxiliary outcomes.
 
 Search backs up the expected discounted gain in points, counting each simulated score change once. The final score, milestone, win and survival heads are auxiliary training signals. This objective can favor an early merge over a more valuable long-term plan. Keep measuring actual wins and high tiles. An immediately available win is always taken.
 
