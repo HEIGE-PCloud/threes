@@ -16,6 +16,26 @@ struct Example {
     risk: f32,
 }
 
+impl Example {
+    // Shared by CPU backpropagation and GPU replay export.
+    fn outcomes(&self, mut visit: impl FnMut(usize, Option<Input>)) {
+        for (i, dir) in Direction::ALL.into_iter().enumerate() {
+            let (after, positions) = self.board.swipe_with_positions(dir);
+            if after == self.board {
+                continue;
+            }
+            let fills = after.empty_positions().count() == 1;
+            for pos in positions.into_iter().flatten() {
+                for block in self.hint.candidates() {
+                    let next = after.spawn(pos, block);
+                    let lost = fills && next.board_status() == BoardStatus::Lost;
+                    visit(i, (!lost).then(|| encode(next, self.counter)));
+                }
+            }
+        }
+    }
+}
+
 fn play(seed: u64, config: &ExpectimaxConfig, teacher: Arc<PolicyValue>) -> Vec<Example> {
     let mut game = Game::new(seed, Start::Normal);
     let mut agent = ExpectimaxAgent::with_evaluator(config, teacher);
@@ -82,30 +102,23 @@ impl Network {
         let mut branches = Vec::with_capacity(12);
         let mut logits = [f32::NEG_INFINITY; 4];
         let mut counts = [0f32; 4];
-        for (i, dir) in Direction::ALL.into_iter().enumerate() {
-            let (after, positions) = e.board.swipe_with_positions(dir);
-            if after == e.board {
-                continue;
-            }
-            let mut sum = 0.;
-            let fills = after.empty_positions().count() == 1;
-            for pos in positions.into_iter().flatten() {
-                for block in e.hint.candidates() {
-                    let next = after.spawn(pos, block);
-                    counts[i] += 1.;
-                    if fills && next.board_status() == BoardStatus::Lost {
-                        sum += LOSS;
-                    } else {
-                        let x = encode(next, e.counter);
-                        let p = self.predict(&x);
-                        sum += p.logit.max(LOSS + 1.);
-                        if p.logit > LOSS + 1. {
-                            branches.push((i, x, p));
-                        }
-                    }
+        let mut sums = [0.; 4];
+        e.outcomes(|i, outcome| {
+            counts[i] += 1.;
+            if let Some(x) = outcome {
+                let p = self.predict(&x);
+                sums[i] += p.logit.max(LOSS + 1.);
+                if p.logit > LOSS + 1. {
+                    branches.push((i, x, p));
                 }
+            } else {
+                sums[i] += LOSS;
             }
-            logits[i] = sum / counts[i];
+        });
+        for i in 0..4 {
+            if counts[i] > 0. {
+                logits[i] = sums[i] / counts[i];
+            }
         }
         let max = logits.into_iter().fold(f32::NEG_INFINITY, f32::max);
         let weights = logits.map(|v| (v - max).exp());
@@ -146,6 +159,71 @@ impl Adam {
     }
 }
 
+fn generate(
+    model: &PolicyValue,
+    seed: u64,
+    games: NonZeroUsize,
+    depth: NonZeroUsize,
+) -> Vec<Example> {
+    let config = ExpectimaxConfig {
+        depth,
+        count_cards: true,
+        cache: depth.get() >= 3,
+        ..Default::default()
+    };
+    let teacher = Arc::new(model.clone());
+    (0..games.get())
+        .into_par_iter()
+        .map(|i| play(seed.wrapping_add(i as u64), &config, teacher.clone()))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// Write replay as little-endian float features and fixed-size labels.
+/// Indices are one-based, with 0 padding and -1 denoting terminal loss.
+pub fn export(
+    model: &PolicyValue,
+    seed: u64,
+    games: NonZeroUsize,
+    depth: NonZeroUsize,
+    dir: &Path,
+) -> io::Result<()> {
+    use std::io::{BufWriter, Write};
+    let mut features = BufWriter::new(std::fs::File::create_new(dir.join("features.bin"))?);
+    let mut labels = BufWriter::new(std::fs::File::create_new(dir.join("labels.bin"))?);
+    let mut index = 0i32;
+    for e in generate(model, seed, games, depth) {
+        let mut slots = [[0i32; 12]; 4];
+        let mut counts = [0; 4];
+        let mut rows = Vec::with_capacity(12);
+        rows.push(encode(e.next, e.counter));
+        e.outcomes(|i, x| {
+            slots[i][counts[i]] = match x {
+                Some(input) => {
+                    rows.push(input);
+                    index + rows.len() as i32
+                }
+                None => -1,
+            };
+            counts[i] += 1;
+        });
+        labels.write_all(&(index + 1).to_le_bytes())?;
+        labels.write_all(&(e.action as i32).to_le_bytes())?;
+        labels.write_all(&e.risk.to_le_bytes())?;
+        for slot in slots.into_iter().flatten() {
+            labels.write_all(&slot.to_le_bytes())?;
+        }
+        index += rows.len() as i32;
+        for value in rows.into_iter().flatten() {
+            features.write_all(&value.to_le_bytes())?;
+        }
+    }
+    features.flush()?;
+    labels.flush()
+}
+
 pub struct Fit {
     pub positions: usize,
     pub cross_entropy: f64,
@@ -161,20 +239,11 @@ pub fn improve(
     depth: NonZeroUsize,
     epochs: NonZeroUsize,
 ) -> Fit {
-    let config = ExpectimaxConfig {
-        depth,
-        count_cards: true,
-        cache: depth.get() >= 3,
-        ..Default::default()
-    };
-    let teacher = Arc::new(model.clone());
-    let mut examples: Vec<_> = (0..games.get())
-        .into_par_iter()
-        .map(|i| play(seed.wrapping_add(i as u64), &config, teacher.clone()))
-        .collect::<Vec<_>>()
-        .into_iter()
-        .flatten()
-        .collect();
+    assert!(
+        model.network.cpu_trainable(),
+        "use the MLX trainer for wide or raw models"
+    );
+    let mut examples = generate(model, seed, games, depth);
     let mut rng = StdRng::seed_from_u64(seed);
     let mut adam = Adam {
         first: [[0.; WIDTH]; ROWS],

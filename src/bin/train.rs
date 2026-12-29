@@ -18,6 +18,9 @@ struct Train {
     /// Start from existing weights. Set --seed to the next unused game seed.
     #[arg(long)]
     resume: Option<PathBuf>,
+    /// Generate one replay for scripts/train_mlx.py instead of CPU training.
+    #[arg(long, conflicts_with_all=["validation_games","rounds","epochs"])]
+    export: bool,
     #[arg(long, default_value_t = 0)]
     seed: u64,
     #[arg(long, default_value = "4")]
@@ -64,7 +67,21 @@ fn main() -> io::Result<()> {
         network,
         risk_weight: args.risk_weight,
     };
+    if !args.export && !model.network.cpu_trainable() {
+        return Err(io::Error::other(
+            "use scripts/train_mlx.py to train wide or raw models",
+        ));
+    }
     std::fs::create_dir(&args.output)?;
+    if args.export {
+        return threes::agents::policy::export(
+            &model,
+            args.seed,
+            args.games,
+            args.depth,
+            &args.output,
+        );
+    }
     let mut seed = args.seed;
     let mut best = f64::NEG_INFINITY;
     for round in 1..=args.rounds.get() {

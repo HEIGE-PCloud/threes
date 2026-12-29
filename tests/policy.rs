@@ -63,6 +63,48 @@ fn training_can_resume_exactly_and_play_a_seeded_batch() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{:?}", output);
+    let export = Command::new(env!("CARGO_BIN_EXE_train"))
+        .current_dir(&root)
+        .args([
+            "replay",
+            "--games",
+            "1",
+            "--depth",
+            "1",
+            "--export",
+            "--resume",
+            "run/round-001.bin",
+        ])
+        .output()
+        .unwrap();
+    assert!(export.status.success(), "{export:?}");
+    let features = fs::read(root.join("replay/features.bin")).unwrap();
+    let labels = fs::read(root.join("replay/labels.bin")).unwrap();
+    assert_eq!(features.len() % (72 * 4), 0);
+    assert!(!labels.is_empty());
+    assert_eq!(labels.len() % (51 * 4), 0);
+    let mut index = 1;
+    for row in labels.as_chunks::<204>().0 {
+        let words: Vec<_> = row
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| i32::from_le_bytes(*b))
+            .collect();
+        assert_eq!(words[0], index);
+        index += 1;
+        let action = words[1] as usize;
+        assert!(action < 4);
+        assert!((0.0..=1.0).contains(&f32::from_bits(words[2] as u32)));
+        assert_ne!(words[3 + 12 * action], 0);
+        for &slot in &words[3..] {
+            if slot != 0 && slot != -1 {
+                assert_eq!(slot, index);
+                index += 1;
+            }
+        }
+    }
+    assert_eq!(index - 1, (features.len() / (72 * 4)) as i32);
     let bad = root.join("bad.bin");
     fs::write(&bad, &first[0..16]).unwrap();
     assert!(Network::load(&bad).is_err());
