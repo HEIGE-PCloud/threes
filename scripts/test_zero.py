@@ -278,6 +278,51 @@ class ZeroTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     zero.discount_factor(bad)
 
+    def test_cnn_distillation_and_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            student = zero.initialize_cnn(123)
+            teacher = zero.initialize(12, width=32, blocks=1, score=True)
+            self.assertEqual(teacher.architecture, "mlp")
+            self.assertEqual(student.architecture, "cnn")
+            self.assertEqual(sum(p.size for p in student.weights), 67078)
+            teacher_before = [np.asarray(p).copy() for p in teacher.weights]
+            replay = directory / "teacher.bin"
+            zero.play(teacher, replay, 123, 4, 4, 4, explore=True)
+            sources = [(replay, 1.0)]
+            trained = zero.fit(
+                student, sources, 3, 90, 0.0004, batch=64, teacher=teacher
+            )
+            self.assertFalse(
+                np.array_equal(
+                    np.asarray(trained.weights[0]), np.asarray(student.weights[0])
+                )
+            )
+            for old, new in zip(teacher_before, teacher.weights):
+                np.testing.assert_array_equal(old, np.asarray(new))
+            path = directory / "student.npz"
+            zero.save(trained, path)
+            loaded = zero.load(path)
+            self.assertEqual(loaded.architecture, "cnn")
+            rows = zero.read(replay, True)[:16]
+            y = np.asarray(
+                zero.predict(loaded.weights, mx.array(rows[:, :26]), mx.array(False))
+            )
+            np.testing.assert_allclose(y[:, :4].sum(1), 1.0, atol=1e-6)
+            self.assertTrue((y[:, :4][rows[:, 22:26] == -1000] == 0).all())
+            self.assertTrue(np.isfinite(y).all())
+            own = directory / "student.bin"
+            zero.play(loaded, own, 1000, 4, 4, 4, pipeline=True)
+            updated = zero.fit(loaded, [(own, 1.0)], 2, 91, 0.0004, batch=64)
+            self.assertFalse(
+                np.array_equal(
+                    np.asarray(updated.weights[0]), np.asarray(loaded.weights[0])
+                )
+            )
+            teacher.discount = 0.95
+            with self.assertRaises(ValueError):
+                zero.fit(student, sources, 1, 90, 0.0004, batch=64, teacher=teacher)
+
     def test_score_replay_from_real_games(self):
         with tempfile.TemporaryDirectory() as tmp:
             model = zero.initialize(0, width=32, blocks=1, score=True)

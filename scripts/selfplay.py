@@ -60,6 +60,33 @@ def update_budget(settings, generation):
     return search_budget(settings["steps"], settings.get("steps_at"), generation)
 
 
+def distill(args, model):
+    """Initialize once from a completed teacher generation. No validation data."""
+    checkpoint = args.output / "initial.npz"
+    if checkpoint.exists():
+        return zero.load(checkpoint)
+    folder = Path(args.distill_from)
+    report = json.loads((folder / "metrics.json").read_text())
+    last = report["generation"]
+    teacher = zero.load(folder / "model.npz")
+    # Reserve the teacher generation for diagnostics. Use preceding games
+    # at the same search budget, never validation or partial replays.
+    sources = []
+    for j in range(last - 1, max(0, last - 1 - args.window), -1):
+        gen = folder.parent / f"gen-{j:04}"
+        meta = json.loads((gen / "metrics.json").read_text())["self_play"]
+        if meta["simulations"] != report["self_play"]["simulations"]:
+            break
+        sources.append(gen / "self.bin")
+    if not sources:
+        raise ValueError("need an earlier completed replay at this search budget")
+    replay = [(path, 1 / len(sources)) for path in sources]
+    print(f"distilling from {folder} on {len(sources)} replay files", flush=True)
+    student = zero.fit(model, replay, args.steps, args.seed, 0.0004, teacher=teacher)
+    zero.save(student, checkpoint)
+    return student
+
+
 def train(args):
     directory = args.output
     settings = {
@@ -67,6 +94,8 @@ def train(args):
         for k, v in vars(args).items()
         if k not in ("output", "rounds", "resume", "pipeline")
     }
+    if not args.distill_from:
+        settings.pop("distill_from")
     if args.architecture == "mlp":
         settings.pop("architecture")
     if args.discount == zero.DEFAULT_DISCOUNT:
@@ -118,6 +147,8 @@ def train(args):
         f"device={mx.default_device()} architecture={model.architecture} parameters={sum(p.size for p in model.weights)} completed={completed} rounds={args.rounds}",
         flush=True,
     )
+    if args.distill_from and not completed:
+        model = distill(args, model)
     for i in range(completed + 1, args.rounds + 1):
         gen = generation(i)
         gen.mkdir(exist_ok=args.resume)
@@ -212,6 +243,10 @@ def train(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--distill-from",
+        help="Initialize the CNN once from a completed discounted generation directory",
+    )
     parser.add_argument("--architecture", choices=("mlp", "cnn"))
     parser.add_argument("--rounds", type=zero.positive, default=128)
     parser.add_argument("--games", type=zero.positive, default=2048)
@@ -263,6 +298,10 @@ def main():
     )
     if args.architecture is None:
         args.architecture = saved.get("architecture", "mlp")
+    if args.distill_from is None:
+        args.distill_from = saved.get("distill_from")
+    if args.distill_from and (args.architecture != "cnn" or args.final_score):
+        parser.error("distillation requires a discounted CNN")
     if args.discount is None:
         args.discount = saved.get("discount", zero.DEFAULT_DISCOUNT)
     if args.steps is None:

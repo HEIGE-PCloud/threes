@@ -161,9 +161,14 @@ def score_loss(logits, points):
     return mx.logsumexp(logits, axis=1) - (score_targets(points) * logits).sum(axis=1)
 
 
-def loss(params, rows, normalize):
+def loss(params, rows, normalize, teacher=()):
     logits, y = forward(params, rows, normalize)
     pi = rows[:, 26:30]
+    if teacher:
+        # Only the student is differentiated. The teacher sees the same
+        # transformed public observation, never the outcome labels.
+        teacher_logits, teacher_y = forward(teacher, rows[:, :26], normalize)
+        pi = 0.75 * pi + 0.25 * mx.softmax(teacher_logits, axis=1)
     ce = mx.logsumexp(logits, axis=1) - (logits * pi).sum(axis=1)
     # Undiscounted terminal outcomes for 192 through 12288. A short-term
     # survival target adds resolution when two positions have similar chances.
@@ -174,14 +179,19 @@ def loss(params, rows, normalize):
     bce = mx.logaddexp(aux, 0.0) - targets * aux
     if params[-1].size == SCORE_OUTPUTS:
         gain = score_loss(y[:, 8 : 8 + len(SUPPORT)], rows[:, 33])
+        if teacher:
+            student = y[:, 8 : 8 + len(SUPPORT)]
+            target = mx.softmax(teacher_y[:, 8 : 8 + len(SUPPORT)], axis=1)
+            soft = mx.logsumexp(student, axis=1) - (target * student).sum(axis=1)
+            gain = 0.75 * gain + 0.25 * soft
         final = score_loss(y[:, 8 + len(SUPPORT) :], rows[:, 32])
         return (ce + gain + 0.5 * final + 0.25 * bce.mean(axis=1)).mean()
     return (ce + bce[:, :6].mean(axis=1) + bce[:, 6] + 0.5 * bce[:, 7]).mean()
 
 
 @mx.compile
-def update(params, first, second, rows, scale, normalize):
-    cost, grad = mx.value_and_grad(loss)(params, rows, normalize)
+def update(params, first, second, rows, scale, normalize, teacher=()):
+    cost, grad = mx.value_and_grad(loss)(params, rows, normalize, teacher)
     norm = mx.sqrt(sum((g * g).sum() for g in grad))
     grad = [g / mx.maximum(1.0, norm) for g in grad]
     first = [0.9 * m + 0.1 * g for m, g in zip(first, grad)]
@@ -280,7 +290,17 @@ def relabel(rows, discount):
     return result
 
 
-def fit(model, sources, steps, seed, lr, batch=2048, *, relabel_gains=False):
+def fit(
+    model, sources, steps, seed, lr, batch=2048, *, relabel_gains=False, teacher=None
+):
+    if teacher is not None and (
+        not teacher.score
+        or not model.score
+        or teacher.final_score
+        or model.final_score
+        or teacher.discount != model.discount
+    ):
+        raise ValueError("distillation needs matching discounted score models")
     # Sample a fixed mixture from disk-backed trajectories. Sample uniform
     # positions inside each source. Reset Adam at generation boundaries.
     rng = np.random.default_rng(seed)
@@ -319,6 +339,7 @@ def fit(model, sources, steps, seed, lr, batch=2048, *, relabel_gains=False):
             mx.array(data),
             mx.array(scale, mx.float32),
             normalize,
+            teacher.weights if teacher is not None else (),
         )
         mx.eval(params, first, second, cost, grad_norm)
         if not np.isfinite(cost.item()) or not np.isfinite(grad_norm.item()):
