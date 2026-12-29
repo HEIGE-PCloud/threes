@@ -59,7 +59,9 @@ def resume_settings(directory, settings):
 def train(args):
     directory = args.output
     settings = {
-        k: v for k, v in vars(args).items() if k not in ("output", "rounds", "resume")
+        k: v
+        for k, v in vars(args).items()
+        if k not in ("output", "rounds", "resume", "pipeline")
     }
     if not args.final_score:
         settings.pop("final_score")  # compatible with the first discounted runs
@@ -101,7 +103,7 @@ def train(args):
         seed = args.seed + (i - 1) * args.games
         budget = search_budget(args.simulations, args.increase_at, i)
         print(
-            f"generation={i} seed={seed} self_play_sims={budget} validation_sims={args.simulations}",
+            f"generation={i} seed={seed} self_play_sims={budget} validation_sims={args.simulations} pipeline={args.pipeline}",
             flush=True,
         )
 
@@ -137,6 +139,7 @@ def train(args):
                 simulations,
                 args.batch,
                 explore=explore,
+                pipeline=explore and args.pipeline,
             )
 
         history = range(max(1, i - args.window + 1), i + 1)
@@ -203,6 +206,11 @@ def main():
         "--final-score",
         action="store_true",
         help="Use the expected final score for search, with no discounting",
+    )
+    parser.add_argument(
+        "--pipeline",
+        action="store_true",
+        help="Overlap Rust search and MLX inference during self-play. Validation stays synchronous.",
     )
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

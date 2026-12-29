@@ -35,6 +35,28 @@ The search reuses its node and packet buffers and caches board points. MLX compi
 
 On the M1 Pro, a single paired test with generation 24, 2,048 exploratory games from seed 54,000,000, and 32 simulations took 83.44 seconds before these changes and 62.54 seconds after. Two games diverged. Both trials reached 1,536 in 347 games and 3,072 in three. The 512-game generation 24 validation replay matched the original byte for byte. These timings measure the 32-simulation workload only.
 
+### Asynchronous self-play
+
+Rebuild `zero_search` and pass `--pipeline` on each invocation to overlap CPU tree search with MLX inference. This runtime option can change at a generation boundary. The trainer always uses synchronous validation. The standalone `scripts/zero.py evaluate` command also accepts `--pipeline` for timing experiments.
+
+```sh
+cargo build --release --locked --bin zero_search
+uv run --python 3.12 scripts/selfplay.py target/score-long --resume --increase-at 25 256 --pipeline
+```
+
+Rust keeps up to `--batch` games active in Rayon jobs of at most 32 games. Each game waits for its own prediction before selecting another leaf. Terminal branches finish locally, and a free slot starts the next unused seed if any remain. A bounded queue sends ready jobs to one thread that owns the MLX pipes.
+
+With at least 1,024 active games, Rust groups roughly half of them into each request. MLX submits the next batch before returning the previous result. This lets workers update one group of trees while the GPU evaluates another. Once fewer than 1,024 games remain, Rust drains the pending reply and combines remaining work into a single batch per round to limit launch overhead. The `deferred_batches` metric counts batches submitted asynchronously. Replay episodes can arrive in a different order, and changing GPU matrix shapes can affect FP32 rounding.
+
+On the M1 Pro, the same generation 24 checkpoint and 2,048 exploratory deals starting at seed 54,000,000 gave the following single-run measurements.
+
+| Workload | Synchronous | Pipeline |
+|---|---:|---:|
+| 32 simulations, all games to completion | 62.54 s | 54.14 s |
+| 256 simulations, first 12.58 million leaf evaluations | 566,566 leaves/s | 903,247 leaves/s |
+
+The 32-simulation replays matched byte for byte after pairing episodes by starting observation. The 256-simulation sample measures the opening with full batches. It excludes the smaller batches at the end of the generation, fitting and validation.
+
 ### Reward and search
 
 The 1,017,662-parameter FP32 model uses a 384-unit projection and three residual blocks. It outputs four policy logits, seven tile milestone logits, a survival logit and two distributions over 25 score values. The inputs are the one-hot tile ranks and visible hint plus five scaled counter features. Illegal actions are masked separately.

@@ -188,3 +188,35 @@ pub(super) fn run(
     eprintln!("pipeline games={finished} moves={moves} reached={hits:?}");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pipeline_propagates_broken_stream_and_worker_errors() {
+        let args = Args::parse_from([
+            "zero_search",
+            "unused",
+            "--seed",
+            "0",
+            "--games",
+            "1024",
+            "--score",
+            "--pipeline",
+        ]);
+        // Two batches are already in flight when the first response is read.
+        let error = run(&args, &mut io::empty(), &mut io::sink(), &mut io::sink()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+        // All-ones floats are NaNs. The worker should return its error to
+        // the broker even when the other batch is still pending.
+        let error = run(
+            &args,
+            &mut io::repeat(0xff),
+            &mut io::sink(),
+            &mut io::sink(),
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
+}
