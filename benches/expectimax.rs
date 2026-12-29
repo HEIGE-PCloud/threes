@@ -42,16 +42,33 @@ fn bench_expectimax(c: &mut Criterion) {
             }
         })
     });
-    for (depth, parallel_depth) in [(2, 0), (3, 0), (2, 2), (3, 2)] {
+    for (depth, parallel_depth, cache, iterative_deepening) in [
+        (2, 0, false, false),
+        (3, 0, false, false),
+        (2, 2, false, false),
+        (3, 2, false, false),
+        (3, 0, true, false),
+        (3, 2, true, false),
+        (3, 2, true, true),
+    ] {
         let config = ExpectimaxConfig {
             depth: NonZeroUsize::new(depth).unwrap(),
             parallel_depth,
+            cache,
+            iterative_deepening,
+            time_ms: None,
             count_cards: true,
             heuristic: Heuristic::Balanced,
         };
         let mut name = format!("counted-depth-{depth}");
         if parallel_depth > 0 {
             name.push_str(&format!("-parallel-{parallel_depth}"));
+        }
+        if cache {
+            name.push_str("-cached");
+        }
+        if iterative_deepening {
+            name.push_str("-iterative");
         }
         group.bench_function(name, |b| {
             b.iter(|| {

@@ -50,3 +50,17 @@ fn merging_replaces_both_original_scores() {
     assert_eq!(board.score(), 486);
     assert_eq!(board.swipe(Direction::Left).score(), 729);
 }
+
+#[test]
+fn block_sum_is_preserved_by_merges_and_increases_by_the_spawn() {
+    let board = board![
+         1,  2, _, _;
+        48, 48, _, _;
+         _,  _, _, _;
+         _,  _, _, _;
+    ];
+    assert_eq!(board.block_sum(), 99);
+    let after = board.swipe(Direction::Left);
+    assert_eq!(after.block_sum(), board.block_sum());
+    assert_eq!(after.spawn((0, 3), B24).block_sum(), 123);
+}

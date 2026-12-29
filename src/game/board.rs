@@ -81,6 +81,11 @@ impl Board {
         self.iter().flatten().any(|b: &Block| b == &block)
     }
 
+    /// Sum of the printed values. Merges preserve it and each spawn increases it.
+    pub fn block_sum(&self) -> i32 {
+        self.iter().flatten().copied().map(Block::value).sum()
+    }
+
     /// Sums the scores of all blocks currently on the board.
     pub fn score(&self) -> u32 {
         self.iter().flatten().copied().map(Block::score).sum()

@@ -2,7 +2,7 @@ use crate::game::{BONUS_PERIOD, BONUS_START, Block, Board, COPIES, Hint, ORDINAR
 
 /// Information available to a player who has seen every hint since the deal.
 /// The pending hint has already been drawn. Copies are independent search branches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CardCounter {
     ordinary: [u8; 3],
     moves: usize,

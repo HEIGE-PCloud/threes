@@ -2,7 +2,13 @@
 //! The current hint is exact. Future hints can use either the visible draw
 //! history or a uniform baseline. Neither model reads the decks or RNG.
 
-use std::num::NonZeroUsize;
+use std::{
+    collections::{BTreeMap, HashMap},
+    hash::{BuildHasher, RandomState},
+    num::{NonZeroU64, NonZeroUsize},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use rayon::prelude::*;
 
@@ -15,9 +21,21 @@ pub struct ExpectimaxConfig {
     #[arg(long, default_value_t = Self::default().depth)]
     pub depth: NonZeroUsize,
 
+    /// Search depths 1 through --depth, keeping the last completed move.
+    #[arg(long)]
+    pub iterative_deepening: bool,
+
+    /// Soft budget per move in milliseconds. Enables iterative deepening up to --depth.
+    #[arg(long)]
+    pub time_ms: Option<NonZeroU64>,
+
     /// Split the first K swipes across Rayon workers. Zero keeps each search serial.
     #[arg(long, default_value_t = Self::default().parallel_depth)]
     pub parallel_depth: usize,
+
+    /// Cache positions across turns and discard sums the live board has reached.
+    #[arg(long)]
+    pub cache: bool,
 
     /// Evaluate the board after the last spawn.
     #[arg(long, value_enum, default_value_t = Self::default().heuristic)]
@@ -33,7 +51,10 @@ impl Default for ExpectimaxConfig {
     fn default() -> Self {
         Self {
             depth: NonZeroUsize::new(2).unwrap(),
+            iterative_deepening: false,
+            time_ms: None,
             parallel_depth: 0,
+            cache: false,
             heuristic: Heuristic::Balanced,
             count_cards: false,
         }
@@ -44,6 +65,8 @@ impl Default for ExpectimaxConfig {
 pub struct ExpectimaxAgent {
     config: ExpectimaxConfig,
     counter: Option<CardCounter>,
+    table: Option<Box<TranspositionTable>>,
+    last_completed_depth: usize,
 }
 
 impl Agent for ExpectimaxAgent {
@@ -53,17 +76,157 @@ impl Agent for ExpectimaxAgent {
         Self {
             config: *config,
             counter: None,
+            table: config.cache.then(Box::default),
+            last_completed_depth: 0,
         }
     }
 
     fn act(&mut self, board: Board, hint: Hint) -> Direction {
+        let deadline = self
+            .config
+            .time_ms
+            .and_then(|ms| Instant::now().checked_add(Duration::from_millis(ms.get())));
         if self.config.count_cards {
             self.counter = Some(match self.counter {
                 None => CardCounter::from_opening(board, hint),
                 Some(counter) => counter.after_move(board, hint),
             });
         }
-        self.best_move(board, hint, self.config.depth.get()).0
+        if let Some(table) = &mut self.table {
+            table.evict_through(board.block_sum());
+        }
+        let (direction, depth) = self.search().choose(board, hint, deadline);
+        self.last_completed_depth = depth;
+        direction
+    }
+}
+
+impl ExpectimaxAgent {
+    /// Deepest iteration completed by the previous act, or zero before the first move.
+    pub fn last_completed_depth(&self) -> usize {
+        self.last_completed_depth
+    }
+
+    fn search(&self) -> Search<'_> {
+        Search {
+            config: self.config,
+            counter: self.counter,
+            table: self.table.as_deref(),
+            deadline: None,
+        }
+    }
+}
+
+struct Search<'a> {
+    config: ExpectimaxConfig,
+    counter: Option<CardCounter>,
+    table: Option<&'a TranspositionTable>,
+    deadline: Option<Instant>,
+}
+
+// After spawning, the previous hint is consumed and the next one hasn't
+// been drawn. All futures depend only on these fields for a fixed heuristic.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Position {
+    board: u64,
+    counter: Option<CardCounter>,
+    remaining: usize,
+}
+
+impl Position {
+    fn new(board: Board, counter: Option<CardCounter>, remaining: usize) -> Self {
+        // One nibble per cell. Zero is empty, and the 15 blocks are 1..=15.
+        const {
+            assert!(Board::ROWS * Board::COLS <= 16);
+            assert!(Block::B12288 as u8 == 14);
+        }
+        let board = board.iter().fold(0_u64, |bits, cell| {
+            (bits << 4) | cell.map_or(0, |block| block as u64 + 1)
+        });
+        Self {
+            board,
+            counter,
+            remaining,
+        }
+    }
+}
+
+#[derive(Default)]
+struct TranspositionTable {
+    hash: RandomState,
+    shards: [Mutex<Shard>; 32],
+    #[cfg(test)]
+    hits: std::sync::atomic::AtomicUsize,
+}
+
+#[derive(Default)]
+struct Shard {
+    // Group positions by sum so a real move can retire whole buckets.
+    by_sum: BTreeMap<i32, HashMap<Position, Value>>,
+    len: usize,
+}
+
+impl Shard {
+    fn insert(&mut self, sum: i32, position: Position, value: Value) {
+        const MAX_ENTRIES: usize = 16_384;
+        if self.len == MAX_ENTRIES {
+            return;
+        }
+        let bucket = self.by_sum.entry(sum).or_default();
+        if bucket.insert(position, value).is_none() {
+            self.len += 1;
+        }
+    }
+
+    fn evict_through(&mut self, sum: i32) {
+        while self
+            .by_sum
+            .first_key_value()
+            .is_some_and(|(&key, _)| key <= sum)
+        {
+            let (_, bucket) = self.by_sum.pop_first().unwrap();
+            self.len -= bucket.len();
+        }
+    }
+}
+
+impl TranspositionTable {
+    // Only act() advances this threshold. Every cached node follows a spawn,
+    // so its sum must strictly exceed the live board's to be reachable again.
+    fn evict_through(&mut self, sum: i32) {
+        for shard in &mut self.shards {
+            shard.get_mut().unwrap().evict_through(sum);
+        }
+    }
+
+    fn get_or_compute(
+        &self,
+        board: Board,
+        counter: Option<CardCounter>,
+        remaining: usize,
+        compute: impl FnOnce() -> Option<Value>,
+    ) -> Option<Value> {
+        let position = Position::new(board, counter, remaining);
+        let sum = board.block_sum();
+        let shard = &self.shards[self.hash.hash_one(position.board) as usize % self.shards.len()];
+        {
+            let entries = shard.lock().unwrap();
+            if let Some(&value) = entries
+                .by_sum
+                .get(&sum)
+                .and_then(|bucket| bucket.get(&position))
+            {
+                #[cfg(test)]
+                self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Some(value);
+            }
+        }
+        // Never hold a lock across recursive Rayon work. Workers racing on a
+        // miss may compute the same value, but they never wait on a subtree.
+        // An interrupted subtree has no exact value to cache.
+        let value = compute()?;
+        shard.lock().unwrap().insert(sum, position, value);
+        Some(value)
     }
 }
 
@@ -83,16 +246,17 @@ impl Value {
         heuristic: 0.0,
     };
 
-    fn mean(values: impl Iterator<Item = Self>) -> Self {
-        Self::weighted_mean(values.map(|value| (1, value)))
+    fn mean(values: impl Iterator<Item = Option<Self>>) -> Option<Self> {
+        Self::weighted_mean(values.map(|value| Some((1, value?))))
     }
 
-    fn weighted_mean(values: impl Iterator<Item = (u32, Self)>) -> Self {
+    fn weighted_mean(values: impl Iterator<Item = Option<(u32, Self)>>) -> Option<Self> {
         let mut survival = 0.0;
         let mut win = 0.0;
         let mut heuristic = 0.0;
         let mut count = 0;
-        for (weight, value) in values {
+        for outcome in values {
+            let (weight, value) = outcome?;
             survival += f64::from(weight) * value.survival;
             win += f64::from(weight) * value.win;
             heuristic += f64::from(weight) * value.heuristic;
@@ -100,11 +264,11 @@ impl Value {
         }
         debug_assert!(count > 0);
         let n = f64::from(count);
-        Self {
+        Some(Self {
             survival: survival / n,
             win: win / n,
             heuristic: heuristic / n,
-        }
+        })
     }
 }
 
@@ -123,7 +287,34 @@ fn map_branches<T: Send, R: Send>(
     rayon::iter::Either::Right(results.into_iter())
 }
 
-impl ExpectimaxAgent {
+impl Search<'_> {
+    fn choose(mut self, board: Board, hint: Hint, deadline: Option<Instant>) -> (Direction, usize) {
+        let limit = self.config.depth.get();
+        if !self.config.iterative_deepening && deadline.is_none() {
+            let (direction, _) = self.best_move(board, hint, limit).expect("untimed search");
+            return (direction, limit);
+        }
+
+        // Always finish one swipe, even if setup used the entire budget.
+        self.config.depth = NonZeroUsize::MIN;
+        let (first, value) = self.best_move(board, hint, 1).expect("untimed first swipe");
+        let mut completed = (first, 1);
+        if value == Value::WON {
+            return completed;
+        }
+
+        self.deadline = deadline;
+        for depth in 2..=limit {
+            // Rayon splitting is relative to this iteration's root.
+            self.config.depth = NonZeroUsize::new(depth).unwrap();
+            let Some((direction, _)) = self.best_move(board, hint, depth) else {
+                break;
+            };
+            completed = (direction, depth);
+        }
+        completed
+    }
+
     // Directions, spawns and the following hint all belong to the same swipe.
     fn split_swipe(&self, remaining_after_swipe: usize) -> bool {
         let swipe = self
@@ -135,7 +326,10 @@ impl ExpectimaxAgent {
     }
 
     /// MAX node. Like deterministic greedy, prefer the last direction on ties.
-    fn best_move(&self, board: Board, hint: Hint, depth: usize) -> (Direction, Value) {
+    fn best_move(&self, board: Board, hint: Hint, depth: usize) -> Option<(Direction, Value)> {
+        if self.deadline.is_some_and(|end| Instant::now() >= end) {
+            return None;
+        }
         let remaining = depth - 1;
         let mut moves = [None; Direction::ALL.len()];
         for (slot, direction) in moves.iter_mut().zip(Direction::ALL.into_iter().rev()) {
@@ -145,7 +339,7 @@ impl ExpectimaxAgent {
             }
             // Take an immediate win before scheduling any subtrees.
             if after.is_won() {
-                return (direction, Value::WON);
+                return Some((direction, Value::WON));
             }
             *slot = Some((direction, after, positions));
         }
@@ -163,11 +357,12 @@ impl ExpectimaxAgent {
         );
         let mut best = None;
         for (direction, value) in scores {
+            let value = value?;
             if best.is_none_or(|(_, previous)| value > previous) {
                 best = Some((direction, value));
             }
         }
-        best.expect("an in-progress board has at least one legal swipe")
+        Some(best.expect("an in-progress board has at least one legal swipe"))
     }
 
     /// Chance node. Each eligible edge and each displayed card are independent.
@@ -177,7 +372,7 @@ impl ExpectimaxAgent {
         positions: SpawnPositions,
         hint: Hint,
         remaining: usize,
-    ) -> Value {
+    ) -> Option<Value> {
         let fills_board = after.empty_positions().count() == 1;
         let outcomes = positions.into_iter().flatten().flat_map(|position| {
             hint.candidates()
@@ -190,11 +385,11 @@ impl ExpectimaxAgent {
                 // A spawned board with an empty cell always has a legal swipe.
                 let lost = fills_board && next.board_status() == BoardStatus::Lost;
                 if lost || remaining == 0 {
-                    return Value {
+                    return Some(Value {
                         survival: if lost { 0.0 } else { 1.0 },
                         win: 0.0,
                         heuristic: self.config.heuristic.evaluate(&next) as f64,
-                    };
+                    });
                 }
 
                 self.expected_hint(next, remaining)
@@ -203,12 +398,21 @@ impl ExpectimaxAgent {
     }
 
     // The player can choose a different response to each revealed hint.
-    fn expected_hint(&self, board: Board, remaining: usize) -> Value {
+    fn expected_hint(&self, board: Board, remaining: usize) -> Option<Value> {
+        let Some(table) = self.table else {
+            return self.evaluate_hints(board, remaining);
+        };
+        table.get_or_compute(board, self.counter, remaining, || {
+            self.evaluate_hints(board, remaining)
+        })
+    }
+
+    fn evaluate_hints(&self, board: Board, remaining: usize) -> Option<Value> {
         let parallel = self.split_swipe(remaining);
         let Some(counter) = self.counter else {
             let blocks = [Block::B1, Block::B2, Block::B3].into_iter();
             return Value::mean(map_branches(parallel, blocks, |block| {
-                self.best_move(board, Hint::new(block), remaining).1
+                Some(self.best_move(board, Hint::new(block), remaining)?.1)
             }));
         };
 
@@ -218,11 +422,11 @@ impl ExpectimaxAgent {
             counter.next_hints(board),
             |outcome| {
                 let branch = Self {
-                    config: self.config,
                     counter: Some(counter.after_move(board, outcome.hint)),
+                    ..*self
                 };
-                let (_, value) = branch.best_move(board, outcome.hint, remaining);
-                (outcome.numerator, value)
+                let (_, value) = branch.best_move(board, outcome.hint, remaining)?;
+                Some((outcome.numerator, value))
             },
         ))
     }
@@ -232,6 +436,197 @@ impl ExpectimaxAgent {
 mod tests {
     use super::*;
     use crate::board;
+
+    #[test]
+    fn an_expired_budget_returns_the_completed_first_swipe() {
+        let board = board![
+            1, _, 2, _;
+            _, _, _, _;
+            _, _, _, _;
+            _, _, _, _;
+        ];
+        let hint = Hint::new(Block::B3);
+        let agent = ExpectimaxAgent::new(
+            0,
+            &ExpectimaxConfig {
+                heuristic: Heuristic::Score,
+                parallel_depth: 2,
+                cache: true,
+                ..Default::default()
+            },
+        );
+        // At depth two Left wins the tie that goes to Right at depth one.
+        let expired = Instant::now();
+        assert_eq!(
+            agent.search().choose(board, hint, Some(expired)),
+            (Direction::Right, 1)
+        );
+
+        // Interrupt a chance node after a cache miss. A later search must
+        // still evaluate it, including all the hints that were skipped.
+        let mut search = agent.search();
+        search.deadline = Some(expired);
+        assert_eq!(search.expected_hint(board, 1), None);
+        let table = agent.table.as_ref().unwrap();
+        assert!(
+            table
+                .shards
+                .iter()
+                .all(|shard| shard.lock().unwrap().len == 0)
+        );
+        assert_eq!(
+            agent.search().choose(board, hint, None),
+            (Direction::Left, 2)
+        );
+    }
+
+    #[test]
+    fn next_turn_reuses_the_previous_deeper_iteration() {
+        use crate::game::{Game, Start};
+        use std::sync::atomic::Ordering;
+
+        let mut game = Game::new(42, Start::Normal);
+        let mut agent = ExpectimaxAgent::new(
+            0,
+            &ExpectimaxConfig {
+                depth: NonZeroUsize::new(3).unwrap(),
+                iterative_deepening: true,
+                cache: true,
+                count_cards: true,
+                parallel_depth: 2,
+                ..Default::default()
+            },
+        );
+        let direction = agent.act(game.board(), game.hint());
+        assert_eq!(agent.last_completed_depth(), 3);
+        assert_eq!(
+            agent.counter,
+            Some(CardCounter::from_opening(game.board(), game.hint()))
+        );
+        game.step(direction);
+        let expected_counter = agent.counter.unwrap().after_move(game.board(), game.hint());
+
+        // Isolate the second iteration of the next turn. Depth one has no
+        // cacheable nodes, and the previous depth three covered every spawn.
+        agent.config.depth = NonZeroUsize::new(2).unwrap();
+        agent
+            .table
+            .as_ref()
+            .unwrap()
+            .hits
+            .store(0, Ordering::Relaxed);
+        let board = game.board();
+        let expected_hits = Direction::ALL
+            .into_iter()
+            .map(|direction| {
+                board
+                    .swipe_with_positions(direction)
+                    .1
+                    .into_iter()
+                    .flatten()
+                    .count()
+            })
+            .sum::<usize>();
+        agent.act(board, game.hint());
+        assert_eq!(agent.counter, Some(expected_counter));
+        assert!(expected_hits > 0);
+        assert_eq!(
+            agent.table.as_ref().unwrap().hits.load(Ordering::Relaxed),
+            expected_hits
+        );
+    }
+
+    #[test]
+    fn position_keeps_every_cell_and_block_rank() {
+        let board = board![
+               _,    1,     2,    3;
+               6,   12,    24,   48;
+              96,  192,   384,  768;
+            1536, 3072,  6144, 12288;
+        ];
+        assert_eq!(Position::new(board, None, 1).board, 0x0123_4567_89ab_cdef);
+    }
+
+    #[test]
+    fn cache_reuses_results_only_for_the_same_depth_and_counter() {
+        let opening = board![
+            1, 1, 1, 1;
+            2, 2, 2, 3;
+           48, _, _, _;
+            _, _, _, _;
+        ];
+        let mut agent = ExpectimaxAgent::new(
+            0,
+            &ExpectimaxConfig {
+                cache: true,
+                count_cards: true,
+                heuristic: Heuristic::Score,
+                ..Default::default()
+            },
+        );
+        let board = Board::default().spawn((0, 0), Block::B48);
+        agent.counter = Some(CardCounter::from_opening(opening, Hint::new(Block::B3)));
+        let first = agent.search().expected_hint(board, 1);
+        assert!(first.is_some());
+        let table = agent.table.as_ref().unwrap();
+        assert_eq!(
+            table.get_or_compute(board, agent.counter, 1, || panic!(
+                "recomputed a cached position"
+            )),
+            first
+        );
+        assert_ne!(agent.search().expected_hint(board, 2), first);
+
+        // A different opening hint leaves only 3s in the deck.
+        agent.counter = Some(CardCounter::from_opening(opening, Hint::new(Block::B2)));
+        assert_ne!(agent.search().expected_hint(board, 1), first);
+    }
+
+    #[test]
+    fn next_turn_discards_only_sums_reached_by_the_live_board() {
+        let mut agent = ExpectimaxAgent::new(
+            0,
+            &ExpectimaxConfig {
+                cache: true,
+                parallel_depth: 2,
+                ..Default::default()
+            },
+        );
+        // At depth two, the bonus hint caches one layer with sums 198, 204, 216.
+        let board = Board::default().spawn((0, 0), Block::B192);
+        let direction = agent.act(board, Hint::new(Block::B24));
+        let (after, positions) = board.swipe_with_positions(direction);
+        let edge = positions.into_iter().flatten().next().unwrap();
+        let future = after.spawn(edge, Block::B24);
+        let sums = |agent: &ExpectimaxAgent| {
+            let mut sums = Vec::new();
+            for shard in &agent.table.as_ref().unwrap().shards {
+                let shard = shard.lock().unwrap();
+                assert_eq!(
+                    shard.len,
+                    shard.by_sum.values().map(HashMap::len).sum::<usize>()
+                );
+                sums.extend(shard.by_sum.keys().copied());
+            }
+            sums.sort_unstable();
+            sums.dedup();
+            sums
+        };
+        assert_eq!(sums(&agent), [198, 204, 216]);
+
+        // Drawing 12 retires the smaller and equal sums. The next 1 adds 205.
+        let live = after.spawn(edge, Block::B12);
+        agent.act(live, Hint::new(Block::B1));
+        assert_eq!(sums(&agent), [205, 216]);
+        agent
+            .table
+            .as_ref()
+            .unwrap()
+            .get_or_compute(future, None, 1, || {
+                panic!("the higher-sum entry should have survived")
+            })
+            .unwrap();
+    }
 
     #[test]
     fn parallel_depth_counts_swipes_from_the_root() {
@@ -249,7 +644,7 @@ mod tests {
             config.parallel_depth = k;
             let agent = ExpectimaxAgent::new(0, &config);
             assert_eq!(
-                [3, 2, 1, 0].map(|remaining| agent.split_swipe(remaining)),
+                [3, 2, 1, 0].map(|remaining| agent.search().split_swipe(remaining)),
                 expected
             );
         }
@@ -264,11 +659,19 @@ mod tests {
              1, 12, 48, 24;
         ];
         let hint = Hint::new(Block::B24);
-        let mut agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
-        let serial = agent.best_move(board, hint, 2);
-        for k in [1, 2, 3] {
-            agent.config.parallel_depth = k;
-            assert_eq!(agent.best_move(board, hint, 2), serial);
+        let agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
+        let serial = agent.search().best_move(board, hint, 2);
+        assert!(serial.is_some());
+        for cache in [false, true] {
+            for parallel_depth in [0, 1, 2, 3] {
+                let config = ExpectimaxConfig {
+                    cache,
+                    parallel_depth,
+                    ..Default::default()
+                };
+                let candidate = ExpectimaxAgent::new(0, &config);
+                assert_eq!(candidate.search().best_move(board, hint, 2), serial);
+            }
         }
     }
 
@@ -291,10 +694,19 @@ mod tests {
             (Block::B2, Direction::Up),
             (Block::B3, Direction::Left),
         ] {
-            assert_eq!(agent.best_move(next, Hint::new(block), 1).0, direction);
+            assert_eq!(
+                agent
+                    .search()
+                    .best_move(next, Hint::new(block), 1)
+                    .unwrap()
+                    .0,
+                direction
+            );
         }
-        let value = agent.expected_spawn(after, positions, Hint::new(Block::B2), 1);
-        assert_eq!(value.survival, 1.0);
+        let value = agent
+            .search()
+            .expected_spawn(after, positions, Hint::new(Block::B2), 1);
+        assert_eq!(value.unwrap().survival, 1.0);
     }
 
     #[test]
@@ -313,9 +725,14 @@ mod tests {
             },
         );
         let (after, positions) = board.swipe_with_positions(Direction::Left);
-        let value = agent.expected_spawn(after, positions, Hint::new(Block::B24), 0);
+        let value = agent
+            .search()
+            .expected_spawn(after, positions, Hint::new(Block::B24), 0);
         // Two positions with weights 12 and 11. Cards 6, 12 and 24 average 14.
-        assert_eq!(value.heuristic, 96.0 * 15.0 + 6.0 * 8.0 + 11.5 * 14.0);
+        assert_eq!(
+            value.unwrap().heuristic,
+            96.0 * 15.0 + 6.0 * 8.0 + 11.5 * 14.0
+        );
     }
 
     #[test]
@@ -340,11 +757,17 @@ mod tests {
         // contributes 2 points on average (2/3 chance of a 3).
         let board = Board::default().spawn((0, 0), Block::B48);
         let base = f64::from(board.score());
-        assert_eq!(agent.expected_hint(board, 1).heuristic, base + 2.0);
+        assert_eq!(
+            agent.search().expected_hint(board, 1).unwrap().heuristic,
+            base + 2.0
+        );
         // Two more swipes after the first draw. The third can merge two
         // adjacent 3s if and only if the first two draws are both 3s (1/3).
         // Total contribution is 6 from the deck and 3/3 from that merge.
-        assert_eq!(agent.expected_hint(board, 3).heuristic, base + 7.0);
+        assert_eq!(
+            agent.search().expected_hint(board, 3).unwrap().heuristic,
+            base + 7.0
+        );
         assert_eq!(agent.counter, original);
     }
 
@@ -357,12 +780,12 @@ mod tests {
             1, 12, 48, 24;
         ];
         let agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
-        let value = agent.expected_spawn(
+        let value = agent.search().expected_spawn(
             after,
             [Some((0, 0)), None, None, None],
             Hint::new(Block::B2),
             2,
         );
-        assert_eq!(value.survival, 0.0);
+        assert_eq!(value.unwrap().survival, 0.0);
     }
 }

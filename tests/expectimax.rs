@@ -31,8 +31,8 @@ fn depth_one_matches_hinted_greedy_swipe_for_swipe() {
             &ExpectimaxConfig {
                 heuristic,
                 depth: NonZeroUsize::MIN,
-                parallel_depth: 0,
                 count_cards: true,
+                ..Default::default()
             },
         );
         let mut game = Game::new(20000, Start::Normal);
@@ -96,7 +96,7 @@ fn prefers_an_immediate_win_over_other_moves() {
 }
 
 #[test]
-fn splitting_search_preserves_counted_moves_across_turns() {
+fn caching_and_splitting_preserve_counted_moves_across_turns() {
     let config = ExpectimaxConfig {
         count_cards: true,
         depth: NonZeroUsize::new(3).unwrap(),
@@ -110,14 +110,53 @@ fn splitting_search_preserves_counted_moves_across_turns() {
             ..config
         },
     );
+    let mut cached = [(0, false), (2, false), (0, true), (2, true)].map(
+        |(parallel_depth, iterative_deepening)| {
+            ExpectimaxAgent::new(
+                0,
+                &ExpectimaxConfig {
+                    cache: true,
+                    iterative_deepening,
+                    parallel_depth,
+                    ..config
+                },
+            )
+        },
+    );
     let mut game = Game::new(42, Start::Normal);
     for _ in 0..8 {
         let (board, hint) = (game.board(), game.hint());
         let direction = serial.act(board, hint);
         assert_eq!(parallel.act(board, hint), direction);
+        for agent in &mut cached {
+            assert_eq!(agent.act(board, hint), direction);
+            assert_eq!(agent.last_completed_depth(), 3);
+        }
         if game.step(direction).0.is_terminal() {
             break;
         }
+    }
+}
+
+#[test]
+fn iterative_deepening_matches_each_fixed_depth_without_a_cache() {
+    let game = Game::new(7, Start::Normal);
+    for depth in 1..=3 {
+        let config = ExpectimaxConfig {
+            depth: NonZeroUsize::new(depth).unwrap(),
+            ..Default::default()
+        };
+        let fixed = ExpectimaxAgent::new(0, &config).act(game.board(), game.hint());
+        let mut agent = ExpectimaxAgent::new(
+            0,
+            &ExpectimaxConfig {
+                iterative_deepening: true,
+                ..config
+            },
+        );
+        assert_eq!(agent.last_completed_depth(), 0);
+        assert_eq!(agent.act(game.board(), game.hint()), fixed);
+        assert_eq!(agent.last_completed_depth(), depth);
     }
 }
 

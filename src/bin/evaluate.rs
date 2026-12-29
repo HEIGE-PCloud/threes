@@ -61,7 +61,15 @@ fn main() {
         AgentCommand::Expectimax(config) => {
             println!("Agent     expectimax");
             println!("Depth     {}", config.depth);
+            println!(
+                "Iterative deepening {}",
+                config.iterative_deepening || config.time_ms.is_some()
+            );
+            if let Some(ms) = config.time_ms {
+                println!("Time per move {ms} ms");
+            }
             println!("Parallel depth {}", config.parallel_depth);
+            println!("Cache     {}", config.cache);
             println!("Count cards {}", config.count_cards);
             println!("Heuristic {:?}", config.heuristic);
             evaluate_batch::<ExpectimaxAgent>(games, seed, Start::Normal, &config)

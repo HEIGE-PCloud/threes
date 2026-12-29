@@ -130,6 +130,8 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
             "--heuristic",
             "empty-cells",
             "--count-cards",
+            "--cache",
+            "--iterative-deepening",
             "--seed",
             "42",
         ])
@@ -138,10 +140,15 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
     assert!(output.status.success());
     let report = String::from_utf8(output.stdout).unwrap();
     assert!(report.contains("Count cards true"));
+    assert!(report.contains("Cache     true"));
+    assert!(report.contains("Iterative deepening true"));
     assert!(report.contains("Parallel depth 2"));
     let config = ExpectimaxConfig {
         depth: NonZeroUsize::MIN,
         parallel_depth: 2,
+        cache: true,
+        iterative_deepening: true,
+        time_ms: None,
         heuristic: Heuristic::EmptyCells,
         count_cards: true,
     };
@@ -159,4 +166,28 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
         .output()
         .unwrap();
     assert_eq!(invalid.status.code(), Some(2));
+}
+
+#[test]
+fn a_positive_time_budget_enables_iterative_deepening() {
+    let run = |ms: &str| {
+        evaluate_cli()
+            .args([
+                "expectimax",
+                "--games",
+                "1",
+                "--depth",
+                "1",
+                "--time-ms",
+                ms,
+            ])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run("0").status.code(), Some(2));
+    let output = run("1000");
+    assert!(output.status.success());
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("Iterative deepening true"));
+    assert!(report.contains("Time per move 1000 ms"));
 }
