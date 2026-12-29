@@ -67,6 +67,15 @@ impl State {
     /// Additive logit prior, separate from the network input. The policy
     /// learns a correction. Apply the legal mask again after inference.
     pub fn observation(self) -> [f32; INPUT] {
+        self.encode(true)
+    }
+
+    /// Pure self-play only needs the rules' legal mask. No heuristic evaluation.
+    pub fn masked_observation(self) -> [f32; INPUT] {
+        self.encode(false)
+    }
+
+    fn encode(self, heuristic: bool) -> [f32; INPUT] {
         let mut x = [0.; INPUT];
         for (v, c) in x.iter_mut().zip(self.board.iter()) {
             *v = c.map_or(0., |b| (1 + b as u8) as f32);
@@ -78,6 +87,10 @@ impl State {
             let (after, positions) = self.board.swipe_with_positions(d);
             if after == self.board {
                 x[22 + i] = BLOCKED;
+                continue;
+            }
+            if !heuristic {
+                top = 0.;
                 continue;
             }
             let mut count = 0;

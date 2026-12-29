@@ -13,6 +13,15 @@ use threes::{
     agents::zero::{BLOCKED, INPUT, RECORD, State, finish, practice, record, write_rows},
 };
 
+// Score search measures returns in board points all the way to the root.
+// Normalize only for the local comparison against the PUCT exploration term.
+const DISCOUNT: f32 = 0.98;
+const SCORE_HEADER: &[u8] = b"THRSP01\n";
+
+fn score_return(gain: f32, future: f32) -> f32 {
+    gain + DISCOUNT * future
+}
+
 #[derive(Parser)]
 struct Args {
     output: PathBuf,
@@ -31,6 +40,9 @@ struct Args {
     /// Explore during training only.
     #[arg(long)]
     explore: bool,
+    /// Learn from score deltas, without any handcrafted move logits.
+    #[arg(long, conflicts_with = "practice")]
+    score: bool,
 }
 
 #[derive(Default)]
@@ -51,7 +63,7 @@ struct Node {
 }
 
 impl Node {
-    fn new(state: State) -> Self {
+    fn new(state: State, score: bool) -> Self {
         let win = if state.board.contains(threes::Block::B6144) {
             Direction::ALL
                 .iter()
@@ -61,7 +73,11 @@ impl Node {
         };
         Self {
             state,
-            x: state.observation(),
+            x: if score {
+                state.masked_observation()
+            } else {
+                state.observation()
+            },
             edges: Default::default(),
             value: None,
             win,
@@ -83,19 +99,37 @@ impl Node {
         self.value = Some(if self.win.is_some() { 1. } else { response[4] });
     }
 
-    fn select(&self) -> usize {
+    fn select(&self, score: bool, root: bool) -> usize {
+        if score && root {
+            // Spend one simulation on each legal swipe, including unlikely ones.
+            if let Some((i, _)) = self
+                .edges
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.prior > 0. && e.visits == 0)
+                .max_by(|a, b| a.1.prior.total_cmp(&b.1.prior))
+            {
+                return i;
+            }
+        }
         let visits = self.edges.iter().map(|e| e.visits).sum::<u32>();
-        let scale = 0.23 * ((visits + 1) as f32).sqrt();
+        let scale = (if score { 0.14 } else { 0.23 }) * ((visits + 1) as f32).sqrt();
+        let points = if score {
+            128. + self.state.board.score() as f32 / 12.
+        } else {
+            0.
+        };
         self.edges
             .iter()
             .enumerate()
             .filter(|(_, e)| e.prior > 0.)
             .map(|(i, e)| {
                 let q = if e.visits == 0 {
-                    self.value.unwrap() - 0.015
+                    self.value.unwrap() - if score { 0. } else { 0.015 }
                 } else {
                     e.total / e.visits as f32
                 };
+                let q = if score { q / (q + points) } else { q };
                 (i, q + scale * e.prior / (1. + e.visits as f32))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -106,22 +140,26 @@ impl Node {
 
 struct Tree {
     nodes: Vec<Node>,
-    path: Vec<(usize, usize)>,
+    path: Vec<(usize, usize, f32)>,
+    score: bool,
     pending: Option<usize>,
 }
 
 impl Tree {
-    fn new(s: State) -> Self {
+    fn new(s: State, score: bool) -> Self {
         Self {
-            nodes: vec![Node::new(s)],
+            score,
+            nodes: vec![Node::new(s, score)],
             path: Vec::new(),
             pending: None,
         }
     }
 
-    fn backup(&mut self, v: f32) {
-        // Single-player game. No sign flip or discount along the path.
-        for (node, action) in self.path.drain(..) {
+    fn backup(&mut self, mut v: f32) {
+        for (node, action, gain) in self.path.drain(..).rev() {
+            if self.score {
+                v = score_return(gain, v);
+            }
             let e = &mut self.nodes[node].edges[action];
             e.total += v;
             e.visits += 1;
@@ -137,15 +175,20 @@ impl Tree {
                 return Some(node.x);
             }
             if let Some(action) = node.win {
-                self.path.push((n, action));
-                self.backup(1.);
+                self.path.push((n, action, node.value.unwrap()));
+                self.backup(if self.score { 0. } else { 1. });
                 return None;
             }
-            let a = node.select();
-            self.path.push((n, a));
+            let a = node.select(self.score, n == 0);
             let (state, status) = node.state.sample(Direction::ALL[a], rng);
+            let gain = if self.score {
+                (state.board.score() - node.state.board.score()) as f32
+            } else {
+                0.
+            };
+            self.path.push((n, a, gain));
             if status.is_terminal() {
-                self.backup(f32::from(status == BoardStatus::Won));
+                self.backup(f32::from(!self.score && status == BoardStatus::Won));
                 return None;
             }
             n = match node.edges[a]
@@ -157,7 +200,7 @@ impl Tree {
                 None => {
                     let id = self.nodes.len();
                     self.nodes[n].edges[a].children.push(id);
-                    self.nodes.push(Node::new(state));
+                    self.nodes.push(Node::new(state, self.score));
                     id
                 }
             };
@@ -168,6 +211,12 @@ impl Tree {
         let n = self.pending.take().unwrap();
         let node = &mut self.nodes[n];
         node.expand(response);
+        if self.score
+            && let Some(a) = node.win
+        {
+            let board = node.state.board;
+            node.value = Some((board.swipe(Direction::ALL[a]).score() - board.score()) as f32);
+        }
         if n == 0
             && let Some(rng) = noise
         {
@@ -211,6 +260,7 @@ struct Episode {
     environment: StdRng,
     search: StdRng,
     rows: Vec<[f32; RECORD]>,
+    scores: Vec<u32>,
 }
 
 impl Episode {
@@ -223,7 +273,8 @@ impl Episode {
             (State::opening(&game), Some(game))
         };
         Self {
-            tree: Tree::new(state),
+            tree: Tree::new(state, args.score),
+            scores: vec![],
             actual,
             environment: StdRng::seed_from_u64(seed ^ 0x48ac71),
             search: StdRng::seed_from_u64(seed ^ 0x5aa557ba),
@@ -251,6 +302,9 @@ impl Episode {
                 }
             }
         }
+        if self.tree.score {
+            self.scores.push(root.state.board.score());
+        }
         self.rows.push(record(root.x, pi));
         let d = Direction::ALL[a];
         let (s, status) = if let Some(game) = &mut self.actual {
@@ -274,12 +328,29 @@ impl Episode {
             root.state.sample(d, &mut self.environment)
         };
         if status.is_terminal() {
+            if self.tree.score {
+                self.scores.push(s.board.score());
+            }
             finish(&mut self.rows, s.board);
             return true;
         }
-        self.tree = Tree::new(s);
+        self.tree = Tree::new(s, self.tree.score);
         false
     }
+}
+
+// The two extra fields are labels only. Never send them across the inference bridge.
+fn score_rows(rows: &[[f32; RECORD]], scores: &[u32]) -> Vec<[f32; RECORD + 2]> {
+    assert_eq!(scores.len(), rows.len() + 1);
+    let mut result = vec![[0.; RECORD + 2]; rows.len()];
+    let mut future = 0.;
+    for i in (0..rows.len()).rev() {
+        future = score_return((scores[i + 1] - scores[i]) as f32, future);
+        result[i][..RECORD].copy_from_slice(&rows[i]);
+        result[i][RECORD] = scores[rows.len()] as f32;
+        result[i][RECORD + 1] = future;
+    }
+    result
 }
 
 /// Exchange only public observations and predictions with MLX. Each
@@ -287,9 +358,18 @@ impl Episode {
 /// per leaf (policy probabilities and value). Zero ends the stream.
 fn main() -> io::Result<()> {
     let args = Args::parse();
+    if args.score && (1..4).contains(&args.simulations) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "score search needs at least four simulations or zero for policy only",
+        ));
+    }
     let mut input = io::stdin().lock();
     let mut output = BufWriter::new(io::stdout().lock());
     let mut replay = BufWriter::new(std::fs::File::create_new(&args.output)?);
+    if args.score {
+        replay.write_all(SCORE_HEADER)?;
+    }
     let mut started = args.batch.get().min(args.games.get());
     let mut active: Vec<_> = (0..started).map(|i| Episode::new(&args, i)).collect();
     let mut moves = 0;
@@ -317,7 +397,8 @@ fn main() -> io::Result<()> {
                     let y: [f32; 5] = std::array::from_fn(|i| {
                         f32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap())
                     });
-                    assert!(y.iter().all(|x| x.is_finite() && (0.0..=1.).contains(x)));
+                    assert!(y[..4].iter().all(|x| (0.0..=1.).contains(x)));
+                    assert!(y[4].is_finite() && y[4] >= 0. && (args.score || y[4] <= 1.));
                     g.tree.receive(y, args.explore.then_some(&mut g.search));
                 }
             }
@@ -333,7 +414,11 @@ fn main() -> io::Result<()> {
             for (j, count) in hits.iter_mut().enumerate() {
                 *count += usize::from(rows[0][30] >= 12. + j as f32);
             }
-            write_rows(&mut replay, rows)?;
+            if args.score {
+                write_rows(&mut replay, &score_rows(rows, &active[i].scores))?;
+            } else {
+                write_rows(&mut replay, rows)?;
+            }
             if started < args.games.get() {
                 active[i] = Episode::new(&args, started);
                 started += 1;
@@ -359,10 +444,46 @@ mod tests {
     use threes::{Block, Board};
 
     #[test]
+    fn score_search_covers_the_root_even_with_a_peaked_policy() {
+        let s = State::opening(&Game::new(31, Start::Normal));
+        let mut tree = Tree::new(s, true);
+        let mut rng = StdRng::seed_from_u64(13);
+        let x = tree.descend(&mut rng).unwrap();
+        let legal = Direction::ALL.map(|d| s.board.swipe(d) != s.board);
+        for i in 0..4 {
+            assert_eq!(x[22 + i], if legal[i] { 0. } else { BLOCKED });
+        }
+        tree.receive([1., 0., 0., 0., 10.], None);
+        for _ in 0..legal.iter().filter(|&&x| x).count() {
+            if tree.descend(&mut rng).is_some() {
+                tree.receive([0.25, 0.25, 0.25, 0.25, 100.], None);
+            }
+        }
+        assert_eq!(
+            tree.nodes[0].edges.each_ref().map(|e| e.visits),
+            legal.map(u32::from)
+        );
+    }
+
+    #[test]
+    fn score_labels_and_backups_count_each_gain_once() {
+        let rows = score_rows(&[[0.; RECORD]; 2], &[15, 18, 27]);
+        let mut tree = Tree::new(State::opening(&Game::new(31, Start::Normal)), true);
+        tree.path = vec![(0, 0, 3.), (0, 1, 9.)];
+        tree.backup(0.);
+        assert_eq!(rows[0][32], 27.);
+        assert_eq!(rows[0][33], 3. + 0.98 * 9.);
+        assert_eq!(rows[1][33], 9.);
+        for (i, r) in rows.iter().enumerate() {
+            assert_eq!(tree.nodes[0].edges[i].total, r[33]);
+        }
+    }
+
+    #[test]
     fn masks_blocked_moves_and_backs_up_without_negation() {
         let mut s = State::opening(&Game::new(31, Start::Normal));
         s.board = Board::default().spawn((0, 0), Block::B48);
-        let mut tree = Tree::new(s);
+        let mut tree = Tree::new(s, false);
         let mut rng = StdRng::seed_from_u64(123);
         for _ in 0..65 {
             assert!(tree.descend(&mut rng).is_some());
@@ -389,7 +510,7 @@ mod tests {
         state.board = Board::default()
             .spawn((1, 1), Block::B6144)
             .spawn((1, 0), Block::B6144);
-        let mut tree = Tree::new(state);
+        let mut tree = Tree::new(state, false);
         let mut rng = StdRng::seed_from_u64(111);
         tree.descend(&mut rng).unwrap();
         tree.receive([1., 0., 0., 0., 0.], Some(&mut rng));
@@ -406,7 +527,7 @@ mod tests {
         let mut short = Episode::new(&args, 0);
         let mut deep = Episode::new(&args, 0);
         // Run extra simulations on a copy of the live public position.
-        let mut tree = Tree::new(deep.tree.nodes[0].state);
+        let mut tree = Tree::new(deep.tree.nodes[0].state, false);
         for _ in 0..32 {
             if tree.descend(&mut deep.search).is_some() {
                 tree.receive([0.25; 5], None);
