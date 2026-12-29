@@ -10,13 +10,6 @@ pub use random::RandomAgent;
 
 use crate::game::{Board, Direction, Hint};
 
-/// Root search events, emitted on the calling thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SearchProgress {
-    Started { depth: usize, limit: usize },
-    Completed { depth: usize },
-}
-
 /// A player that sees the same board and hint as a human.
 pub trait Agent {
     /// Settings shared by every episode of an experiment.
@@ -29,14 +22,4 @@ pub trait Agent {
 
     /// Choose a swipe that changes the board. Only called while the game is in progress.
     fn act(&mut self, board: Board, hint: Hint) -> Direction;
-
-    /// Agents without a search tree can choose a move without reporting depths.
-    fn act_with_progress(
-        &mut self,
-        board: Board,
-        hint: Hint,
-        _report: &mut dyn FnMut(SearchProgress),
-    ) -> Direction {
-        self.act(board, hint)
-    }
 }

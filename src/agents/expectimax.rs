@@ -12,7 +12,7 @@ use std::{
 
 use rayon::prelude::*;
 
-use super::{Agent, CardCounter, Heuristic, SearchProgress};
+use super::{Agent, CardCounter, Heuristic};
 use crate::game::{Block, Board, BoardStatus, Direction, Hint, SpawnPositions};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::Args)]
@@ -83,15 +83,6 @@ impl Agent for ExpectimaxAgent {
     }
 
     fn act(&mut self, board: Board, hint: Hint) -> Direction {
-        self.act_with_progress(board, hint, &mut |_| {})
-    }
-
-    fn act_with_progress(
-        &mut self,
-        board: Board,
-        hint: Hint,
-        report: &mut dyn FnMut(SearchProgress),
-    ) -> Direction {
         let deadline = self
             .config
             .time_ms
@@ -112,7 +103,7 @@ impl Agent for ExpectimaxAgent {
         if let Some(table) = &mut self.table {
             table.evict_through(board.block_sum());
         }
-        let (direction, depth) = self.search().choose(board, hint, deadline, report);
+        let (direction, depth) = self.search().choose(board, hint, deadline);
         self.last_completed_depth = depth;
         direction
     }
@@ -305,13 +296,7 @@ fn map_branches<T: Send, R: Send>(
 }
 
 impl Search<'_> {
-    fn choose(
-        mut self,
-        board: Board,
-        hint: Hint,
-        deadline: Option<Instant>,
-        report: &mut dyn FnMut(SearchProgress),
-    ) -> (Direction, usize) {
+    fn choose(mut self, board: Board, hint: Hint, deadline: Option<Instant>) -> (Direction, usize) {
         let limit = self.config.depth.get();
         let iterative = self.config.iterative_deepening || deadline.is_some();
         let first = if iterative { 1 } else { limit };
@@ -326,12 +311,10 @@ impl Search<'_> {
             }
             // Rayon splitting is relative to this iteration's root.
             self.config.depth = NonZeroUsize::new(depth).unwrap();
-            report(SearchProgress::Started { depth, limit });
             let Some((direction, value)) = self.best_move(board, hint, depth) else {
                 break;
             };
             completed = Some((direction, depth));
-            report(SearchProgress::Completed { depth });
             if depth == 1 && value == Value::WON {
                 break;
             }
@@ -532,19 +515,9 @@ mod tests {
         );
         // At depth two Left wins the tie that goes to Right at depth one.
         let expired = Instant::now();
-        let mut events = Vec::new();
         assert_eq!(
-            agent
-                .search()
-                .choose(board, hint, Some(expired), &mut |event| events.push(event)),
+            agent.search().choose(board, hint, Some(expired)),
             (Direction::Right, 1)
-        );
-        assert_eq!(
-            events,
-            [
-                SearchProgress::Started { depth: 1, limit: 2 },
-                SearchProgress::Completed { depth: 1 }
-            ]
         );
 
         // Interrupt a chance node after a cache miss. A later search must
@@ -560,7 +533,7 @@ mod tests {
                 .all(|shard| shard.lock().unwrap().len == 0)
         );
         assert_eq!(
-            agent.search().choose(board, hint, None, &mut |_| {}),
+            agent.search().choose(board, hint, None),
             (Direction::Left, 2)
         );
     }
