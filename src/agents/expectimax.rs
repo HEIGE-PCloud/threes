@@ -3,14 +3,17 @@
 //! history or a uniform baseline. Neither model reads the decks or RNG.
 
 use std::{
-    collections::{BTreeMap, HashMap},
-    hash::{BuildHasher, RandomState},
     num::{NonZeroU64, NonZeroUsize},
-    sync::Mutex,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use dashmap::DashMap;
 use rayon::prelude::*;
+use scc::{Guard, TreeIndex};
 
 use super::{Agent, CardCounter, Heuristic};
 use crate::game::{Block, Board, BoardStatus, Direction, Hint, SpawnPositions};
@@ -33,7 +36,7 @@ pub struct ExpectimaxConfig {
     #[arg(long, default_value_t = Self::default().parallel_depth)]
     pub parallel_depth: usize,
 
-    /// Cache positions across turns and discard sums the live board has reached.
+    /// Cache positions without a size limit. Discard sums the live board has reached.
     #[arg(long)]
     pub cache: bool,
 
@@ -66,7 +69,7 @@ impl Default for ExpectimaxConfig {
 pub struct ExpectimaxAgent {
     config: ExpectimaxConfig,
     counter: Option<CardCounter>,
-    table: Option<Box<TranspositionTable>>,
+    table: Option<TranspositionTable>,
     last_completed_depth: usize,
 }
 
@@ -77,7 +80,7 @@ impl Agent for ExpectimaxAgent {
         Self {
             config: *config,
             counter: None,
-            table: config.cache.then(Box::default),
+            table: config.cache.then(TranspositionTable::default),
             last_completed_depth: 0,
         }
     }
@@ -119,7 +122,7 @@ impl ExpectimaxAgent {
         Search {
             config: self.config,
             counter: self.counter,
-            table: self.table.as_deref(),
+            table: self.table.as_ref(),
             deadline: None,
         }
     }
@@ -161,50 +164,16 @@ impl Position {
 
 #[derive(Default)]
 struct TranspositionTable {
-    hash: RandomState,
-    shards: [Mutex<Shard>; 32],
+    // Tree snapshots share the same mutable bucket even across leaf splits.
+    by_sum: TreeIndex<i32, Arc<DashMap<Position, Value>>>,
     #[cfg(test)]
-    hits: std::sync::atomic::AtomicUsize,
-}
-
-#[derive(Default)]
-struct Shard {
-    // Group positions by sum so a real move can retire whole buckets.
-    by_sum: BTreeMap<i32, HashMap<Position, Value>>,
-    len: usize,
-}
-
-impl Shard {
-    fn insert(&mut self, sum: i32, position: Position, value: Value) {
-        const MAX_ENTRIES: usize = 16_384;
-        if self.len == MAX_ENTRIES {
-            return;
-        }
-        let bucket = self.by_sum.entry(sum).or_default();
-        if bucket.insert(position, value).is_none() {
-            self.len += 1;
-        }
-    }
-
-    fn evict_through(&mut self, sum: i32) {
-        while self
-            .by_sum
-            .first_key_value()
-            .is_some_and(|(&key, _)| key <= sum)
-        {
-            let (_, bucket) = self.by_sum.pop_first().unwrap();
-            self.len -= bucket.len();
-        }
-    }
+    hits: AtomicUsize,
 }
 
 impl TranspositionTable {
-    // Only act() advances this threshold. Every cached node follows a spawn,
-    // so its sum must strictly exceed the live board's to be reachable again.
+    // Each spawn increases the sum. Only the live turn can retire positions.
     fn evict_through(&mut self, sum: i32) {
-        for shard in &mut self.shards {
-            shard.get_mut().unwrap().evict_through(sum);
-        }
+        self.by_sum.remove_range_sync(..=sum);
     }
 
     fn get_or_compute(
@@ -216,24 +185,26 @@ impl TranspositionTable {
     ) -> Option<Value> {
         let position = Position::new(board, counter, remaining);
         let sum = board.block_sum();
-        let shard = &self.shards[self.hash.hash_one(position.board) as usize % self.shards.len()];
-        {
-            let entries = shard.lock().unwrap();
-            if let Some(&value) = entries
-                .by_sum
-                .get(&sum)
-                .and_then(|bucket| bucket.get(&position))
-            {
-                #[cfg(test)]
-                self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return Some(value);
-            }
+        // The epoch guard pins the tree snapshot without locking it. Drop the
+        // DashMap read guard before searching any children.
+        let guard = Guard::new();
+        let bucket = self.by_sum.peek(&sum, &guard);
+        if let Some(value) = bucket.and_then(|b| b.get(&position)) {
+            #[cfg(test)]
+            self.hits.fetch_add(1, Ordering::Relaxed);
+            return Some(*value);
         }
-        // Never hold a lock across recursive Rayon work. Workers racing on a
-        // miss may compute the same value, but they never wait on a subtree.
-        // An interrupted subtree has no exact value to cache.
+
         let value = compute()?;
-        shard.lock().unwrap().insert(sum, position, value);
+        let bucket = bucket.unwrap_or_else(|| {
+            // Another worker may have created this sum during the search.
+            // Buckets are only removed between turns, so either insert wins.
+            let _ = self.by_sum.insert_sync(sum, Arc::default());
+            self.by_sum
+                .peek(&sum, &guard)
+                .expect("sum bucket was inserted")
+        });
+        bucket.entry(position).or_insert(value);
         Some(value)
     }
 }
@@ -526,12 +497,7 @@ mod tests {
         search.deadline = Some(expired);
         assert_eq!(search.expected_hint(board, 1), None);
         let table = agent.table.as_ref().unwrap();
-        assert!(
-            table
-                .shards
-                .iter()
-                .all(|shard| shard.lock().unwrap().len == 0)
-        );
+        assert!(table.by_sum.is_empty());
         assert_eq!(
             agent.search().choose(board, hint, None),
             (Direction::Left, 2)
@@ -541,7 +507,6 @@ mod tests {
     #[test]
     fn next_turn_reuses_the_previous_deeper_iteration() {
         use crate::game::{Game, Start};
-        use std::sync::atomic::Ordering;
 
         let mut game = Game::new(42, Start::Normal);
         let mut agent = ExpectimaxAgent::new(
@@ -642,6 +607,76 @@ mod tests {
         assert_ne!(agent.search().expected_hint(board, 1), first);
     }
 
+    fn cached_positions(table: &TranspositionTable) -> usize {
+        table
+            .by_sum
+            .iter(&Guard::new())
+            .map(|(_, bucket)| bucket.len())
+            .sum()
+    }
+
+    #[test]
+    fn overlapping_cache_misses_share_one_slot() {
+        let table = TranspositionTable::default();
+        let board = Board::default().spawn((0, 0), Block::B48);
+        // Simulate another worker finishing the same node during our search.
+        let result = table.get_or_compute(board, None, 1, || {
+            table.get_or_compute(board, None, 1, || Some(Value::WON))
+        });
+        assert_eq!(result, Some(Value::WON));
+        assert_eq!(cached_positions(&table), 1);
+    }
+
+    #[test]
+    fn parallel_misses_cache_every_depth_until_eviction() {
+        let mut table = TranspositionTable::default();
+        let board = Board::default().spawn((0, 0), Block::B48);
+        (1..=32).into_par_iter().for_each(|depth| {
+            let result = table.get_or_compute(board, None, depth, || Some(Value::WON));
+            assert_eq!(result, Some(Value::WON));
+        });
+        assert_eq!(cached_positions(&table), 32);
+        table.evict_through(board.block_sum());
+        assert!(table.by_sum.is_empty());
+        table
+            .get_or_compute(board, None, 1, || Some(Value::WON))
+            .unwrap();
+        assert_eq!(cached_positions(&table), 1);
+    }
+
+    #[test]
+    fn concurrent_inserts_survive_tree_splits_and_range_eviction() {
+        let mut table = TranspositionTable::default();
+        // Two groups of sixteen distinct sums force multiple tree leaves.
+        let mut boards = Vec::new();
+        for block in [Block::B48, Block::B96] {
+            let mut board = Board::default().spawn((3, 3), block);
+            boards.push(board);
+            for i in 0..15 {
+                board = board.spawn((i / 4, i % 4), Block::B1);
+                boards.push(board);
+            }
+        }
+
+        (1..=8).into_par_iter().for_each(|depth| {
+            for &board in &boards {
+                table
+                    .get_or_compute(board, None, depth, || Some(Value::WON))
+                    .unwrap();
+            }
+        });
+        assert_eq!(cached_positions(&table), 32 * 8);
+        table.evict_through(63);
+        assert_eq!(cached_positions(&table), 16 * 8);
+        for &board in &boards[16..] {
+            for depth in 1..=8 {
+                table
+                    .get_or_compute(board, None, depth, || panic!("lost cached value"))
+                    .unwrap();
+            }
+        }
+    }
+
     #[test]
     fn next_turn_discards_only_sums_reached_by_the_live_board() {
         let mut agent = ExpectimaxAgent::new(
@@ -659,18 +694,12 @@ mod tests {
         let edge = positions.into_iter().flatten().next().unwrap();
         let future = after.spawn(edge, Block::B24);
         let sums = |agent: &ExpectimaxAgent| {
-            let mut sums = Vec::new();
-            for shard in &agent.table.as_ref().unwrap().shards {
-                let shard = shard.lock().unwrap();
-                assert_eq!(
-                    shard.len,
-                    shard.by_sum.values().map(HashMap::len).sum::<usize>()
-                );
-                sums.extend(shard.by_sum.keys().copied());
-            }
-            sums.sort_unstable();
-            sums.dedup();
-            sums
+            let table = agent.table.as_ref().unwrap();
+            table
+                .by_sum
+                .iter(&Guard::new())
+                .map(|(&sum, _)| sum)
+                .collect::<Vec<_>>()
         };
         assert_eq!(sums(&agent), [198, 204, 216]);
 
