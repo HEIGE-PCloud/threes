@@ -61,6 +61,7 @@ Each game uses a single frozen checkpoint from start to finish.
 python -m scripts.jax_zero.search_trial cnn-134k target/search-trial \
   --generations 25 45 65 --simulations 0 32 256 --games 512 \
   --seed 30000000 --require-gpu
+python -m scripts.jax_zero.compare_search target/search-trial
 ```
 
 The trial uses a parallel lane for each model and deal. It compacts the
@@ -71,6 +72,15 @@ single-model evaluation. The output contains checkpoint hashes and one
 CSV per budget with score, move count and terminal tile rank per game.
 An incomplete budget keeps a `.partial` suffix. Do not estimate scores from
 the first games to finish because that favors shorter games.
+
+`compare_search` checks deal IDs and writes `summary.csv` and
+`differences.csv`. Each difference is the later checkpoint minus the earlier
+one at a fixed budget, or the higher budget minus the lower one at a fixed
+checkpoint. Tile rates use percentage points. The 95% percentile intervals
+use 10,000 paired bootstrap resamples of the deals. They describe sampling
+variation for these frozen checkpoints without a multiple-comparison
+adjustment. For very rare tiles, inspect counts too. For example, zero
+observed wins gives no bootstrap variation.
 
 ## Live training dashboard
 
