@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import compare_selfplay
 import mlx.core as mx
 import numpy as np
 import selfplay
@@ -15,6 +16,29 @@ import zero
 
 
 class ZeroTests(unittest.TestCase):
+    def test_paired_score_comparison(self):
+        a = {b"a": 10, b"b": 30, b"c": 20}
+        b = {b"c": 25, b"a": 15, b"b": 35}
+        summary = compare_selfplay.paired(a, b)
+        self.assertEqual(summary["higher"], 3)
+        self.assertEqual(summary["mean_delta_ci95"], [5.0, 5.0])
+        with self.assertRaises(ValueError):
+            compare_selfplay.paired(a, {b"other": 30})
+
+    def test_scores_by_deal_rejects_duplicate_openings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "games.bin"
+            rows = np.zeros((3, 34), dtype="<f4")
+            rows[:, 31] = [2, 1, 1]
+            rows[:, 32] = [30, 30, 90]
+            path.write_bytes(zero.SCORE_HEADER + rows.tobytes())
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                compare_selfplay.scores_by_deal(path, 2)
+            rows[2, 16] = 1
+            path.write_bytes(zero.SCORE_HEADER + rows.tobytes())
+            scores = compare_selfplay.scores_by_deal(path, 2)
+            self.assertEqual(sorted(scores.values()), [30, 90])
+
     def test_search_schedule_preserves_existing_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
