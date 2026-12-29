@@ -104,7 +104,8 @@ def compare(run, out, generation, budgets, policy_seed=None):
     model = zero.load(folder(generation - 1) / "model.npz")
     if not model.score or model.final_score or spec.get("reward") != "discounted":
         raise ValueError("need a completed discounted self-play run")
-    if settings["steps"] not in budgets:
+    baseline_steps = selfplay.update_budget(settings, generation)
+    if baseline_steps not in budgets:
         raise ValueError("include the original step budget for comparison")
     if policy_seed is not None:
         if not 0 <= policy_seed <= 2**64 - 4096:
@@ -154,7 +155,7 @@ def compare(run, out, generation, budgets, policy_seed=None):
             replay[-1] = (out / "final-self.bin", 1 / len(history))
         for steps in budgets:
             name = f"{mode}-{steps}"
-            if not final and steps == settings["steps"]:
+            if not final and steps == baseline_steps:
                 candidate = zero.load(folder(generation) / "model.npz")
                 results[name] = val
                 # Separate the immediate effect of changing search from learning new targets.
@@ -172,7 +173,7 @@ def compare(run, out, generation, budgets, policy_seed=None):
                     val,
                     settings["batch"],
                 )
-    baseline = f"discounted-{settings['steps']}"
+    baseline = f"discounted-{baseline_steps}"
     summarize(out, baseline, results)
     if policy_seed is not None:
         compare_policies(run, out, generation, baseline, results, policy_seed)

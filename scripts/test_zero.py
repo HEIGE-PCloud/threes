@@ -59,6 +59,27 @@ class ZeroTests(unittest.TestCase):
             self.assertEqual(selfplay.search_budget(32, [25, 256], 25), 256)
             self.assertEqual(selfplay.search_budget(32, [25, 256], 128), 256)
 
+    def test_update_schedule_reuses_games_but_protects_checkpoints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = {"steps": 1200, "increase_at": [25, 256]}
+            selfplay.write(root / "settings.json", base)
+            folder = root / "gen-0028"
+            folder.mkdir()
+            (folder / "self.bin").touch()
+            schedule = {**base, "steps_at": [28, 12000]}
+            (folder / "model.npz").touch()
+            with self.assertRaises(ValueError):
+                selfplay.resume_settings(root, schedule)
+            (folder / "model.npz").unlink()
+            selfplay.resume_settings(root, schedule)
+            selfplay.resume_settings(root, schedule)
+            self.assertEqual(selfplay.update_budget(schedule, 27), 1200)
+            self.assertEqual(selfplay.update_budget(schedule, 28), 12000)
+            self.assertEqual(selfplay.update_budget(schedule, 128), 12000)
+            with self.assertRaises(ValueError):
+                selfplay.resume_settings(root, base)
+
     def test_inference_batch_rounding(self):
         for n in range(1, 2049):
             size = zero.inference_size(n, True)

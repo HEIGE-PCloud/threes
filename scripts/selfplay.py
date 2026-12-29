@@ -35,25 +35,29 @@ def resume_settings(directory, settings):
     original = json.loads(manifest.read_text())
     if original == settings:
         return
-    # A one-time change can only affect games that have not yet been generated.
-    increase = settings.get("increase_at")
-    if (
-        increase
-        and "increase_at" not in original
-        and settings == {**original, "increase_at": increase}
-    ):
-        start, _ = increase
+    # Search changes affect the replay. A fit change may reuse complete
+    # self-play, but must never reinterpret an existing checkpoint.
+    changes = {
+        k: settings[k]
+        for k in ("increase_at", "steps_at")
+        if k in settings and k not in original
+    }
+    if not changes or settings != {**original, **changes}:
+        raise ValueError("resume requires the same settings or a new future budget")
+    for key, (start, _) in changes.items():
+        files = ["model.npz", "metrics.json"]
+        if key == "increase_at":
+            files.extend(["self.bin", "self.partial"])
         for folder in directory.glob("gen-*"):
             if int(folder.name[4:]) >= start and any(
-                (folder / name).exists()
-                for name in ("self.bin", "metrics.json", "model.npz")
+                (folder / name).exists() for name in files
             ):
-                raise ValueError("cannot change the search budget of existing games")
-        write(manifest, settings)
-        return
-    raise ValueError(
-        "resume requires the same configuration except for rounds or a new future search budget"
-    )
+                raise ValueError(f"cannot apply {key} to existing work")
+    write(manifest, settings)
+
+
+def update_budget(settings, generation):
+    return search_budget(settings["steps"], settings.get("steps_at"), generation)
 
 
 def train(args):
@@ -65,8 +69,9 @@ def train(args):
     }
     if not args.final_score:
         settings.pop("final_score")  # compatible with the first discounted runs
-    if not args.increase_at:
-        settings.pop("increase_at")
+    for key in ("increase_at", "steps_at"):
+        if not settings[key]:
+            settings.pop(key)
     settings["format"] = 1
     manifest = directory / "settings.json"
     if args.resume:
@@ -79,10 +84,12 @@ def train(args):
         return directory / f"gen-{i:04}"
 
     completed = 0
+    total_steps = 0
     best = None
     while (generation(completed + 1) / "metrics.json").exists():
         completed += 1
         report = json.loads((generation(completed) / "metrics.json").read_text())
+        total_steps = report["total_steps"]
         if best is None or ranking(report["validation"]) > ranking(best["validation"]):
             best = report
     if completed:
@@ -101,9 +108,10 @@ def train(args):
         gen = generation(i)
         gen.mkdir(exist_ok=args.resume)
         seed = args.seed + (i - 1) * args.games
+        updates = update_budget(settings, i)
         budget = search_budget(args.simulations, args.increase_at, i)
         print(
-            f"generation={i} seed={seed} self_play_sims={budget} validation_sims={args.simulations} pipeline={args.pipeline}",
+            f"generation={i} seed={seed} self_play_sims={budget} validation_sims={args.simulations} pipeline={args.pipeline} updates={updates}",
             flush=True,
         )
 
@@ -127,6 +135,7 @@ def train(args):
                             int((ends >= rank).sum()) for rank in range(12, 16)
                         ],
                         "reused": True,
+                        "reward": "final" if player.final_score else "discounted",
                         **zero.score_metrics(rows),
                     }
                 # An interrupted generation is trained again before validation.
@@ -146,7 +155,8 @@ def train(args):
         current = sample("self", seed, args.games, True, budget)
         replay = [(generation(j) / "self.bin", 1 / len(history)) for j in history]
         lr = 0.0004 / (1 + (i - 1) / 24) ** 0.5
-        candidate = zero.fit(model, replay, args.steps, seed, lr)
+        candidate = zero.fit(model, replay, updates, seed, lr)
+        total_steps += updates
         zero.save(candidate, gen / "model.npz")
         validation = sample(
             "validation",
@@ -159,10 +169,11 @@ def train(args):
         report = {
             "generation": i,
             "learning_rate": lr,
+            "updates": updates,
             "self_play": current,
             "validation": validation,
             "total_games": i * args.games,
-            "total_steps": i * args.steps,
+            "total_steps": total_steps,
         }
         if best is None or ranking(validation) > ranking(best["validation"]):
             best = report
@@ -173,11 +184,11 @@ def train(args):
                 "latest": i,
                 "best": best["generation"],
                 "games": i * args.games,
-                "steps": i * args.steps,
+                "steps": total_steps,
             },
         )
         print(
-            f"complete={i} best={best['generation']} games={i * args.games} steps={i * args.steps}",
+            f"complete={i} best={best['generation']} games={i * args.games} steps={total_steps}",
             flush=True,
         )
         model = candidate
@@ -188,7 +199,18 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--rounds", type=zero.positive, default=128)
     parser.add_argument("--games", type=zero.positive, default=2048)
-    parser.add_argument("--steps", type=zero.positive, default=1200)
+    parser.add_argument(
+        "--steps",
+        type=zero.positive,
+        help="Updates per generation (default 12000 for new runs)",
+    )
+    parser.add_argument(
+        "--steps-at",
+        nargs=2,
+        type=zero.positive,
+        metavar=("GENERATION", "UPDATES"),
+        help="Increase updates for this and subsequent generations. Resume remembers this change.",
+    )
     parser.add_argument("--batch", type=zero.positive, default=2048)
     parser.add_argument("--window", type=zero.positive, default=6)
     parser.add_argument("--simulations", type=zero.positive, default=32)
@@ -214,6 +236,15 @@ def main():
     )
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
+    saved = (
+        json.loads((args.output / "settings.json").read_text()) if args.resume else {}
+    )
+    if args.steps is None:
+        args.steps = saved.get("steps", 12000)
+    if args.steps_at is None:
+        args.steps_at = saved.get("steps_at")
+    if args.steps_at and args.steps_at[1] <= args.steps:
+        parser.error("the new update budget must exceed --steps")
     if args.simulations < 4 or args.window > 2048:
         parser.error("need at least 4 simulations and at most 2048 replay generations")
     if args.increase_at and args.increase_at[1] <= args.simulations:
