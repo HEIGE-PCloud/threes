@@ -1,0 +1,174 @@
+"""Stochastic PUCT. One tree per batch lane, one expansion per simulation.
+
+A node's incoming edge is encoded by (parent, action, spawn line, candidate,
+next hint). This is a collision-free key within a tree. Comparing a vector of
+these keys avoids a dense [games,nodes,4,4,3,12] chance table. Replaying
+transitions on descent also avoids storing a board and counter per node.
+"""
+
+from typing import NamedTuple
+
+import jax
+import jax.numpy as jnp
+from jax import lax, random
+
+from . import game, network
+
+OUTCOMES = 4 * 3 * 12
+
+
+class Evaluation(NamedTuple):
+    prior: jax.Array
+    value: jax.Array
+    points: jax.Array
+    win: jax.Array
+
+
+class Tree(NamedTuple):
+    nodes: Evaluation
+    tag: jax.Array
+    gain: jax.Array
+    visits: jax.Array
+    total: jax.Array
+
+
+class Result(NamedTuple):
+    observation: jax.Array
+    policy: jax.Array
+    action: jax.Array
+    visits: jax.Array
+    total: jax.Array
+
+
+def evaluate(weights, states):
+    legal, win, won_points = jax.vmap(game.actions)(states.board)
+    obs = jax.vmap(game.observation)(states, legal)
+    p, v = network.predict(weights, obs)
+    p = jnp.where(legal, jnp.maximum(p, 1e-6), 0.0)
+    # Terminal lanes have no legal moves and their predictions are discarded.
+    p /= jnp.maximum(p.sum(1, keepdims=True), 1e-6)
+    points = jax.vmap(game.score)(states.board)
+    return obs, Evaluation(p, jnp.where(win >= 0, won_points - points, v), points, win)
+
+
+def last_max(x):
+    # Rust Iterator::max_by selects the last exact tie.
+    return 3 - jnp.argmax(x[..., ::-1], axis=-1)
+
+
+def select(node, visits, total, root):
+    q = jnp.where(visits > 0, total / jnp.maximum(1, visits), node.value)
+    prior = node.prior
+    u = 0.14 * jnp.sqrt(visits.sum() + 1) * prior / (1 + visits)
+    puct = q / (q + 128.0 + node.points / 12.0) + u
+    uncovered = (prior > 0) & (visits == 0)
+    coverage = jnp.where(uncovered, prior, -jnp.inf)
+    return last_max(
+        jnp.where(
+            root & uncovered.any(), coverage, jnp.where(prior > 0, puct, -jnp.inf)
+        )
+    )
+
+
+def descend(tree, root, key):
+    """Vmap masks lanes as soon as they hit an unseen outcome or terminate."""
+
+    def step(carry):
+        idx, state, rng, _, _, _ = carry
+        node = jax.tree.map(lambda x: x[idx], tree.nodes)
+        action = select(node, tree.visits[idx], tree.total[idx], idx == 0)
+        forced = node.win >= 0
+        action = jnp.where(forced, node.win, action)
+        rng, sub = random.split(rng)
+        nxt, outcome = game.transition(state, action, random.uniform(sub, (5,)))
+        tag = (idx * 4 + action) * OUTCOMES + outcome
+        match = tree.tag == tag
+        done = forced | game.terminal(nxt.board)
+        child = jnp.where(match.any() & ~done, jnp.argmax(match), -1)
+        gain = jnp.where(forced, node.value, game.score(nxt.board) - node.points)
+        return child, nxt, rng, tag, gain, done
+
+    _, state, _, tag, gain, done = lax.while_loop(
+        lambda c: c[0] >= 0,
+        step,
+        (jnp.int32(0), root, key, jnp.int32(-1), jnp.float32(0), jnp.bool_(False)),
+    )
+    return state, tag, gain, done
+
+
+def backup(tree, tag, gain, value, gamma):
+    """Follow incoming edges to the root. Inactive lanes add zero."""
+    lanes = jnp.arange(tag.shape[0])
+
+    def step(carry):
+        visits, total, edge, delta, v = carry
+        active = edge >= 0
+        pair = jnp.maximum(edge, 0) // OUTCOMES
+        parent, action = pair // 4, pair % 4
+        v = jnp.where(active, delta + gamma * v, 0.0)
+        visits = visits.at[lanes, parent, action].add(active.astype(jnp.int32))
+        total = total.at[lanes, parent, action].add(v)
+        return visits, total, tree.tag[lanes, parent], tree.gain[lanes, parent], v
+
+    visits, total, *_ = lax.while_loop(
+        lambda c: (c[2] >= 0).any(), step, (tree.visits, tree.total, tag, gain, value)
+    )
+    return tree._replace(visits=visits, total=total)
+
+
+def search(weights, states, keys, simulations, gamma=0.98, explore=False):
+    """Trace inside jit with static search budget and exploration mode."""
+    obs, root = evaluate(weights, states)
+    batch = obs.shape[0]
+    if explore:
+
+        def noise(key):
+            return -jnp.log(random.uniform(random.fold_in(key, 0), (4,), minval=1e-6))
+
+        draws = jnp.where(root.prior > 0, jax.vmap(noise)(keys), 0.0)
+        root = root._replace(
+            prior=0.9 * root.prior + 0.1 * draws / draws.sum(1, keepdims=True)
+        )
+
+    shape = (batch, simulations + 1)
+
+    def arena(x):
+        return jnp.zeros((*shape, *x.shape[1:]), x.dtype).at[:, 0].set(x)
+
+    initial = Tree(
+        jax.tree.map(arena, root),
+        jnp.full(shape, -1, jnp.int32),
+        jnp.zeros(shape),
+        jnp.zeros((*shape, 4), jnp.int32),
+        jnp.zeros((*shape, 4)),
+    )
+
+    def simulate(i, tree):
+        sub = jax.vmap(random.fold_in, in_axes=(0, None))(keys, i)
+        leaf, tag, gain, done = jax.vmap(descend)(tree, states, sub)
+        _, node = evaluate(weights, leaf)
+        # Terminal transitions get a backup but no searchable child.
+        tree = tree._replace(
+            nodes=jax.tree.map(lambda x, y: x.at[:, i].set(y), tree.nodes, node),
+            tag=tree.tag.at[:, i].set(jnp.where(done, -1, tag)),
+            gain=tree.gain.at[:, i].set(gain),
+        )
+        return backup(tree, tag, gain, jnp.where(done, 0.0, node.value), gamma)
+
+    tree = lax.fori_loop(1, simulations + 1, simulate, initial)
+    visits = tree.visits[:, 0]
+    policy = visits / simulations if simulations else root.prior
+    policy = jnp.where(root.win[:, None] >= 0, jax.nn.one_hot(root.win, 4), policy)
+    best = policy == policy.max(1, keepdims=True)
+    action = last_max(jnp.where(best, root.prior, -1.0))
+    if explore:
+
+        def sample(key):
+            return random.uniform(random.fold_in(key, simulations + 1), (2,))
+
+        u = jax.vmap(sample)(keys)
+        # Sample proportional to mass even in the presence of FP rounding.
+        cdf = policy.cumsum(1)
+        choice = jnp.argmax(cdf > u[:, 1:2] * cdf[:, -1:], axis=1)
+        action = jnp.where((states.moves < 24) & (u[:, 0] < 0.25), choice, action)
+    return Result(obs, policy, action, visits, tree.total[:, 0])
