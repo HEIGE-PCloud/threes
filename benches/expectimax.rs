@@ -1,4 +1,4 @@
-//! Single-threaded search cost on a fixed history. Run with
+//! Search cost on a fixed history. Run with
 //! `cargo bench --bench expectimax` or add `-- --profile-time 10` to sample.
 use std::{hint::black_box, num::NonZeroUsize};
 
@@ -42,13 +42,18 @@ fn bench_expectimax(c: &mut Criterion) {
             }
         })
     });
-    for depth in [2, 3] {
+    for (depth, parallel_depth) in [(2, 0), (3, 0), (2, 2), (3, 2)] {
         let config = ExpectimaxConfig {
             depth: NonZeroUsize::new(depth).unwrap(),
+            parallel_depth,
             count_cards: true,
             heuristic: Heuristic::Balanced,
         };
-        group.bench_function(format!("counted-depth-{depth}"), |b| {
+        let mut name = format!("counted-depth-{depth}");
+        if parallel_depth > 0 {
+            name.push_str(&format!("-parallel-{parallel_depth}"));
+        }
+        group.bench_function(name, |b| {
             b.iter(|| {
                 let mut agent = ExpectimaxAgent::new(0, &config);
                 for &(board, hint) in &history {

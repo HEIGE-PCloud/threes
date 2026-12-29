@@ -31,6 +31,7 @@ fn depth_one_matches_hinted_greedy_swipe_for_swipe() {
             &ExpectimaxConfig {
                 heuristic,
                 depth: NonZeroUsize::MIN,
+                parallel_depth: 0,
                 count_cards: true,
             },
         );
@@ -84,9 +85,40 @@ fn prefers_an_immediate_win_over_other_moves() {
            _,    _, _, _;
            _,    _, _, _;
     ];
-    let mut search = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
-    let direction = search.act(board, Hint::new(Block::B24));
-    assert!(board.swipe(direction).is_won());
+    for parallel_depth in [0, 2] {
+        let config = ExpectimaxConfig {
+            parallel_depth,
+            ..Default::default()
+        };
+        let direction = ExpectimaxAgent::new(0, &config).act(board, Hint::new(Block::B24));
+        assert!(board.swipe(direction).is_won());
+    }
+}
+
+#[test]
+fn splitting_search_preserves_counted_moves_across_turns() {
+    let config = ExpectimaxConfig {
+        count_cards: true,
+        depth: NonZeroUsize::new(3).unwrap(),
+        ..Default::default()
+    };
+    let mut serial = ExpectimaxAgent::new(0, &config);
+    let mut parallel = ExpectimaxAgent::new(
+        0,
+        &ExpectimaxConfig {
+            parallel_depth: 2,
+            ..config
+        },
+    );
+    let mut game = Game::new(42, Start::Normal);
+    for _ in 0..8 {
+        let (board, hint) = (game.board(), game.hint());
+        let direction = serial.act(board, hint);
+        assert_eq!(parallel.act(board, hint), direction);
+        if game.step(direction).0.is_terminal() {
+            break;
+        }
+    }
 }
 
 #[test]

@@ -17,6 +17,10 @@ struct Iphone {
     #[arg(long, default_value_t = ExpectimaxConfig::default().depth)]
     depth: NonZeroUsize,
 
+    /// Split the first K swipes across Rayon workers. Zero disables splitting.
+    #[arg(long, default_value_t = 2)]
+    parallel_depth: usize,
+
     /// Evaluate the board after the last spawn.
     #[arg(long, value_enum, default_value_t = ExpectimaxConfig::default().heuristic)]
     heuristic: Heuristic,
@@ -30,8 +34,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         use threes::agents::{Agent, ExpectimaxAgent};
         let config = ExpectimaxConfig {
             depth: args.depth,
+            parallel_depth: args.parallel_depth,
             heuristic: args.heuristic,
-            // A live session can start mid-game, without the initial deck history.
             count_cards: true,
         };
         let agent = ExpectimaxAgent::new(0, &config);

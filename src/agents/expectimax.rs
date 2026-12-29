@@ -4,6 +4,8 @@
 
 use std::num::NonZeroUsize;
 
+use rayon::prelude::*;
+
 use super::{Agent, CardCounter, Heuristic};
 use crate::game::{Block, Board, BoardStatus, Direction, Hint, SpawnPositions};
 
@@ -12,6 +14,10 @@ pub struct ExpectimaxConfig {
     /// Player swipes to search, including the current swipe.
     #[arg(long, default_value_t = Self::default().depth)]
     pub depth: NonZeroUsize,
+
+    /// Split the first K swipes across Rayon workers. Zero keeps each search serial.
+    #[arg(long, default_value_t = Self::default().parallel_depth)]
+    pub parallel_depth: usize,
 
     /// Evaluate the board after the last spawn.
     #[arg(long, value_enum, default_value_t = Self::default().heuristic)]
@@ -27,6 +33,7 @@ impl Default for ExpectimaxConfig {
     fn default() -> Self {
         Self {
             depth: NonZeroUsize::new(2).unwrap(),
+            parallel_depth: 0,
             heuristic: Heuristic::Balanced,
             count_cards: false,
         }
@@ -101,20 +108,61 @@ impl Value {
     }
 }
 
+// Indexed parallel collection preserves the input order for tie-breaking and
+// floating-point sums. Below the cutoff, stream results without allocating.
+fn map_branches<T: Send, R: Send>(
+    parallel: bool,
+    branches: impl Iterator<Item = T>,
+    evaluate: impl Fn(T) -> R + Send + Sync,
+) -> impl Iterator<Item = R> {
+    if !parallel {
+        return rayon::iter::Either::Left(branches.map(evaluate));
+    }
+    let inputs: Vec<_> = branches.collect();
+    let results: Vec<_> = inputs.into_par_iter().map(evaluate).collect();
+    rayon::iter::Either::Right(results.into_iter())
+}
+
 impl ExpectimaxAgent {
+    // Directions, spawns and the following hint all belong to the same swipe.
+    fn split_swipe(&self, remaining_after_swipe: usize) -> bool {
+        let swipe = self
+            .config
+            .depth
+            .get()
+            .saturating_sub(remaining_after_swipe);
+        (1..=self.config.parallel_depth).contains(&swipe)
+    }
+
     /// MAX node. Like deterministic greedy, prefer the last direction on ties.
     fn best_move(&self, board: Board, hint: Hint, depth: usize) -> (Direction, Value) {
-        let mut best: Option<(Direction, Value)> = None;
-        for direction in Direction::ALL.into_iter().rev() {
+        let remaining = depth - 1;
+        let mut moves = [None; Direction::ALL.len()];
+        for (slot, direction) in moves.iter_mut().zip(Direction::ALL.into_iter().rev()) {
             let (after, positions) = board.swipe_with_positions(direction);
             if after == board {
                 continue;
             }
-            // Take the win now even if another branch can win a turn later.
+            // Take an immediate win before scheduling any subtrees.
             if after.is_won() {
                 return (direction, Value::WON);
             }
-            let value = self.expected_spawn(after, positions, hint, depth - 1);
+            *slot = Some((direction, after, positions));
+        }
+
+        let legal = moves.into_iter().flatten();
+        let scores = map_branches(
+            self.split_swipe(remaining),
+            legal,
+            |(direction, after, positions)| {
+                (
+                    direction,
+                    self.expected_spawn(after, positions, hint, remaining),
+                )
+            },
+        );
+        let mut best = None;
+        for (direction, value) in scores {
             if best.is_none_or(|(_, previous)| value > previous) {
                 best = Some((direction, value));
             }
@@ -135,40 +183,48 @@ impl ExpectimaxAgent {
             hint.candidates()
                 .map(move |block| after.spawn(position, block))
         });
-        Value::mean(outcomes.map(|next| {
-            // A spawned board with an empty cell always has a legal swipe.
-            let lost = fills_board && next.board_status() == BoardStatus::Lost;
-            if lost || remaining == 0 {
-                return Value {
-                    survival: if lost { 0.0 } else { 1.0 },
-                    win: 0.0,
-                    heuristic: self.config.heuristic.evaluate(&next) as f64,
-                };
-            }
+        Value::mean(map_branches(
+            self.split_swipe(remaining),
+            outcomes,
+            |next| {
+                // A spawned board with an empty cell always has a legal swipe.
+                let lost = fills_board && next.board_status() == BoardStatus::Lost;
+                if lost || remaining == 0 {
+                    return Value {
+                        survival: if lost { 0.0 } else { 1.0 },
+                        win: 0.0,
+                        heuristic: self.config.heuristic.evaluate(&next) as f64,
+                    };
+                }
 
-            self.expected_hint(next, remaining)
-        }))
+                self.expected_hint(next, remaining)
+            },
+        ))
     }
 
     // The player can choose a different response to each revealed hint.
     fn expected_hint(&self, board: Board, remaining: usize) -> Value {
+        let parallel = self.split_swipe(remaining);
         let Some(counter) = self.counter else {
-            return Value::mean(
-                [Block::B1, Block::B2, Block::B3]
-                    .into_iter()
-                    .map(|block| self.best_move(board, Hint::new(block), remaining).1),
-            );
+            let blocks = [Block::B1, Block::B2, Block::B3].into_iter();
+            return Value::mean(map_branches(parallel, blocks, |block| {
+                self.best_move(board, Hint::new(block), remaining).1
+            }));
         };
 
         // Common denominator, so the integer numerators are exact weights.
-        Value::weighted_mean(counter.next_hints(board).map(|outcome| {
-            let branch = Self {
-                config: self.config,
-                counter: Some(counter.after_move(board, outcome.hint)),
-            };
-            let (_, value) = branch.best_move(board, outcome.hint, remaining);
-            (outcome.numerator, value)
-        }))
+        Value::weighted_mean(map_branches(
+            parallel,
+            counter.next_hints(board),
+            |outcome| {
+                let branch = Self {
+                    config: self.config,
+                    counter: Some(counter.after_move(board, outcome.hint)),
+                };
+                let (_, value) = branch.best_move(board, outcome.hint, remaining);
+                (outcome.numerator, value)
+            },
+        ))
     }
 }
 
@@ -176,6 +232,45 @@ impl ExpectimaxAgent {
 mod tests {
     use super::*;
     use crate::board;
+
+    #[test]
+    fn parallel_depth_counts_swipes_from_the_root() {
+        let mut config = ExpectimaxConfig {
+            depth: NonZeroUsize::new(4).unwrap(),
+            ..Default::default()
+        };
+        assert_eq!(config.parallel_depth, 0);
+        for (k, expected) in [
+            (0, [false; 4]),
+            (1, [true, false, false, false]),
+            (2, [true, true, false, false]),
+            (5, [true; 4]),
+        ] {
+            config.parallel_depth = k;
+            let agent = ExpectimaxAgent::new(0, &config);
+            assert_eq!(
+                [3, 2, 1, 0].map(|remaining| agent.split_swipe(remaining)),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn parallel_search_preserves_bonus_values() {
+        let board = board![
+             _,  6, 12,  _;
+            12, 24, 48,  3;
+             6, 96, 24, 12;
+             1, 12, 48, 24;
+        ];
+        let hint = Hint::new(Block::B24);
+        let mut agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
+        let serial = agent.best_move(board, hint, 2);
+        for k in [1, 2, 3] {
+            agent.config.parallel_depth = k;
+            assert_eq!(agent.best_move(board, hint, 2), serial);
+        }
+    }
 
     #[test]
     fn second_swipe_can_depend_on_the_revealed_hint() {

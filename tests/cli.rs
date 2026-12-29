@@ -123,6 +123,8 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
             "--games",
             "1",
             "expectimax",
+            "--parallel-depth",
+            "2",
             "--depth",
             "1",
             "--heuristic",
@@ -136,8 +138,10 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
     assert!(output.status.success());
     let report = String::from_utf8(output.stdout).unwrap();
     assert!(report.contains("Count cards true"));
+    assert!(report.contains("Parallel depth 2"));
     let config = ExpectimaxConfig {
         depth: NonZeroUsize::MIN,
+        parallel_depth: 2,
         heuristic: Heuristic::EmptyCells,
         count_cards: true,
     };
