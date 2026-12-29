@@ -67,6 +67,8 @@ def train(args):
         for k, v in vars(args).items()
         if k not in ("output", "rounds", "resume", "pipeline")
     }
+    if args.architecture == "mlp":
+        settings.pop("architecture")
     if args.discount == zero.DEFAULT_DISCOUNT:
         settings.pop("discount")
     if not args.final_score:
@@ -98,17 +100,22 @@ def train(args):
         model = zero.load(generation(completed) / "model.npz")
         if (
             not model.score
+            or model.architecture != args.architecture
             or args.final_score != model.final_score
             or args.discount != model.discount
         ):
             raise ValueError("wrong checkpoint type")
     else:
-        model = zero.initialize(args.seed, score=True)
+        model = (
+            zero.initialize_cnn(args.seed)
+            if args.architecture == "cnn"
+            else zero.initialize(args.seed, score=True)
+        )
         model.final_score = args.final_score
         model.discount = args.discount
 
     print(
-        f"device={mx.default_device()} parameters={sum(p.size for p in model.weights)} completed={completed} rounds={args.rounds}",
+        f"device={mx.default_device()} architecture={model.architecture} parameters={sum(p.size for p in model.weights)} completed={completed} rounds={args.rounds}",
         flush=True,
     )
     for i in range(completed + 1, args.rounds + 1):
@@ -205,6 +212,7 @@ def train(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--architecture", choices=("mlp", "cnn"))
     parser.add_argument("--rounds", type=zero.positive, default=128)
     parser.add_argument("--games", type=zero.positive, default=2048)
     parser.add_argument(
@@ -253,6 +261,8 @@ def main():
     saved = (
         json.loads((args.output / "settings.json").read_text()) if args.resume else {}
     )
+    if args.architecture is None:
+        args.architecture = saved.get("architecture", "mlp")
     if args.discount is None:
         args.discount = saved.get("discount", zero.DEFAULT_DISCOUNT)
     if args.steps is None:

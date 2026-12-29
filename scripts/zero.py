@@ -30,6 +30,11 @@ class Model:
     discount: float = DEFAULT_DISCOUNT
 
     @property
+    def architecture(self):
+        # MLX uses OHWI kernels. Old dense checkpoints have rank-two weights.
+        return "cnn" if self.weights[0].ndim == 4 else "mlp"
+
+    @property
     def score(self):
         return self.weights[-1].size == SCORE_OUTPUTS
 
@@ -45,14 +50,59 @@ def initialize(seed, width=384, blocks=3, normalize=False, score=False):
             [mx.array(rng.normal(size=(n, m)).astype("f") * scale), mx.zeros((m,))]
         )
     if score:
-        # A uniform distribution over exponentially spaced bins predicts
-        # millions of points before training and hides all immediate rewards.
-        k = np.arange(len(SUPPORT), dtype="f")
-        bias = np.concatenate(
-            [np.zeros(12, dtype="f"), -0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2]
-        )
-        params[-1] = mx.array(bias)
+        params[-1] = score_bias()
     return Model(params, normalize)
+
+
+def score_bias():
+    # A uniform distribution over exponentially spaced bins predicts
+    # millions of points before training and hides all immediate rewards.
+    k = np.arange(len(SUPPORT), dtype="f")
+    bias = np.concatenate(
+        [np.zeros(12, dtype="f"), -0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2]
+    )
+    return mx.array(bias)
+
+
+def initialize_cnn(seed):
+    """Small residual network for score self-play. All filters start from scratch."""
+    rng = np.random.default_rng(seed)
+    params = []
+
+    def weight(shape, fan_in, scale=None):
+        std = (2 / fan_in) ** 0.5 if scale is None else scale
+        return mx.array(rng.normal(0, std, shape).astype("f"))
+
+    def conv(channels):
+        params.extend([weight((32, 3, 3, channels), 9 * channels), mx.zeros((32,))])
+
+    conv(16)
+    params.append(weight((21, 32), 21))  # Shared hint and counter projection
+    for _ in range(4):
+        conv(32)
+    params.extend([weight((32, 8), 32), mx.zeros((8,))])
+    params.extend([weight((128, 128), 128), mx.zeros((128,))])
+    params.extend([weight((128, SCORE_OUTPUTS), 128, 0.005), score_bias()])
+    return Model(params, False)
+
+
+def cnn_forward(params, encoded, counters):
+    board = encoded[:, :16, :].reshape(-1, 4, 4, 16).astype(mx.float32)
+    context = mx.concatenate([encoded[:, 16, :].astype(mx.float32), counters], axis=1)
+
+    def conv(i, x):
+        return mx.conv2d(x, params[i], padding=1) + params[i + 1]
+
+    def activate(x):
+        return mx.maximum(mx.fast.layer_norm(x, None, None, 1e-5), 0)
+
+    h = conv(0, board) + (context @ params[2])[:, None, None, :]
+    for i in (3, 7):
+        h = h + conv(i + 2, activate(conv(i, activate(h))))
+    # A pointwise projection keeps all sixteen locations for directional readout.
+    cells = activate(h) @ params[11] + params[12]
+    hidden = activate(cells.reshape(-1, 128) @ params[13] + params[14])
+    return hidden @ params[15] + params[16]
 
 
 def prior_logits(x, normalize):
@@ -69,22 +119,26 @@ def prior_logits(x, normalize):
 def forward(params, x, normalize):
     # Raw tile and hint categories, with 5 public counter features.
     ids = x[:, :17].astype(mx.int32)
-    encoded = (ids[:, :, None] == mx.arange(16)).reshape(x.shape[0], -1)
-    h = mx.concatenate([encoded, x[:, 17:22]], axis=1).astype(mx.float32)
+    encoded = ids[:, :, None] == mx.arange(16)
+    if params[0].ndim == 4:
+        y = cnn_forward(params, encoded, x[:, 17:22])
+    else:
+        encoded = encoded.reshape(x.shape[0], -1)
+        h = mx.concatenate([encoded, x[:, 17:22]], axis=1).astype(mx.float32)
 
-    def layer(i, h):
-        return h @ params[i] + params[i + 1]
+        def layer(i, h):
+            return h @ params[i] + params[i + 1]
 
-    def norm(h):
-        return mx.fast.layer_norm(h, None, None, 1e-5)
+        def norm(h):
+            return mx.fast.layer_norm(h, None, None, 1e-5)
 
-    # Normalization does not bound the residual addition. Keep both
-    # training and inference in FP32, including the skip path.
-    h = layer(0, h)
-    for i in range(2, len(params) - 2, 4):
-        residual = mx.maximum(layer(i, norm(h)), 0)
-        h = h + layer(i + 2, residual)
-    y = layer(-2, norm(h)).astype(mx.float32)
+        # Normalization does not bound the residual addition. Keep both
+        # training and inference in FP32, including the skip path.
+        h = layer(0, h)
+        for i in range(2, len(params) - 2, 4):
+            residual = mx.maximum(layer(i, norm(h)), 0)
+            h = h + layer(i + 2, residual)
+        y = layer(-2, norm(h)).astype(mx.float32)
     # Score models never need the legacy heuristic or its normalization.
     raw = y[:, :4]
     if y.shape[1] != SCORE_OUTPUTS:
