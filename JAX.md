@@ -215,6 +215,8 @@ Gen 62–64 metrics, replay files and episode IDs for Gen 39–65, plus
 ```sh
 python -m scripts.jax_zero.adam_trial snapshot optimizer --generation 62 \
   --cycles 2 --samples 131072 --block 100 --games 2048 --require-gpu
+python -m scripts.jax_zero.compare_adam optimizer
+python -m scripts.jax_zero.plot_adam optimizer curves.png
 ```
 
 This replays Gen 62 from Gen 61 to reconstruct a matched set of weights,
@@ -238,6 +240,15 @@ The first five blocks and every fifth block thereafter appear in
 checkpoints, per-game held-out loss sums and greedy scores on matched seeds.
 These comparisons hold self-play fixed, so they cannot measure how changing
 the optimizer affects future replay quality.
+
+`paired-effects.csv` reports the alternative minus the baseline for each
+pair at each endpoint. Negative differences favor the alternative for loss.
+Positive differences favor it for mean greedy score. The 95% percentile
+intervals use 5,000 paired bootstrap samples of games. Loss is weighted by
+the number of sampled positions per game. The intervals quantify variation
+across evaluation games only. They omit training-seed variability and have
+no multiple-comparison adjustment. `paired-greedy.csv` aligns raw scores by
+deal. Plotting requires Matplotlib.
 
 ## Million-parameter run
 

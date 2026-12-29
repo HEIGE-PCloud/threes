@@ -10,7 +10,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from . import adam_trial, budget, learn, network
+from . import adam_trial, budget, compare_adam, learn, network
 
 
 class TrialTest(unittest.TestCase):
@@ -42,6 +42,16 @@ class TrialTest(unittest.TestCase):
                     self.assertAlmostEqual(float(result[0][0]), expected, places=5)
                     self.assertEqual(float(stats[0, 0]), 2)
 
+    def test_pairing_and_weighting(self):
+        counts = np.array([2, 1, 3])
+        data = {"a": np.array([4, 1, 6]), "b": np.array([6, 1, 6])}
+        a, b, effect, low, high = next(
+            compare_adam.effects(data, counts, np.random.default_rng(123))
+        )
+        self.assertEqual((a, b), ("a", "b"))
+        self.assertAlmostEqual(effect, 2 / 6)
+        self.assertEqual((low, high), (0, 1))
+
     def test_two_cycles(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -50,6 +60,7 @@ class TrialTest(unittest.TestCase):
                 "train_batch": 8,
                 "steps": 4,
                 "games": 1,
+                "validation_games": 1,
                 "seed": 30,
                 "discount": 0.995,
                 "continuous": True,
@@ -116,6 +127,16 @@ class TrialTest(unittest.TestCase):
                 ),
                 4,
             )
+            compare_adam.compare(out)
+            with (out / "paired-effects.csv").open() as f:
+                pairs = list(csv.DictReader(f))
+            self.assertEqual(len(pairs), 24)
+            for row in pairs:
+                if row["metric"] == "greedy":
+                    self.assertEqual(float(row["difference"]), 0)
+            np.save(out / "scores-reset-3.npy", np.array([[2, 234]]))
+            with self.assertRaisesRegex(ValueError, "mismatched greedy"):
+                compare_adam.compare(out)
             np.save(root / "gen-0005/episodes.npy", np.array([[2]]))
             with self.assertRaisesRegex(ValueError, "disjoint"):
                 budget.collections(root, 1, 5, 1)
