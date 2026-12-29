@@ -2,7 +2,54 @@
 
 A win means merging two 6,144 tiles from a normal deal. Evaluation counts the **number of games** reaching each milestone. Practice games start with synthetic boards and have their own files and metrics.
 
-## Run the player
+## Score-based GPU self-play
+
+Run from the repository root on Apple Silicon with MLX and uv. The training command initializes a fresh network. It reads only its own normal-start trajectories. Expectimax runs separately on reserved benchmark seeds. Neither the Balanced heuristic nor a previous checkpoint supplies move preferences.
+
+```sh
+nix develop
+cargo build --release --locked --bin zero_search --bin evaluate
+uv run --python 3.12 scripts/selfplay.py target/score-long
+```
+
+The defaults give 128 generations, 2,048 new games per generation, 32 simulations per swipe and 1,200 optimizer updates per generation. This makes 262,144 self-play games and 153,600 updates with batches of 2,048 sampled decisions. MLX batches inference and backpropagation on the GPU. Rust handles the games, public card counter, chance sampling and tree search on the CPU.
+
+- Training starts at seed 20,000,000. Each generation advances the seed by 2,048. Exploration adds 10% Dirichlet noise at the root and occasionally samples moves during the first 24 swipes. All eight rotations and reflections are sampled uniformly during fitting.
+- Updates draw approximately equal shares from each of the most recent six generations, including the current one. The optimizer restarts at generation boundaries. The most recent model generates the next games.
+- Validation uses the same 512 deals starting at seed 30,000,000 every generation with exploration off. Selection compares win counts first and breaks ties by mean final score. Reserve different seeds for the final evaluation.
+- The run retains all replays and checkpoints. At 400 moves per game the full run uses about 18 GB. A replay uses an eight-byte `THRSP01\n` header and 34 little-endian float32 fields per decision. Compared with the older 32-field layout below, the prior columns contain just a legal mask (0 or −1000). The two appended fields hold final score and discounted future score gain. Only the first 26 fields go to the player.
+
+### Reward and search
+
+The 1,017,662-parameter FP32 model uses a 384-unit projection and three residual blocks. It outputs four policy logits, seven tile milestone logits, a survival logit and two distributions over 25 score values. The inputs are the one-hot tile ranks and visible hint plus five scaled counter features. Illegal actions are masked separately.
+
+For a transition from board score `S` to `S'`, including the spawned tile, the gain is `S' - S`. The target for each move is this gain plus 0.98 times the next move's target, with zero future gain after termination. The other distribution predicts the undiscounted final score. Each label splits its mass between adjacent bins on the support `0, 3, 6, 12, …, 25,165,824` in proportion to the distance in points. The loss adds policy cross-entropy, gain cross-entropy, half the final-score cross-entropy and a quarter of the mean binary cross-entropy over the eight auxiliary outcomes.
+
+Search backs up the expected discounted gain in points, counting each simulated score change once. The final score, milestone, win and survival heads are auxiliary training signals. This objective can favor an early merge over a more valuable long-term plan. Keep measuring actual wins and high tiles. An immediately available win is always taken.
+
+At the root, search tries every legal swipe before revisiting any, except for a known win. Score search accepts at least four simulations, or zero for the policy alone. The PUCT comparison maps the mean return `Q` to `Q / (Q + 128 + S / 12)` locally, then adds `0.14 × prior × sqrt(1 + parent visits) / (1 + move visits)`. Untried moves use the node's predicted gain. The policy trains on root visit fractions.
+
+### Checkpoints and evaluation
+
+`progress.json` records the latest completed generation, the best generation, and cumulative game and step counts. Each `gen-NNNN` folder contains `model.npz`, `self.bin`, `validation.bin` and `metrics.json`. For an interrupted run, repeat the training command with `--resume` after the previous process exits. It keeps completed generations, reuses complete self-play from an unfinished generation and repeats that generation's training. Increase `--rounds` to extend the run. Keep other settings unchanged.
+
+To benchmark the validation-selected model, use a fresh output path for each evaluation. Run the same deals with `--simulations 0` to measure the network alone. In diagnostics, `policy_outvoted` is the fraction of sampled decisions where another swipe got strictly more visits than the network favorite.
+
+```sh
+run=target/score-long
+best=$(python3 -c 'import json,sys; print("%04d" % json.load(open(sys.argv[1]))["best"])' "$run/progress.json")
+model="$run/gen-$best/model.npz"
+uv run --python 3.12 scripts/zero.py evaluate "$model" target/score-test.bin \
+  --seed 40000000 --games 1024 --simulations 32
+uv run --python 3.12 scripts/zero.py diagnose "$model" target/score-test.bin
+target/release/evaluate --seed 40000000 --games 1024 expectimax --count-cards --depth 2
+```
+
+## Earlier mixed training experiment
+
+The remaining sections describe the historical `models/zero.npz` checkpoint and how to reproduce it. The score-based run above is independent of this workflow.
+
+### Run the player
 
 The Rust binaries handle the simulator and tree. MLX handles training and batched inference on Apple Silicon. Use the repository's Nix shell for Rust, and uv for the Python dependencies pinned in the script. The new model uses its own format and batch interface. The older `iphone --model` path still takes the small binary evaluator described in [POLICY.md](POLICY.md).
 
@@ -16,7 +63,7 @@ uv run --python 3.12 scripts/zero.py diagnose models/zero.npz target/test.bin
 
 Use a new output file for each evaluation. Set `--simulations 0` for the policy including the one-swipe prior. `reached` gives cumulative counts at 1,536, 3,072, 6,144 and 12,288. In `diagnose`, outcome frequencies are sampled **per position**, so long games contribute more rows. Move agreement is against the replay's highest-weight action.
 
-## Train
+### Train
 
 These are the settings used for the full-precision run. The three stages below refer to data generation, initialization and self-play. Run them from the repository root.
 
@@ -33,7 +80,7 @@ uv run --python 3.12 scripts/zero.py train target/research/start/bootstrap-01.np
 
 To continue, repeat the last command with `--resume` and increase `--rounds` to the desired total. Use the same paths and settings. Keep the expert replay, original checkpoint and generation directories. The trainer restarts Adam at generation boundaries, retains completed generations and can reuse complete self-play files from an interrupted generation. Models and metrics are saved atomically. `best.txt` names the generation selected on fixed validation seeds by wins, then by successively smaller milestones. The latest generation supplies the next teacher. Reserve separate expert, training, validation and test seeds.
 
-## What learns
+### What learns
 
 - The 998,412-parameter network embeds 16 one-hot cell ranks, a one-hot visible hint and five scaled public counter features through a 384-unit projection. Three residual blocks and a final layer normalization feed four move logits and eight outcome logits. Only the public observation goes to the network.
 - A separate one-swipe Balanced prior averages all eligible spawns, with a penalty for losing. The network adds a correction. Illegal moves are masked before softmax. Search samples positions, hinted cards and subsequent hints from public probabilities independently of the game RNG.
@@ -43,7 +90,7 @@ To continue, repeat the last command with `--resume` and increase `--rounds` to 
 - Practice starts with one 6,144 tile and a second 6,144 split into zero to five progressively smaller pieces. The pieces and several low cards are placed at random. These artificial boards supply positive labels. They do not represent the distribution of late positions reached by playing from a normal deal.
 - Replay is a stream of 32 little-endian float32 values per decision. The fields are 16 cells, hint, five counter features, four prior scores, four action targets, final largest rank and moves remaining. Only the first 26 values cross the inference boundary.
 
-## Numerical checks
+### Numerical checks
 
 The initial mixed-precision experiment overflowed on the first generation's update 1,353. Replaying that minibatch showed finite inputs, parameters and optimizer history. The third residual addition produced seven infinite entries before layer normalization. The same sum in FP32 peaked at 65,495.76. Training and inference now run in FP32. The optimizer clips the global gradient norm to 1 and checks the loss and gradient norm. Invalid weights cannot be saved.
 
@@ -54,7 +101,7 @@ cargo test --locked
 uv run --python 3.12 scripts/test_zero.py
 ```
 
-## Results on Apple M1 Pro
+### Results on Apple M1 Pro
 
 The expert generated 5,899,119 decisions over 8,192 games. The first run used a mixed-precision initialization and six generations of 2,048 normal plus 1,024 practice starts each. The full-precision rerun used the commands above. Together they produced **15,360 normal self-play games and 7,680 synthetic endgames**. Across both runs and the prior comparison, 36,000 completed optimizer steps sampled 73,728,000 training examples including repeats. This count excludes the discarded nonfinite update attempt and small tests.
 
