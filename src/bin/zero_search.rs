@@ -59,6 +59,7 @@ struct Edge {
 
 struct Node {
     state: State,
+    points: u32,
     x: [f32; INPUT],
     edges: [Edge; 4],
     value: Option<f32>,
@@ -76,6 +77,7 @@ impl Node {
         };
         Self {
             state,
+            points: if score { state.board.score() } else { 0 },
             x: if score {
                 state.masked_observation()
             } else {
@@ -118,7 +120,7 @@ impl Node {
         let visits = self.edges.iter().map(|e| e.visits).sum::<u32>();
         let scale = (if score { 0.14 } else { 0.23 }) * ((visits + 1) as f32).sqrt();
         let points = if score {
-            128. + self.state.board.score() as f32 / 12.
+            128. + self.points as f32 / 12.
         } else {
             0.
         };
@@ -191,7 +193,7 @@ impl Tree {
             let a = node.select(self.score, n == 0);
             let (state, status) = node.state.sample(Direction::ALL[a], rng);
             let gain = if self.score {
-                (state.board.score() - node.state.board.score()) as f32
+                (state.board.score() - node.points) as f32
             } else {
                 0.
             };
@@ -222,7 +224,7 @@ impl Tree {
         node.expand(response);
         if self.final_score {
             // Final score cannot be lower than the score already on the board.
-            node.value = Some((response[4] - node.state.board.score() as f32).max(0.));
+            node.value = Some((response[4] - node.points as f32).max(0.));
         }
         if self.score
             && let Some(a) = node.win
@@ -316,7 +318,7 @@ impl Episode {
             }
         }
         if self.tree.score {
-            self.scores.push(root.state.board.score());
+            self.scores.push(root.points);
         }
         self.rows.push(record(root.x, pi));
         let d = Direction::ALL[a];
@@ -347,7 +349,10 @@ impl Episode {
             finish(&mut self.rows, s.board);
             return true;
         }
-        self.tree = Tree::new(s, self.tree.score, self.tree.final_score);
+        // Retain the node arena and path capacity, never the previous search statistics.
+        self.tree.nodes.clear();
+        self.tree.nodes.push(Node::new(s, self.tree.score));
+        debug_assert!(self.tree.path.is_empty() && self.tree.pending.is_none());
         false
     }
 }
@@ -387,21 +392,31 @@ fn main() -> io::Result<()> {
     let mut active: Vec<_> = (0..started).map(|i| Episode::new(&args, i)).collect();
     let mut moves = 0;
     let mut hits = [0usize; 4];
+    // Reuse the buffers for the whole run, including when the batch shrinks.
     let mut response = Vec::new();
+    let mut leaves = Vec::with_capacity(started);
+    let mut packet = Vec::with_capacity(4 + started * INPUT * 4);
     while !active.is_empty() {
         for _ in 0..=args.simulations {
-            let leaves: Vec<_> = active
+            active
                 .par_iter_mut()
                 .map(|g| g.tree.descend(&mut g.search))
-                .collect();
-            let batch: Vec<_> = leaves.into_iter().flatten().collect();
-            if batch.is_empty() {
+                .collect_into_vec(&mut leaves);
+            packet.clear();
+            packet.extend_from_slice(&[0; 4]);
+            for x in leaves.iter().flatten() {
+                for v in x {
+                    packet.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            let count = (packet.len() - 4) / (INPUT * 4);
+            if count == 0 {
                 continue;
             }
-            output.write_all(&(batch.len() as u32).to_le_bytes())?;
-            write_rows(&mut output, &batch)?;
+            packet[..4].copy_from_slice(&(count as u32).to_le_bytes());
+            output.write_all(&packet)?;
             output.flush()?;
-            response.resize(batch.len() * 20, 0u8);
+            response.resize(count * 20, 0u8);
             input.read_exact(&mut response)?;
             let mut chunks = response.as_chunks::<20>().0.iter();
             for g in &mut active {

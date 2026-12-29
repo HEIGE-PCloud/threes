@@ -83,10 +83,11 @@ def forward(params, x, normalize):
         residual = mx.maximum(layer(i, norm(h)), 0)
         h = h + layer(i + 2, residual)
     y = layer(-2, norm(h)).astype(mx.float32)
-    # Prior and legal mask are outside the neural network.
-    prior = prior_logits(x, normalize)
-    raw = y[:, :4] if y.shape[1] == SCORE_OUTPUTS else prior + y[:, :4]
-    logits = mx.where(prior > -1000, raw, -1e6)
+    # Score models never need the legacy heuristic or its normalization.
+    raw = y[:, :4]
+    if y.shape[1] != SCORE_OUTPUTS:
+        raw = raw + prior_logits(x, normalize)
+    logits = mx.where(x[:, 22:26] > -1000, raw, -1e6)
     return logits, y[:, 4:]
 
 
@@ -254,8 +255,7 @@ def bootstrap(args):
         save(params, args.output / f"bootstrap-{stage + 1:02}.npz")
 
 
-@mx.compile
-def predict(params, x, normalize, final_score=False):
+def prediction(params, x, normalize, final_score=False):
     logits, outcomes = forward(params, x, normalize)
     if params[-1].size == SCORE_OUTPUTS:
         head = mx.where(
@@ -271,6 +271,16 @@ def predict(params, x, normalize, final_score=False):
     # distinguish states while wins from a normal deal are still rare.
     v = 0.55 * p[:, 6] + 0.25 * p[:, :6].mean(axis=1) + 0.20 * p[:, 7]
     return mx.concatenate([mx.softmax(logits, axis=1), v[:, None]], axis=1)
+
+
+predict = mx.compile(prediction)
+
+
+def inference_size(n, compact):
+    # Bound graph specializations while avoiding jumps like 1025 -> 2048.
+    if not compact or n <= 256:
+        return 1 << max(5, (n - 1).bit_length())
+    return ((n + 127) // 128) * 128
 
 
 def play(params, path, seed, games, simulations, batch, practice=None, explore=False):
@@ -300,7 +310,19 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
     if explore:
         cmd.append("--explore")
     start = time.monotonic()
-    calls = leaves = 0
+    calls = leaves = padded_leaves = 0
+    last_update = start
+    # Freeze one set of weights per Rust process. Reuse a contiguous input
+    # buffer. Padding is ignored because all operations are row independent.
+    norm = mx.array(params.normalize)
+    infer = mx.compile(
+        lambda x: prediction(params.weights, x, norm, params.final_score)
+    )
+    # Different matrix shapes can change FP32 rounding. Preserve the
+    # original power-of-two shapes on all evaluation and legacy runs.
+    compact = params.score and explore
+    inputs = np.zeros((inference_size(min(batch, games), compact), 26), dtype="<f4")
+    buffer = memoryview(inputs).cast("B")
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as rust:
         while True:
             header = rust.stdout.read(4)
@@ -309,25 +331,27 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
             n = int.from_bytes(header, "little")
             if n == 0:
                 break
-            if n > batch:
+            if n > min(batch, games):
                 raise RuntimeError("oversize leaf batch")
-            inputs = np.frombuffer(rust.stdout.read(n * 26 * 4), "<f4").reshape(n, 26)
-            # Limit graph specializations as games finish at different times.
-            padded = np.zeros((1 << max(5, (n - 1).bit_length()), 26), dtype="f")
-            padded[:n] = inputs
-            y = predict(
-                params.weights,
-                mx.array(padded),
-                mx.array(params.normalize),
-                params.final_score,
-            )
-            reply = np.asarray(y)[:n]
+            size = n * 26 * 4
+            if rust.stdout.readinto(buffer[:size]) != size:
+                raise RuntimeError("truncated leaf batch")
+            padded = inference_size(n, compact)
+            reply = np.asarray(infer(mx.array(inputs[:padded])))[:n]
             if not np.isfinite(reply).all():
                 raise FloatingPointError(f"nonfinite inference at batch {calls}")
-            rust.stdin.write(reply.tobytes())
+            rust.stdin.write(memoryview(reply).cast("B"))
             rust.stdin.flush()
+            padded_leaves += padded
             calls += 1
             leaves += n
+            if calls % 4096 == 0 and time.monotonic() - last_update >= 60:
+                last_update = time.monotonic()
+                elapsed = last_update - start
+                print(
+                    f"{path} elapsed={elapsed:.0f}s calls={calls} leaves={leaves} leaves_per_second={leaves / elapsed:.0f}",
+                    flush=True,
+                )
         if rust.wait():
             raise RuntimeError("search failed")
     rows = read(tmp, params.score)
@@ -348,6 +372,7 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
         "win_rate": hits[-1] / games,
         "calls": calls,
         "leaves": leaves,
+        "padded_leaves": padded_leaves,
         "seconds": round(time.monotonic() - start, 2),
     }
     if params.score:
