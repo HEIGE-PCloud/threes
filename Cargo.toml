@@ -19,3 +19,13 @@ harness = false
 [[bench]]
 name = "expectimax"
 harness = false
+
+[features]
+capture = ["dep:screencapturekit"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+screencapturekit = { version = "12.0.2", features = ["macos_14_0"], optional = true }
+
+[[bin]]
+name = "capture"
+required-features = ["capture"]
