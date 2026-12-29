@@ -12,6 +12,7 @@ import compare_selfplay
 import mlx.core as mx
 import numpy as np
 import selfplay
+import survival
 import zero
 
 
@@ -277,6 +278,26 @@ class ZeroTests(unittest.TestCase):
             for bad in (-0.1, 1.1, float("nan")):
                 with self.assertRaises(ValueError):
                     zero.discount_factor(bad)
+
+    def test_fatal_swipe_transforms_with_board(self):
+        # Two adjacent sixes on a full board, next card 2. Merging left
+        # leaves no pair. Merging right creates a 2 above a 1.
+        row = np.zeros(34, dtype="f")
+        row[:16] = [1, 4, 5, 2, 3, 5, 7, 5, 4, 4, 8, 9, 6, 1, 1, 3]
+        row[16] = 1
+        row[31] = 4
+        order = zero.symmetries(34)
+        rows = row[order]
+        selected, fatal = survival.survival_cases(rows)
+        self.assertEqual(len(selected), 8)
+        np.testing.assert_array_equal(fatal, (order[:, 26:30] == 28).argmax(1))
+        win = row.copy()
+        win[8:10] = 14
+        win[30:32] = [15, 1]
+        self.assertEqual(len(survival.survival_cases(win[None, :])[0]), 0)
+        rows[0, 16] = 4
+        rows[1, 0] = 0
+        self.assertEqual(len(survival.survival_cases(rows)[0]), 6)
 
     def test_cnn_distillation_and_resume(self):
         with tempfile.TemporaryDirectory() as tmp:

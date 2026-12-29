@@ -30,6 +30,29 @@ uv run --python 3.12 scripts/selfplay.py target/score-long --resume \
 
 For a fresh reproduction of that history use a new directory, omit `--resume` and include `--steps 1200` to specify the original budget. On resume, the trainer reads the starting step count and any recorded update increase from `settings.json`. The search budget change must precede any affected self-play. A step increase can reuse a finished replay if fitting has yet to produce a checkpoint. Each new report records the actual number of updates and the cumulative count including earlier generations.
 
+### Small convolutional model
+
+`--architecture cnn` uses a 67,078-parameter residual CNN. Each cell is one-hot encoded across 16 channels, including empty. A 3×3 convolution produces 32 channels. The visible hint and five public counter features are projected to 32 values and added at every cell. Two residual blocks with two 3×3 convolutions each feed a pointwise projection and a position-sensitive dense readout. The policy mask, losses, FP32 training, search and augmentation are shared with the MLP. The first weight tensor's rank identifies the architecture when loading a checkpoint.
+
+For a random start, omit `--distill-from`. To initialize from the last complete dense checkpoint of the long run, use a separate directory.
+
+```sh
+uv run --python 3.12 scripts/selfplay.py target/cnn-long --architecture cnn \
+  --distill-from target/score-long/gen-0029 --seed 80000000 --steps 12000 \
+  --increase-at 1 256 --pipeline
+```
+
+The one-time initialization uses randomly initialized student weights and a frozen teacher. It takes as many updates as one generation. Training uses earlier completed replays at the same search budget up to the replay window, here generations 25–28. For the move and discounted gain distributions, 75% of each target comes from the replay and 25% from the teacher on the same transformed observation. Final score, milestones and survival use the observed outcomes. The teacher saw generation 29 during its own training. The student never samples those games directly during initialization.
+
+The saved `initial.npz` plays the first new games. Subsequent updates use only CNN self-play. The progress counters cover self-play generations and exclude initialization. Resume with the same command plus `--resume`.
+
+```sh
+uv run --python 3.12 scripts/survival.py target/score-long/gen-0029/validation.bin \
+  target/score-long/gen-0029/model.npz target/cnn-long/initial.npz
+```
+
+This diagnostic isolates full boards with an ordinary hint and exactly one mergeable pair. There are two legal directions and a deterministic spawn for each. It keeps positions with one fatal swipe and one that allows play to continue. It scores each raw policy on the same boards, independently of the action taken in the replay. The diagnostic supplies no features to training or search.
+
 ### Comparing discounts
 
 A new run can use `--discount 0.95` to change the multiplier in the gain target and every PUCT backup. The default is 0.98. The model stores this value for evaluation. Older checkpoints without a discount field use 0.98. The separate `--final-score` option selects the final-score head instead.
