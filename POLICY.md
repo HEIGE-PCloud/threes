@@ -1,5 +1,7 @@
 # Search-based policy iteration
 
+For the newer residual network and batched stochastic tree search, see [ZERO.md](ZERO.md).
+
 The primary metric is the probability of reaching **12,288** from a normal deal. No benchmark below recorded a win. The checkpoint selector prioritizes wins on a fixed validation batch, breaking ties by mean score. The current risk target still discounts distant outcomes.
 
 The Rust search plays complete normal-start games. Each round freezes the teacher, labels legal swipes with its chosen move, learns from the resulting trajectory, and uses the new checkpoint in the next search. This adapts AlphaZero's policy improvement loop to a game with explicit chance probabilities. Expectimax replaces MCTS. The teacher supplies a one-hot action target instead of visit counts. There is no PPO stage.
