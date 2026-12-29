@@ -1,7 +1,7 @@
 mod greedy;
 mod random;
 
-pub use greedy::{GreedyAgent, GreedyConfig, TieBreaking};
+pub use greedy::{GreedyAgent, GreedyConfig, Heuristic, TieBreaking};
 pub use random::RandomAgent;
 
 use crate::game::{Board, Direction, Hint};

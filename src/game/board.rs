@@ -46,8 +46,13 @@ impl Board {
         self.board.iter().flatten()
     }
 
-    pub fn is_empty(&self, (row, col): Position) -> bool {
-        self.board[row][col].is_none()
+    /// Read a cell by its zero-based (row, column) position.
+    pub fn cell(&self, (row, col): Position) -> Cell {
+        self.board[row][col]
+    }
+
+    pub fn is_empty(&self, position: Position) -> bool {
+        self.cell(position).is_none()
     }
 
     /// Yields unoccupied cells in row-major order.
@@ -55,6 +60,21 @@ impl Board {
         self.iter()
             .enumerate()
             .filter_map(|(i, cell)| cell.is_none().then_some((i / Self::COLS, i % Self::COLS)))
+    }
+
+    /// Each horizontal or vertical pair once, including empty cells.
+    /// Pairs run left to right and top to bottom, respectively.
+    pub fn adjacent_pairs(&self) -> impl Iterator<Item = (Cell, Cell)> {
+        Self::adjacent_positions().map(|(a, b)| (self.cell(a), self.cell(b)))
+    }
+
+    /// The same pairs by position, for callers that need to identify shared cells.
+    pub(crate) fn adjacent_positions() -> impl Iterator<Item = (Position, Position)> {
+        let horizontal = (0..Self::ROWS)
+            .flat_map(|row| (0..Self::COLS - 1).map(move |col| ((row, col), (row, col + 1))));
+        let vertical = (0..Self::COLS)
+            .flat_map(|col| (0..Self::ROWS - 1).map(move |row| ((row, col), (row + 1, col))));
+        horizontal.chain(vertical)
     }
 
     pub fn contains(&self, block: Block) -> bool {

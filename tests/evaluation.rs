@@ -1,7 +1,7 @@
 use rayon::iter::ParallelIterator;
 use threes::{
     Block, Board, Corner, Direction, Game, Hint, Start,
-    agents::{Agent, GreedyAgent, GreedyConfig, RandomAgent, TieBreaking},
+    agents::{Agent, GreedyAgent, GreedyConfig, Heuristic, RandomAgent, TieBreaking},
     evaluation::{EpisodeResult, Statistics, evaluate, evaluate_parallel, play_episode, summarize},
 };
 
@@ -167,50 +167,75 @@ fn cli_rejects_empty_batches_and_unknown_agents() {
     }
 }
 
+const HEURISTICS: [(&str, Heuristic); 6] = [
+    ("score", Heuristic::Score),
+    ("empty-cells", Heuristic::EmptyCells),
+    ("snake-linear", Heuristic::SnakeLinear),
+    ("snake-exponential", Heuristic::SnakeExponential),
+    ("merge-potential", Heuristic::MergePotential),
+    ("balanced", Heuristic::Balanced),
+];
+
 #[test]
 fn parallel_and_sequential_evaluation_use_the_same_greedy_config() {
     let seeds: Vec<_> = (0..32).map(|i| (i, i + 32)).collect();
-    for tie_breaking in [TieBreaking::Deterministic, TieBreaking::Random] {
-        let config = GreedyConfig { tie_breaking };
-        let sequential: Vec<_> =
-            evaluate::<GreedyAgent>(seeds.iter().copied(), Start::Normal, &config).collect();
-        let parallel: Vec<_> =
-            evaluate_parallel::<GreedyAgent>(seeds.clone(), Start::Normal, &config).collect();
-        assert_eq!(parallel, sequential);
+    for (_, heuristic) in HEURISTICS {
+        for tie_breaking in [TieBreaking::Deterministic, TieBreaking::Random] {
+            let config = GreedyConfig {
+                heuristic,
+                tie_breaking,
+                use_hint: true,
+            };
+            let sequential: Vec<_> =
+                evaluate::<GreedyAgent>(seeds.iter().copied(), Start::Normal, &config).collect();
+            let parallel: Vec<_> =
+                evaluate_parallel::<GreedyAgent>(seeds.clone(), Start::Normal, &config).collect();
+            assert_eq!(parallel, sequential);
+        }
     }
 }
 
 #[test]
 fn greedy_subcommand_applies_its_config_and_accepts_global_options_on_either_side() {
-    for (mode, tie_breaking) in [
-        ("deterministic", TieBreaking::Deterministic),
-        ("random", TieBreaking::Random),
-    ] {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
-            .args([
-                "--games",
-                "5",
-                "greedy",
-                "--tie-breaking",
-                mode,
-                "--seed",
-                "42",
-            ])
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        let report = String::from_utf8(output.stdout).unwrap();
-        let config = GreedyConfig { tie_breaking };
-        let results: Vec<_> =
-            evaluate::<GreedyAgent>((42..47).map(|i| (i, i + 5)), Start::Normal, &config).collect();
-        let summary = summarize(&results).unwrap();
-        let mean = report
-            .lines()
-            .find(|line| line.starts_with("Mean"))
-            .unwrap();
-        assert_eq!(
-            mean.split_whitespace().collect::<Vec<_>>().join(" "),
-            format!("Mean {:.2} {:.2}", summary.scores.mean, summary.moves.mean)
-        );
+    for (name, heuristic) in HEURISTICS {
+        for (mode, tie_breaking) in [
+            ("deterministic", TieBreaking::Deterministic),
+            ("random", TieBreaking::Random),
+        ] {
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
+                .args([
+                    "--games",
+                    "5",
+                    "greedy",
+                    "--use-hint",
+                    "--heuristic",
+                    name,
+                    "--tie-breaking",
+                    mode,
+                    "--seed",
+                    "42",
+                ])
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            let report = String::from_utf8(output.stdout).unwrap();
+            let config = GreedyConfig {
+                heuristic,
+                tie_breaking,
+                use_hint: true,
+            };
+            let results: Vec<_> =
+                evaluate::<GreedyAgent>((42..47).map(|i| (i, i + 5)), Start::Normal, &config)
+                    .collect();
+            let summary = summarize(&results).unwrap();
+            let mean = report
+                .lines()
+                .find(|line| line.starts_with("Mean"))
+                .unwrap();
+            assert_eq!(
+                mean.split_whitespace().collect::<Vec<_>>().join(" "),
+                format!("Mean {:.2} {:.2}", summary.scores.mean, summary.moves.mean)
+            );
+        }
     }
 }

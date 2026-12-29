@@ -1,4 +1,4 @@
-//! Run with `cargo run --release --bin evaluate -- greedy --tie-breaking random`.
+//! Run with `cargo run --release --bin evaluate -- greedy --heuristic empty-cells`.
 use std::num::NonZeroUsize;
 
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
@@ -34,7 +34,7 @@ enum AgentCommand {
     /// Choose uniformly among legal swipes (default).
     #[default]
     Random,
-    /// Maximize the immediate board score.
+    /// Choose a swipe using a board heuristic.
     Greedy(GreedyConfig),
 }
 
@@ -63,7 +63,9 @@ fn main() {
         }
         AgentCommand::Greedy(config) => {
             println!("Agent     greedy");
+            println!("Heuristic {:?}", config.heuristic);
             println!("Tie break {:?}", config.tie_breaking);
+            println!("Use hint  {}", config.use_hint);
             evaluate_parallel::<GreedyAgent>(seeds, Start::Normal, &config).collect()
         }
     };
@@ -96,11 +98,15 @@ fn print_summary(summary: &EvaluationSummary) {
         "{:>6} {:>10} {:>10} {:>10}",
         "Block", "Count", "Exact", "At least"
     );
+    // Keep enough digits to show even a single occurrence in a large batch.
+    let precision = ((summary.episodes as f64).log10().ceil() as usize)
+        .saturating_sub(2)
+        .max(2);
     let percent = |count: usize| 100.0 * count as f64 / summary.episodes as f64;
     let mut reached = summary.episodes;
     for (block, &count) in &summary.largest_blocks {
         println!(
-            "{:6} {count:10} {:9.2}% {:9.2}%",
+            "{:6} {count:10} {:9.precision$}% {:9.precision$}%",
             block.value(),
             percent(count),
             percent(reached)
