@@ -70,6 +70,23 @@ fn color(pixel: image::Rgba<u8>) -> Option<Color> {
     }
 }
 
+// A 768's teal wings can reach about 13 pixels into either side of a
+// 98-pixel slot. Only discount that color near the sides, never in the center.
+fn wing_pixels(cell: &Patch<'_>) -> u32 {
+    const MARGIN: u32 = 16;
+    [0, cell.width() - MARGIN]
+        .into_iter()
+        .map(|x| {
+            cell.view(x, 0, MARGIN, cell.height())
+                .pixels()
+                .filter(|(_, _, pixel)| {
+                    matches!(pixel.0, [20..=85, 80..=145, 105..=180, 220..=255])
+                })
+                .count() as u32
+        })
+        .sum()
+}
+
 fn read_cell(cell: &Patch<'_>) -> Result<Cell, &'static str> {
     let mut counts = [0; 4];
     for (_, _, pixel) in cell.pixels() {
@@ -94,6 +111,11 @@ fn read_cell(cell: &Patch<'_>) -> Result<Cell, &'static str> {
                 .filter(|&b| b >= Block::B3)
                 .map(Some)
                 .ok_or("unreadable digits")
+        }
+        // For this fallback, require almost the entire crop to be explained
+        // by the empty background and the neighboring wings.
+        Color::Empty if (counts[background as usize] + wing_pixels(cell)) * 100 >= 98 * area => {
+            Ok(None)
         }
         Color::Empty => Err("partly obscured cell"),
     }

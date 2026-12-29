@@ -6,6 +6,9 @@ use threes::agents::{ExpectimaxConfig, Heuristic};
 /// Play through iPhone Mirroring with Expectimax. Space switches to manual
 /// control and back. Q or Esc quits.
 ///
+/// Start at the opening deal to count cards. Mid-game starts use the visible
+/// hint and assume equal chances of 1, 2 and 3 for future hints.
+///
 /// Redirect output to read a single board and hint without sending moves.
 #[derive(Parser)]
 struct Iphone {

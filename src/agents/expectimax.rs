@@ -12,7 +12,7 @@ use std::{
 
 use rayon::prelude::*;
 
-use super::{Agent, CardCounter, Heuristic};
+use super::{Agent, CardCounter, Heuristic, SearchProgress};
 use crate::game::{Block, Board, BoardStatus, Direction, Hint, SpawnPositions};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::Args)]
@@ -61,7 +61,8 @@ impl Default for ExpectimaxConfig {
     }
 }
 
-/// When counting, call act once per turn starting with the opening deal.
+/// Call act once per turn. Counting requires a recognizable opening deal
+/// and a continuous sequence of hints. Otherwise use uniform future hints.
 pub struct ExpectimaxAgent {
     config: ExpectimaxConfig,
     counter: Option<CardCounter>,
@@ -82,20 +83,36 @@ impl Agent for ExpectimaxAgent {
     }
 
     fn act(&mut self, board: Board, hint: Hint) -> Direction {
+        self.act_with_progress(board, hint, &mut |_| {})
+    }
+
+    fn act_with_progress(
+        &mut self,
+        board: Board,
+        hint: Hint,
+        report: &mut dyn FnMut(SearchProgress),
+    ) -> Direction {
         let deadline = self
             .config
             .time_ms
             .and_then(|ms| Instant::now().checked_add(Duration::from_millis(ms.get())));
         if self.config.count_cards {
-            self.counter = Some(match self.counter {
-                None => CardCounter::from_opening(board, hint),
-                Some(counter) => counter.after_move(board, hint),
-            });
+            self.counter = match self.counter {
+                None => CardCounter::try_from_opening(board, hint),
+                Some(counter) => counter
+                    .next_hints(board)
+                    .any(|draw| draw.hint == hint)
+                    .then(|| counter.after_move(board, hint)),
+            };
+            // Once the history is unknown, later boards aren't fresh deals.
+            if self.counter.is_none() {
+                self.config.count_cards = false;
+            }
         }
         if let Some(table) = &mut self.table {
             table.evict_through(board.block_sum());
         }
-        let (direction, depth) = self.search().choose(board, hint, deadline);
+        let (direction, depth) = self.search().choose(board, hint, deadline, report);
         self.last_completed_depth = depth;
         direction
     }
@@ -288,31 +305,42 @@ fn map_branches<T: Send, R: Send>(
 }
 
 impl Search<'_> {
-    fn choose(mut self, board: Board, hint: Hint, deadline: Option<Instant>) -> (Direction, usize) {
+    fn choose(
+        mut self,
+        board: Board,
+        hint: Hint,
+        deadline: Option<Instant>,
+        report: &mut dyn FnMut(SearchProgress),
+    ) -> (Direction, usize) {
         let limit = self.config.depth.get();
-        if !self.config.iterative_deepening && deadline.is_none() {
-            let (direction, _) = self.best_move(board, hint, limit).expect("untimed search");
-            return (direction, limit);
-        }
-
-        // Always finish one swipe, even if setup used the entire budget.
-        self.config.depth = NonZeroUsize::MIN;
-        let (first, value) = self.best_move(board, hint, 1).expect("untimed first swipe");
-        let mut completed = (first, 1);
-        if value == Value::WON {
-            return completed;
-        }
-
-        self.deadline = deadline;
-        for depth in 2..=limit {
+        let iterative = self.config.iterative_deepening || deadline.is_some();
+        let first = if iterative { 1 } else { limit };
+        let mut completed = None;
+        for depth in first..=limit {
+            // The first iteration always finishes, even if setup used the budget.
+            if completed.is_some() {
+                self.deadline = deadline;
+                if self.expired() {
+                    break;
+                }
+            }
             // Rayon splitting is relative to this iteration's root.
             self.config.depth = NonZeroUsize::new(depth).unwrap();
-            let Some((direction, _)) = self.best_move(board, hint, depth) else {
+            report(SearchProgress::Started { depth, limit });
+            let Some((direction, value)) = self.best_move(board, hint, depth) else {
                 break;
             };
-            completed = (direction, depth);
+            completed = Some((direction, depth));
+            report(SearchProgress::Completed { depth });
+            if depth == 1 && value == Value::WON {
+                break;
+            }
         }
-        completed
+        completed.expect("the first iteration is untimed")
+    }
+
+    fn expired(&self) -> bool {
+        self.deadline.is_some_and(|end| Instant::now() >= end)
     }
 
     // Directions, spawns and the following hint all belong to the same swipe.
@@ -327,7 +355,7 @@ impl Search<'_> {
 
     /// MAX node. Like deterministic greedy, prefer the last direction on ties.
     fn best_move(&self, board: Board, hint: Hint, depth: usize) -> Option<(Direction, Value)> {
-        if self.deadline.is_some_and(|end| Instant::now() >= end) {
+        if self.expired() {
             return None;
         }
         let remaining = depth - 1;
@@ -438,6 +466,53 @@ mod tests {
     use crate::board;
 
     #[test]
+    fn attaching_midgame_uses_the_visible_hint_without_guessing_the_deck() {
+        let board = board![
+            768, 24,  6, 6;
+              _,  3, 96, 6;
+              3,  2,  3, 3;
+              _,  _,  _, 3;
+        ];
+        let config = ExpectimaxConfig {
+            count_cards: true,
+            cache: true,
+            parallel_depth: 2,
+            ..Default::default()
+        };
+        for hint in [Hint::new(Block::B1), Hint::new(Block::B24)] {
+            let mut live = ExpectimaxAgent::new(0, &config);
+            let mut baseline = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
+            assert_eq!(live.act(board, hint), baseline.act(board, hint));
+            assert!(live.counter.is_none());
+        }
+    }
+
+    #[test]
+    fn an_impossible_observed_hint_drops_the_counter_for_the_rest_of_the_game() {
+        let board = board![
+            1, 1, 1, 1;
+            2, 2, 2, 3;
+            3, _, _, _;
+            _, _, _, _;
+        ];
+        let mut agent = ExpectimaxAgent::new(
+            0,
+            &ExpectimaxConfig {
+                count_cards: true,
+                ..Default::default()
+            },
+        );
+        agent.act(board, Hint::new(Block::B2));
+        assert!(agent.counter.is_some());
+        // All four 1s are already on the board. A missed turn or misread
+        // could expose a 1 before the expected reshuffle.
+        agent.act(board, Hint::new(Block::B1));
+        assert!(agent.counter.is_none());
+        agent.act(board, Hint::new(Block::B2));
+        assert!(agent.counter.is_none());
+    }
+
+    #[test]
     fn an_expired_budget_returns_the_completed_first_swipe() {
         let board = board![
             1, _, 2, _;
@@ -457,9 +532,19 @@ mod tests {
         );
         // At depth two Left wins the tie that goes to Right at depth one.
         let expired = Instant::now();
+        let mut events = Vec::new();
         assert_eq!(
-            agent.search().choose(board, hint, Some(expired)),
+            agent
+                .search()
+                .choose(board, hint, Some(expired), &mut |event| events.push(event)),
             (Direction::Right, 1)
+        );
+        assert_eq!(
+            events,
+            [
+                SearchProgress::Started { depth: 1, limit: 2 },
+                SearchProgress::Completed { depth: 1 }
+            ]
         );
 
         // Interrupt a chance node after a cache miss. A later search must
@@ -475,7 +560,7 @@ mod tests {
                 .all(|shard| shard.lock().unwrap().len == 0)
         );
         assert_eq!(
-            agent.search().choose(board, hint, None),
+            agent.search().choose(board, hint, None, &mut |_| {}),
             (Direction::Left, 2)
         );
     }
@@ -552,8 +637,8 @@ mod tests {
         let opening = board![
             1, 1, 1, 1;
             2, 2, 2, 3;
-           48, _, _, _;
             _, _, _, _;
+           48, _, _, _;
         ];
         let mut agent = ExpectimaxAgent::new(
             0,
@@ -740,8 +825,8 @@ mod tests {
         let opening = board![
             1, 1, 1, 1;
             2, 2, 2, 3;
-           48, _, _, _;
             _, _, _, _;
+           48, _, _, _;
         ];
         let mut agent = ExpectimaxAgent::new(
             0,

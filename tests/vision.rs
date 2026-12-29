@@ -110,6 +110,87 @@ fn reads_cells_and_all_three_ordinary_hints() {
 }
 
 #[test]
+fn reads_192_with_either_alignment_of_the_narrow_one() {
+    let mut frame = sample_frame();
+    paint(&mut frame, 306, 311, 50, 59, BLUE);
+    let ink = Rgba([0, 0, 0, 255]);
+    // Both 1s have an 8 x 36 bounding box. Rounding at the two different
+    // screen positions puts the stem on opposite sides of the box.
+    for (x, y, stem) in [(223, 544, 2), (105, 702, 1)] {
+        paint(&mut frame, x, y, 98, 80, GREY);
+        let (x, y) = (x + 20, y + 11);
+        paint(&mut frame, x, y, 8, 3, ink);
+        paint(&mut frame, x + stem, y, 6, 36, ink);
+        for (row, line) in [
+            ".###. .###.",
+            "#..## #..##",
+            "#..## ...##",
+            "##### ..##.",
+            "..##. .##..",
+            ".##.. ##...",
+            ".#... #####",
+        ]
+        .iter()
+        .enumerate()
+        {
+            for (col, byte) in line.bytes().enumerate() {
+                if byte == b'#' {
+                    paint(
+                        &mut frame,
+                        x + 13 + 4 * col as u32,
+                        y + 5 * row as u32,
+                        4,
+                        5,
+                        ink,
+                    );
+                }
+            }
+        }
+    }
+    let (board, hint) = recognize(&frame).unwrap();
+    assert_eq!(board.cell((0, 1)), Some(Block::B192));
+    assert_eq!(board.cell((1, 0)), Some(Block::B192));
+    assert_eq!(hint, Hint::new(Block::B1));
+}
+
+// A 768 wing can cover about 13 of the 98 columns in an adjacent slot.
+const WING: Rgba<u8> = Rgba([48, 109, 137, 255]);
+
+#[test]
+fn reads_an_empty_slot_with_wings_over_either_edge() {
+    let mut frame = sample_frame();
+    paint(&mut frame, 306, 311, 50, 59, BLUE);
+    let expected = recognize(&frame).unwrap();
+    for (left, right) in [(true, false), (false, true), (true, true)] {
+        let mut obscured = frame.clone();
+        if left {
+            paint(&mut obscured, 223, 552, 13, 64, WING);
+        }
+        if right {
+            paint(&mut obscured, 223 + 98 - 13, 552, 13, 64, WING);
+        }
+        assert_eq!(recognize(&obscured).unwrap(), expected);
+    }
+}
+
+#[test]
+fn still_rejects_an_obscured_center_or_a_partial_card() {
+    for (offset, color) in [
+        (42, WING),
+        (0, BLUE),
+        (85, RED),
+        (0, GREY),
+        (0, Rgba([0, 0, 0, 0])),
+    ] {
+        let mut frame = sample_frame();
+        paint(&mut frame, 306, 311, 50, 59, BLUE);
+        paint(&mut frame, 223 + offset, 552, 13, 64, color);
+        let error = recognize(&frame).unwrap_err();
+        assert!(error.contains("(0, 1): partly obscured cell"), "{error}");
+    }
+}
+
+#[test]
 fn reads_printed_bonus_and_rejects_inconsistent_candidates() {
     let mut frame = sample_frame();
     paint(&mut frame, 306, 311, 50, 59, GREY);

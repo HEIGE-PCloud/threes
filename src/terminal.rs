@@ -4,7 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Block, Board, BoardStatus, Direction, Game, Hint, Start, agents::Agent};
+use crate::{
+    Block, Board, BoardStatus, Direction, Game, Hint, Start,
+    agents::{Agent, SearchProgress},
+};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -167,11 +170,18 @@ struct Layout {
     tile_height: u16,
 }
 
-fn begin_frame(out: &mut impl Write, (cols, rows): (u16, u16)) -> io::Result<Option<Layout>> {
+fn begin_frame(out: &mut impl Write, size: (u16, u16)) -> io::Result<Option<Layout>> {
     queue!(out, MoveTo(0, 0), Clear(ClearType::All))?;
-    if cols < WIDTH || rows < MIN_HEIGHT {
+    let layout = layout(size);
+    if layout.is_none() {
         write!(out, "Resize to at least {WIDTH} x {MIN_HEIGHT}. Q quits.")?;
-        return Ok(None);
+    }
+    Ok(layout)
+}
+
+fn layout((cols, rows): (u16, u16)) -> Option<Layout> {
+    if cols < WIDTH || rows < MIN_HEIGHT {
+        return None;
     }
 
     let tile_height = if rows >= 22 { 3 } else { 1 };
@@ -180,13 +190,13 @@ fn begin_frame(out: &mut impl Write, (cols, rows): (u16, u16)) -> io::Result<Opt
     let height = base + gap * 2;
     let x = (cols - WIDTH) / 2;
     let y = (rows - height) / 2;
-    Ok(Some(Layout {
+    Some(Layout {
         x,
         y,
         height,
         gap,
         tile_height,
-    }))
+    })
 }
 
 fn draw(
@@ -240,12 +250,33 @@ fn draw(
     out.flush()
 }
 
+// Refresh only the status line while the search owns the main thread.
+fn draw_search_depth(
+    out: &mut impl Write,
+    layout: &Layout,
+    depth: usize,
+    limit: usize,
+    completed: Option<usize>,
+) -> io::Result<()> {
+    queue!(
+        out,
+        MoveTo(layout.x, layout.y + layout.height - 3),
+        Clear(ClearType::UntilNewLine)
+    )?;
+    write!(out, "Expectimax  Depth {depth}/{limit}")?;
+    if let Some(done) = completed {
+        write!(out, "  Completed {done}")?;
+    }
+    out.flush()
+}
+
 #[derive(Default)]
 struct LiveView {
     autoplay: bool,
     last: Option<(Board, Hint)>,
     frame: u64,
     pending: Option<Direction>,
+    completed_depth: Option<usize>,
     error: Option<String>,
 }
 
@@ -263,16 +294,37 @@ impl LiveView {
         })
     }
 
-    fn plan(&self, agent: &mut impl Agent) -> Option<Direction> {
-        let (board, hint) = self.last?;
+    fn plan(
+        &mut self,
+        agent: &mut impl Agent,
+        out: &mut impl Write,
+        size: (u16, u16),
+    ) -> io::Result<Option<Direction>> {
+        let Some((board, hint)) = self.last else {
+            return Ok(None);
+        };
         if !self.autoplay
             || self.pending.is_some()
             || self.error.is_some()
             || board.board_status().is_terminal()
         {
-            return None;
+            return Ok(None);
         }
-        Some(agent.act(board, hint))
+        let layout = layout(size);
+        self.completed_depth = None;
+        let mut result = Ok(());
+        let direction = agent.act_with_progress(board, hint, &mut |event| match event {
+            SearchProgress::Started { depth, limit } => {
+                if let Some(layout) = &layout
+                    && result.is_ok()
+                {
+                    result = draw_search_depth(out, layout, depth, limit, self.completed_depth);
+                }
+            }
+            SearchProgress::Completed { depth } => self.completed_depth = Some(depth),
+        });
+        result?;
+        Ok(Some(direction))
     }
 
     /// Lock immediately on a plain arrow press. A failed capture must not
@@ -307,6 +359,7 @@ impl LiveView {
                 self.last = Some(position);
                 self.frame += 1;
                 self.pending = None;
+                self.completed_depth = None;
                 self.error = None;
             }
             Err(error) => self.error = Some(error.to_string()),
@@ -349,6 +402,11 @@ impl LiveView {
                 "Manual"
             };
             write!(out, "{player}  {direction:?}")?;
+            if self.autoplay
+                && let Some(depth) = self.completed_depth
+            {
+                write!(out, "  Depth {depth}")?;
+            }
         } else if self
             .last
             .is_some_and(|(board, _)| board.board_status().is_terminal())
@@ -395,8 +453,9 @@ pub fn watch(
     loop {
         let mut deadline = Instant::now() + idle_interval;
         view.update(observe());
-        view.draw(&mut out, terminal::size()?)?;
-        let mut planned = view.plan(&mut agent);
+        let size = terminal::size()?;
+        view.draw(&mut out, size)?;
+        let mut planned = view.plan(&mut agent, &mut out, size)?;
 
         // Handle quit or pause queued during capture and search before
         // sending a planned move. Discard queued arrows as in manual mode.
@@ -504,6 +563,37 @@ mod tests {
     }
 
     #[test]
+    fn live_search_shows_each_started_depth_and_the_depth_of_the_chosen_move() {
+        use crate::agents::{ExpectimaxAgent, ExpectimaxConfig};
+        let game = Game::new(42, Start::Normal);
+        for iterative_deepening in [false, true] {
+            let mut agent = ExpectimaxAgent::new(
+                0,
+                &ExpectimaxConfig {
+                    iterative_deepening,
+                    parallel_depth: 2,
+                    ..Default::default()
+                },
+            );
+            let mut view = LiveView {
+                autoplay: true,
+                ..Default::default()
+            };
+            view.update(Ok((game.board(), game.hint())));
+            let size = (WIDTH, MIN_HEIGHT);
+            let mut output = io::BufWriter::new(Vec::new());
+            let direction = view.plan(&mut agent, &mut output, size).unwrap().unwrap();
+            // Inspect the underlying writer to verify progress is flushed.
+            let progress = std::str::from_utf8(output.get_ref()).unwrap();
+            assert_eq!(progress.contains("Depth 1/2"), iterative_deepening);
+            assert!(progress.contains("Depth 2/2"));
+            assert_eq!(progress.contains("Completed 1"), iterative_deepening);
+            view.pending = Some(direction);
+            assert!(live_screen(&view, size).contains(&format!("{direction:?}  Depth 2")));
+        }
+    }
+
+    #[test]
     fn autoplay_waits_for_the_expected_spawn_and_handles_repeated_hints() {
         use crate::agents::{ExpectimaxAgent, ExpectimaxConfig};
         let mut agent = ExpectimaxAgent::new(0, &ExpectimaxConfig::default());
@@ -512,7 +602,10 @@ mod tests {
             ..Default::default()
         };
         let mut game = Game::new(42, Start::Normal);
-        assert_eq!(view.plan(&mut agent), None);
+        assert_eq!(
+            view.plan(&mut agent, &mut io::sink(), (80, 24)).unwrap(),
+            None
+        );
         for _ in 0..12 {
             let position = (game.board(), game.hint());
             view.update(Ok(position));
@@ -521,7 +614,10 @@ mod tests {
                 view.begin_move(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)),
                 None
             );
-            let direction = view.plan(&mut agent).unwrap();
+            let direction = view
+                .plan(&mut agent, &mut io::sink(), (80, 24))
+                .unwrap()
+                .unwrap();
             view.pending = Some(direction);
             assert!(game.step(direction).1);
 
@@ -532,7 +628,10 @@ mod tests {
                 Ok((Board::default(), game.hint())),
             ] {
                 view.update(frame);
-                assert_eq!(view.plan(&mut agent), None);
+                assert_eq!(
+                    view.plan(&mut agent, &mut io::sink(), (80, 24)).unwrap(),
+                    None
+                );
                 assert_eq!(view.last, Some(position));
                 assert_eq!(view.pending, Some(direction));
             }
@@ -568,14 +667,20 @@ mod tests {
         let mut view = LiveView::default();
         let hint = Hint::new(Block::B3);
         view.update(Ok((Board::default().spawn((0, 0), Block::B3), hint)));
-        assert_eq!(view.plan(&mut agent), None);
+        assert_eq!(
+            view.plan(&mut agent, &mut io::sink(), (80, 24)).unwrap(),
+            None
+        );
         view.autoplay = true;
         for board in [
             Board::default(),
             Board::default().spawn((0, 0), Block::B12288),
         ] {
             view.update(Ok((board, hint)));
-            assert_eq!(view.plan(&mut agent), None);
+            assert_eq!(
+                view.plan(&mut agent, &mut io::sink(), (80, 24)).unwrap(),
+                None
+            );
         }
     }
 

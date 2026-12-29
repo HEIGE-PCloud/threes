@@ -22,31 +22,47 @@ pub struct HintProbability {
 impl CardCounter {
     /// Count the opening deal and the visible first hint. A boost is not a draw.
     pub fn from_opening(board: Board, hint: Hint) -> Self {
+        Self::try_from_opening(board, hint).expect("invalid opening deal")
+    }
+
+    /// A live capture may start after merges or with a bonus hint. Only a
+    /// nine-card deal with at most one corner boost can initialize the decks.
+    pub fn try_from_opening(board: Board, hint: Hint) -> Option<Self> {
+        let hint = hint.ordinary_block()?;
+        if board.iter().flatten().count() != 9 {
+            return None;
+        }
         let mut counter = Self {
             ordinary: [COPIES as u8; 3],
             moves: 0,
             bonus_slots: BONUS_PERIOD as u8,
         };
-        for &block in board.iter().flatten() {
+        let mut boosted = false;
+        for (index, &cell) in board.iter().enumerate() {
+            let Some(block) = cell else { continue };
             if block <= Block::B3 {
-                counter.take_ordinary(block);
+                counter.take_ordinary(block)?;
+            } else {
+                let (row, col) = (index / Board::COLS, index % Board::COLS);
+                let corner =
+                    (row == 0 || row == Board::ROWS - 1) && (col == 0 || col == Board::COLS - 1);
+                if boosted || !corner || block > Block::B1536 {
+                    return None;
+                }
+                boosted = true;
             }
         }
-        counter.take_ordinary(
-            hint.ordinary_block()
-                .expect("opening hint must be ordinary"),
-        );
-        counter
+        counter.take_ordinary(hint)?;
+        Some(counter)
     }
 
-    fn take_ordinary(&mut self, block: Block) {
+    fn take_ordinary(&mut self, block: Block) -> Option<()> {
         let count = &mut self.ordinary[block as usize];
-        *count = count
-            .checked_sub(1)
-            .expect("ordinary card already exhausted");
+        *count = count.checked_sub(1)?;
         if self.ordinary == [0; 3] {
             self.ordinary = [COPIES as u8; 3];
         }
+        Some(())
     }
 
     /// Advance once per successful swipe that reveals a new hint.
@@ -56,7 +72,8 @@ impl CardCounter {
     pub fn after_move(mut self, board: Board, hint: Hint) -> Self {
         self.moves += 1;
         if let Some(block) = hint.ordinary_block() {
-            self.take_ordinary(block);
+            self.take_ordinary(block)
+                .expect("ordinary card already exhausted");
         }
         if self.moves >= BONUS_START {
             if (self.moves - BONUS_START + 1).is_multiple_of(BONUS_PERIOD) {
@@ -138,6 +155,34 @@ mod tests {
             draws.iter().map(|d| d.numerator).sum::<u32>(),
             draws[0].denominator
         );
+    }
+
+    #[test]
+    fn live_deal_must_fit_the_opening_deck_and_boost_rules() {
+        let normal = board![
+            1, 1, 1, 1;
+            2, 2, 2, 3;
+            3, _, _, _;
+            _, _, _, _;
+        ];
+        assert!(CardCounter::try_from_opening(normal, Hint::new(B2)).is_some());
+        // A fifth 1 or a bonus hint is impossible on the opening deal.
+        assert!(CardCounter::try_from_opening(normal, Hint::new(B1)).is_none());
+        assert!(CardCounter::try_from_opening(normal, Hint::new(B6)).is_none());
+        let merged = board![
+            1, 1, 1, 1;
+            2, 2, 2, 3;
+            6, _, _, _;
+            _, _, _, _;
+        ];
+        assert!(CardCounter::try_from_opening(merged, Hint::new(B2)).is_none());
+        let boosted = board![
+            1, 1, 1, 1;
+            2, 2, 2, 3;
+            _, _, _, _;
+            6, _, _, _;
+        ];
+        assert!(CardCounter::try_from_opening(boosted, Hint::new(B2)).is_some());
     }
 
     #[test]
