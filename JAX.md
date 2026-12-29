@@ -1,0 +1,101 @@
+# JAX self-play experiment
+
+This branch runs the 67,078-parameter CNN, public-state simulation, stochastic
+PUCT and move selection together. It follows the batched search approach of
+[Mctx](https://github.com/google-deepmind/mctx) and the array-based game
+environments of [Pgx](https://github.com/sotetsuk/pgx). The implementation
+uses JAX directly so every action can have multiple sampled outcomes under
+the existing Threes counter and discounted score objective.
+
+## Quick start on one Linux NVIDIA GPU
+
+Run from the project root with Python 3.12 and a CUDA 12 compatible driver.
+The standalone bundle includes a frozen generation 5 CNN as `model.npz`.
+In a Git checkout supply a discounted CNN checkpoint from an MLX or JAX run
+at that path. Omitting `--model model.npz` initializes random weights.
+
+```sh
+python3.12 -m venv target/jax-env
+. target/jax-env/bin/activate
+python -m pip install -r scripts/jax_zero/requirements.txt 'jax[cuda12]==0.6.2'
+python -m scripts.jax_zero benchmark --model model.npz --require-gpu \
+  --batch 64 --simulations 256 --chunk 4 --repeats 3 --explore
+python -m unittest discover -s scripts/jax_zero -t .
+```
+
+For CPU tests omit the CUDA extra and `--require-gpu`. The GPU flag rejects
+CPU fallback. The benchmark reports the device and times one warmup chunk
+(including compilation) separately. It blocks on the final device result.
+Each decision counts the requested simulations, including terminal branches.
+Compare decisions per second at fixed search budgets. The Rust counter for
+leaves excludes terminal branches, so its units differ.
+
+```sh
+for batch in 256 512 1024 2048; do
+  python -m scripts.jax_zero benchmark --model model.npz --require-gpu \
+    --batch "$batch" --simulations 256 --chunk 16 --repeats 8 --explore
+done
+```
+
+Short benchmarks emphasize openings. Use complete episodes to compare
+throughput across all game stages, including long games and replay writing.
+The evaluation and training commands require a **new output directory**.
+
+```sh
+python -m scripts.jax_zero evaluate target/validation --require-gpu \
+  --model model.npz --seed 30000000 --games 512 --batch 512 --simulations 32
+
+python -m scripts.jax_zero train target/experiment --require-gpu \
+  --model model.npz --rounds 1 --games 2048 --batch 1024 --simulations 256 \
+  --steps 12000 --train-batch 2048 --validation-games 512 --validation-simulations 32
+```
+
+A training run starts a fresh replay window and generation counter. Adam
+resets each generation and samples equal shares from up to six generations.
+The generation directory contains self.bin, model.npz, validation.bin and
+metrics.json. Progress advances after validation. The best generation is
+ranked by wins then mean score. Runs start fresh from weights, with no
+in-place resume. The learner compiles for each combination of replay shapes
+and needs room for its replay window in accelerator memory.
+
+## Execution and limits
+
+- Each game has separate random streams for environment and search, keyed
+  by game ID and move. Sampling the conditional counter distribution replaces
+  pre-shuffling hidden decks. The JAX and Rust generators produce different
+  games for the same numeric seed. Keep comparisons across engines statistical.
+- The tree has at most one new node per simulation. A key represents parent,
+  action, insertion line, bonus choice and revealed hint. A vector comparison
+  locates an existing child. Memory is linear in simulations per lane, while
+  lookup work per visited node also grows linearly. Traversal and backup use
+  masked loops, so long paths can slow a batch. Terminal lanes ignore their
+  batched CNN output. No terminal value is bootstrapped.
+- One compiled call runs `--chunk` moves with a fixed checkpoint. Finished
+  games are replaced immediately. For a finite set of seeds, extra lanes are
+  discarded and batches shrink by factors of four near the end. This keeps
+  long games in the dataset. Each new batch shape may trigger compilation.
+- Python handles files, completed replay chunks, episode labels and metrics.
+  Device arrays stay inside the compiled move and simulation loops. The test
+  suite checks for Python callbacks and disallows implicit transfers during
+  compiled execution. Hardware profiling is still needed to measure XLA's
+  internal synchronization, launch overhead and accelerator utilization.
+- Training accepts the score CNN only. The 34-float replay format, hint
+  encoding, action ordering, discount, score distributions, exploration
+  schedule and eight symmetry transforms match the MLX score pipeline.
+
+## Check against Rust and MLX
+
+On the Mac set `GEN` to an existing generation directory and run the MLX
+reference export with uv. Run the parity check in the JAX environment.
+
+```sh
+uv run --python 3.12 scripts/jax_zero/mlx_reference.py "$GEN" target/reference.npz
+python -m scripts.jax_zero.parity "$GEN/validation.bin" --samples 200000 \
+  --model "$GEN/model.npz" --reference target/reference.npz
+```
+
+The replay check reconstructs one valid draw path for each sampled pair of
+successive observations within a game. This checks legal actions, transitions,
+hints and counter updates. It does not test draw frequencies or require exact
+random-number agreement. Reference predictions and training loss are compared
+with floating-point tolerances.

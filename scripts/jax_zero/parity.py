@@ -7,14 +7,11 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from . import game, network
+from . import game, learn, network
 
 
 def check(path, samples):
-    with path.open("rb") as f:
-        if f.read(8) != b"THRSP01\n":
-            raise ValueError("expected score replay")
-    rows = np.memmap(path, "<f4", mode="r", offset=8).reshape(-1, 34)
+    rows = learn.read(path)
     ends = np.flatnonzero(rows[:, 31] == 1)
     starts = np.r_[0, ends[:-1] + 1]
     moves = rows[starts, 31].repeat(rows[starts, 31].astype(int)) - rows[:, 31]
@@ -55,7 +52,7 @@ def check(path, samples):
                 ]
             )
             nxt, _ = game.transition(state, a, u)
-            obs = game.observation(nxt, following[22:26] == 0)
+            obs = game.observation(nxt, game.actions(nxt.board)[0])
             return (
                 legal[a]
                 & matches
@@ -89,7 +86,10 @@ if __name__ == "__main__":
         if not args.model:
             parser.error("--reference requires --model")
         with np.load(args.reference) as f:
-            p, v = jax.jit(network.predict)(network.load(args.model)[0], f["x"])
+            weights = network.load(args.model)[0]
+            p, v = jax.jit(network.predict)(weights, f["x"])
             pred = np.column_stack([p, v])
             np.testing.assert_allclose(pred, f["prediction"], rtol=2e-4, atol=2e-5)
-            print(f"Matched {len(p)} MLX predictions.")
+            value = jax.jit(learn.loss)(weights, f["rows"])
+            np.testing.assert_allclose(value, f["loss"], rtol=1e-5)
+            print(f"Matched {len(p)} MLX predictions and loss {float(value):.6f}.")

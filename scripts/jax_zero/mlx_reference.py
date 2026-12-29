@@ -19,6 +19,14 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     model = zero.load(args.generation / "model.npz")
-    x = np.array(zero.read(args.generation / "validation.bin", True)[::120, :26])
+    rows = np.array(zero.read(args.generation / "validation.bin", True)[::120])
+    x = rows[:, :26]
     prediction = zero.prediction(model.weights, zero.mx.array(x), False)
-    np.savez(args.output, x=x, prediction=np.asarray(prediction))
+    loss = zero.loss(model.weights, zero.mx.array(rows), False)
+    np.savez(
+        args.output,
+        x=x,
+        prediction=np.asarray(prediction),
+        rows=rows,
+        loss=np.asarray(loss),
+    )
