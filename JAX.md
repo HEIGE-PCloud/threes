@@ -205,6 +205,64 @@ The source must retain all the required continuous collections until read.
 For an active run with pruning, snapshot the files first if they might expire.
 The output directory must be new. The trial never edits the source.
 
+## Supervise a continuous training run
+
+The supervisor runs on the training host. Its default mode prints a review
+of the latest 36 validated generations. Use a separate process in the same
+Python environment to watch a trainer launched with an exit marker.
+
+```sh
+python -m scripts.jax_zero.watch_training cnn-134k
+# Only when the trainer's shell writes its exit code to cnn-134k.exit
+python -u -m scripts.jax_zero.watch_training cnn-134k --watch --successor
+```
+
+Use a fresh continuous run with replay pruning and zero-simulation validation.
+The launcher must write its actual status to RUN.exit after the trainer
+exits. A nonzero or premature exit prevents automatic continuation.
+A file lock prevents two supervisors. RUN/monitor.json records the current
+phase. Creating RUN/STOP_AFTER_GENERATION cancels a pending handoff or
+stops supervised training at a validated boundary. The original trainer
+does not read this file. No rental or machine state is modified.
+
+The first decision happens at the original generation limit. Each review
+compares the last three 12-generation windows. An increase in the latest
+validation mean over either earlier window keeps training going. Secondary
+signals can also keep it going. Relative to the preceding 24 generations,
+they include a gain above 1.5% in validation median, self-play mean or
+median, or mean game length for either mode. Other signals are increases
+above one percentage point in 1536 or 3072 rates, half a point for 6144,
+or more than one extra win per 12 generations. These are operational
+heuristics. The decision and underlying values are saved to review-N.json.
+
+Continuation appends to the original directory, restoring the last model,
+replay window, best checkpoint, generation, step totals and training RNG
+schedule. The original process discards unfinished lanes on exit. New lanes
+start with fresh IDs. The first review after starting an actor skips 12
+collections to avoid short-game bias. Further reviews occur every 36
+generations without restarting lanes. To conserve space, supervised runs
+keep metrics and weights every generation and raw validation replays every
+12 generations. A free-space check stops the supervised job below 1 GiB.
+
+With --successor, a broad plateau triggers one offline rate trial. This
+option targets the 24-collection, 12k-update, 2048-batch configuration.
+It trains on 23 retained collections with identical draws and checks loss
+on the held-out last collection. The three schedules start at 100%, 50%
+and 20% of the usual rate and finish at 20%. A separate 2048-deal greedy
+test uses seed 40000000. The original schedule provides a control. Among
+the reduced schedules, prefer the flat rate unless the half-rate start
+beats it by two paired standard errors on score or 0.0005 on final held-out
+loss. Check the control in rate-trial-N/results.json when interpreting
+the choice.
+
+The successor starts from the last live checkpoint and full replay,
+independently of the experimental weights. It writes its own settings,
+metrics and weights under RUN/successor and has its own log. Its rolling
+replay lives in /dev/shm through symlinks, so a host restart loses that
+replay. Allow 12 GiB free there. To view this run point the dashboard
+at RUN/successor. A second broad plateau ends supervision. No 512-search
+or larger-model job launches automatically.
+
 ## Compare update budgets offline
 
 Use a snapshot of a continuous run started without `--from-run`. For

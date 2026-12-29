@@ -32,11 +32,13 @@ def record(path, episodes, games, simulations, gamma, start):
     scores = []
     ranks = []
     positions = 0
-    tmp = path.with_suffix(".partial")
-    with tmp.open("xb") as f:
-        f.write(learn.HEADER)
+    tmp = path.with_suffix(".partial") if path is not None else None
+    with tmp.open("xb") if tmp else nullcontext() as f:
+        if f:
+            f.write(learn.HEADER)
         for rows in episodes:
-            rows.astype("<f4", copy=False).tofile(f)
+            if f:
+                rows.astype("<f4", copy=False).tofile(f)
             positions += len(rows)
             ranks.append(rows[-1, 30])
             if len(ranks) % 512 == 0:
@@ -47,7 +49,8 @@ def record(path, episodes, games, simulations, gamma, start):
             scores.append(int(rows[-1, 32]))
     if len(scores) != games:
         raise ValueError(f"expected {games} games, got {len(scores)}")
-    tmp.replace(path)
+    if tmp:
+        tmp.replace(path)
     elapsed = time.perf_counter() - start
     reached = [int((np.asarray(ranks) >= r).sum()) for r in range(12, 16)]
     return {
@@ -66,7 +69,7 @@ def record(path, episodes, games, simulations, gamma, start):
     }
 
 
-def collect(producer, folder, args, gamma):
+def collect(producer, folder, args, gamma, *, replay_path=None):
     start = time.perf_counter()
     versions = []
 
@@ -76,8 +79,15 @@ def collect(producer, folder, args, gamma):
             yield game.rows
 
     result = record(
-        folder / "self.bin", rows(), args.games, args.simulations, gamma, start
+        replay_path or folder / "self.bin",
+        rows(),
+        args.games,
+        args.simulations,
+        gamma,
+        start,
     )
+    if replay_path is not None:
+        (folder / "self.bin").symlink_to(replay_path)
     ids = np.asarray(versions, dtype=np.uint32)
     np.save(folder / "episodes.npy", ids)
     # Collection overlaps the last update and validation. Only report wait
@@ -228,6 +238,7 @@ def fit(args, weights, pools, valid_rows, seed, lr):
         args.train_batch,
         args.steps,
         valid_rows,
+        start_fraction=getattr(args, "start_fraction", 1.0),
     )
     stats = np.asarray(stats)
     if not np.isfinite(stats).all():
@@ -235,9 +246,12 @@ def fit(args, weights, pools, valid_rows, seed, lr):
     return weights, float(stats[-1, 0])
 
 
-def generations(args, weights, gamma, previous, best, window, producer):
+def generations(
+    args, weights, gamma, previous, best, window, producer, *, after_cycle=None
+):
     root = args.output
     history = []
+    scratch = getattr(args, "replay_scratch", None)
     offset = previous["latest"]
     for i in range(offset + 1, args.rounds + 1):
         cycle_start = time.perf_counter()
@@ -247,7 +261,13 @@ def generations(args, weights, gamma, previous, best, window, producer):
         number = i - offset
         seed = args.seed + (number - 1) * args.games
         current = (
-            collect(producer, folder, args, gamma)
+            collect(
+                producer,
+                folder,
+                args,
+                gamma,
+                replay_path=(scratch / f"{i}.bin" if scratch else None),
+            )
             if producer
             else play(
                 args,
@@ -290,7 +310,9 @@ def generations(args, weights, gamma, previous, best, window, producer):
             args.validation_games,
             args.validation_simulations,
             False,
-            folder / "validation.bin",
+            folder / "validation.bin"
+            if i % getattr(args, "validation_interval", 1) == 0
+            else None,
         )
         metrics = {
             "generation": i,
@@ -317,12 +339,19 @@ def generations(args, weights, gamma, previous, best, window, producer):
             },
         )
         # Remove only this run's expired self-play data, after validated checkpoint.
-        if args.prune_replay and number > args.window:
-            (root / f"gen-{i - args.window:04}" / "self.bin").unlink()
+        local_count = i - getattr(args, "replay_offset", offset)
+        if args.prune_replay and local_count > args.window:
+            expired = i - args.window
+            (root / f"gen-{expired:04}" / "self.bin").unlink()
+            if scratch:
+                (scratch / f"{expired}.bin").unlink()
         print(
             f"generation={i} best={best[1]} validation={json.dumps(validation)}",
             flush=True,
         )
+        if after_cycle is not None:
+            after_cycle(metrics)
+    return weights, best
 
 
 def retrain(args):

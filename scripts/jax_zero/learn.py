@@ -59,7 +59,9 @@ def loss(w, rows):
 
 
 @partial(jax.jit, static_argnames=("batch", "steps"))
-def train(weights, replay, key, lr, batch, steps, valid_rows=None):
+def train(
+    weights, replay, key, lr, batch, steps, valid_rows=None, *, start_fraction=1.0
+):
     """Reset Adam per cycle. Sample fixed-run strata or the valid rolling prefix."""
     zeros = jax.tree.map(jnp.zeros_like, weights)
     counts = [batch // len(replay)] * len(replay)
@@ -82,7 +84,13 @@ def train(weights, replay, key, lr, batch, steps, valid_rows=None):
         return rows, keys[-1]
 
     (weights, _, _), stats = scan_updates(
-        (weights, zeros, zeros), sample, key, lr, steps, jnp.arange(1, steps + 1)
+        (weights, zeros, zeros),
+        sample,
+        key,
+        lr,
+        steps,
+        jnp.arange(1, steps + 1),
+        start_fraction=start_fraction,
     )
     return weights, stats
 
