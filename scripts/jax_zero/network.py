@@ -1,4 +1,4 @@
-"""The 67k score CNN, with the same NPZ layout and OHWI kernels as MLX."""
+"""Discounted score CNNs with OHWI kernels. The 67k model matches MLX."""
 
 from pathlib import Path
 
@@ -8,17 +8,38 @@ import numpy as np
 from jax import lax, nn
 
 SUPPORT = np.array([0] + [3 * 2**i for i in range(24)], dtype="f")
-SHAPES = (
-    [(32, 3, 3, 16), (32,), (21, 32)]
-    + [(32, 3, 3, 32), (32,)] * 4
-    + [(32, 8), (8,), (128, 128), (128,), (128, 62), (62,)]
-)
+# Channels, residual blocks, cell projection, hidden units.
+ARCHITECTURES = {"cnn": (32, 2, 8, 128), "cnn-1m": (128, 3, 16, 256)}
 
 
-def initialize(seed):
+def shapes(architecture):
+    c, blocks, projection, hidden = ARCHITECTURES[architecture]
+    return (
+        [(c, 3, 3, 16), (c,), (21, c)]
+        + [(c, 3, 3, c), (c,)] * (2 * blocks)
+        + [
+            (c, projection),
+            (projection,),
+            (16 * projection, hidden),
+            (hidden,),
+            (hidden, 62),
+            (62,),
+        ]
+    )
+
+
+def architecture_of(weights):
+    layout = [w.shape for w in weights]
+    for name in ARCHITECTURES:
+        if layout == shapes(name):
+            return name
+    raise ValueError("unsupported score CNN checkpoint")
+
+
+def initialize(seed, architecture="cnn"):
     rng = np.random.default_rng(seed)
     weights = []
-    for shape in SHAPES:
+    for shape in shapes(architecture):
         if len(shape) == 1:
             weights.append(np.zeros(shape, "f"))
         else:
@@ -32,16 +53,15 @@ def initialize(seed):
 
 def load(path):
     with np.load(path, allow_pickle=False) as f:
-        if bool(f.get("final_score", False)) or sum(k.isdigit() for k in f) != len(
-            SHAPES
-        ):
+        count = sum(k.isdigit() for k in f)
+        if bool(f.get("final_score", False)) or count not in {
+            len(shapes(a)) for a in ARCHITECTURES
+        }:
             raise ValueError("expected a discounted score CNN")
-        weights = tuple(f[str(i)].astype("f") for i in range(len(SHAPES)))
+        weights = tuple(f[str(i)].astype("f") for i in range(count))
+        architecture_of(weights)
         gamma = float(f["discount"])
-        if not 0 <= gamma <= 1 or any(
-            w.shape != shape or not np.isfinite(w).all()
-            for w, shape in zip(weights, SHAPES)
-        ):
+        if not 0 <= gamma <= 1 or any(not np.isfinite(w).all() for w in weights):
             raise ValueError("invalid score CNN checkpoint")
     return jax.device_put(weights), gamma
 
@@ -75,11 +95,11 @@ def forward(w, x):
         conv(0, encoded[:, :16].reshape(-1, 4, 4, 16))
         + (context @ w[2])[:, None, None, :]
     )
-    for i in (3, 7):
+    for i in range(3, len(w) - 6, 4):
         h += conv(i + 2, activate(conv(i, activate(h))))
-    cells = activate(h) @ w[11] + w[12]
-    hidden = activate(cells.reshape(-1, 128) @ w[13] + w[14])
-    y = hidden @ w[15] + w[16]
+    cells = activate(h) @ w[-6] + w[-5]
+    hidden = activate(cells.reshape(x.shape[0], -1) @ w[-4] + w[-3])
+    y = hidden @ w[-2] + w[-1]
     return jnp.where(x[:, 22:26] > -1000, y[:, :4], -1e6), y[:, 4:]
 
 

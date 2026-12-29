@@ -31,6 +31,11 @@ def play(args, weights, gamma, seed, games, simulations, explore, path):
             rows.astype("<f4", copy=False).tofile(f)
             positions += len(rows)
             ranks.append(rows[-1, 30])
+            if len(ranks) % 512 == 0:
+                print(
+                    f"{path.stem} games={len(ranks)}/{games} elapsed={time.perf_counter() - start:.1f}s",
+                    flush=True,
+                )
             scores.append(int(rows[-1, 32]))
     tmp.replace(path)
     elapsed = time.perf_counter() - start
@@ -79,6 +84,7 @@ def run(args, weights, gamma):
     for i in range(1, args.rounds + 1):
         folder = root / f"gen-{i:04}"
         folder.mkdir()
+        print(f"generation={i} self-play games={args.games}", flush=True)
         seed = args.seed + (i - 1) * args.games
         current = play(
             args,
@@ -91,6 +97,7 @@ def run(args, weights, gamma):
             folder / "self.bin",
         )
         print(f"generation={i} self_play={json.dumps(current)}", flush=True)
+        print(f"generation={i} training steps={args.steps}", flush=True)
         history.append(folder / "self.bin")
         history = history[-args.window :]
         lr = 0.0004 / (1 + (i - 1) / 24) ** 0.5
@@ -105,6 +112,10 @@ def run(args, weights, gamma):
             raise FloatingPointError("nonfinite loss or gradient")
         training = time.perf_counter() - t
         network.save(folder / "model.npz", weights, gamma)
+        print(
+            f"generation={i} trained seconds={training:.1f} loss={stats[-1, 0]:.5f} validating",
+            flush=True,
+        )
         validation = play(
             args,
             weights,
@@ -137,6 +148,9 @@ def run(args, weights, gamma):
                 "steps": i * args.steps,
             },
         )
+        # Remove only this run's expired self-play data, after validated checkpoint.
+        if args.prune_replay and i > args.window:
+            (root / f"gen-{i - args.window:04}" / "self.bin").unlink()
         print(
             f"generation={i} best={best[1]} validation={json.dumps(validation)}",
             flush=True,
@@ -158,6 +172,11 @@ def main():
         p.add_argument(
             "--model", type=Path, help="discounted score CNN .npz (default: initialize)"
         )
+        p.add_argument(
+            "--architecture",
+            choices=network.ARCHITECTURES,
+            help="default: infer from model, or cnn",
+        )
         p.add_argument("--seed", type=int, default=80000000)
         p.add_argument("--batch", type=positive, default=64, help="parallel game lanes")
         p.add_argument(
@@ -172,6 +191,11 @@ def main():
             p.add_argument("output", type=Path, help="new run directory")
             p.add_argument("--games", type=positive, default=64)
         if mode == "train":
+            p.add_argument(
+                "--prune-replay",
+                action="store_true",
+                help="retain only the active window of newly generated self-play files",
+            )
             p.add_argument("--rounds", type=positive, default=1)
             p.add_argument("--steps", type=positive, default=1200)
             p.add_argument("--window", type=positive, default=6)
@@ -201,8 +225,14 @@ def main():
     weights, gamma = (
         network.load(args.model)
         if args.model
-        else (network.initialize(args.seed), 0.98)
+        else (network.initialize(args.seed, args.architecture or "cnn"), 0.98)
     )
+    arch = network.architecture_of(weights)
+    if args.architecture and args.architecture != arch:
+        parser.error("checkpoint does not match requested architecture")
+    args.architecture = arch
+    args.parameters = sum(w.size for w in weights)
+    print(f"architecture={arch} parameters={args.parameters}", flush=True)
     if args.command == "benchmark":
         print(
             json.dumps(

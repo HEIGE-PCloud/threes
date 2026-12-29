@@ -61,3 +61,21 @@ class GameTest(unittest.TestCase):
             self.assertEqual(gamma, 0.98)
             for a, b in zip(w, loaded):
                 np.testing.assert_array_equal(a, b)
+
+    def test_wide_checkpoint_and_predictions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "model.npz"
+            weights = network.initialize(5, "cnn-1m")
+            self.assertEqual(sum(w.size for w in weights), 990542)
+            network.save(path, weights, 0.98)
+            loaded, gamma = network.load(path)
+            self.assertEqual(network.architecture_of(loaded), "cnn-1m")
+            self.assertEqual(gamma, 0.98)
+            obs = jnp.zeros((2, 26)).at[:, 22].set(-1000)
+            policy, value = jax.jit(network.predict)(loaded, obs)
+            self.assertEqual(policy.shape, (2, 4))
+            np.testing.assert_array_equal(policy[:, 0], 0)
+            np.testing.assert_allclose(policy.sum(1), 1, atol=1e-6)
+            self.assertTrue(jnp.isfinite(value).all())
+            with self.assertRaises(ValueError):
+                network.architecture_of(loaded[:-4])

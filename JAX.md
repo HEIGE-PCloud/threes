@@ -1,6 +1,6 @@
 # JAX self-play experiment
 
-This branch runs the 67,078-parameter CNN, public-state simulation, stochastic
+This branch runs a 67,078- or 990,542-parameter CNN, public-state simulation, stochastic
 PUCT and move selection together. It follows the batched search approach of
 [Mctx](https://github.com/google-deepmind/mctx) and the array-based game
 environments of [Pgx](https://github.com/sotetsuk/pgx). The implementation
@@ -49,6 +49,28 @@ python -m scripts.jax_zero train target/experiment --require-gpu \
   --model model.npz --rounds 1 --games 2048 --batch 1024 --simulations 256 \
   --steps 12000 --train-batch 2048 --validation-games 512 --validation-simulations 32
 ```
+
+## Million-parameter run
+
+The `cnn-1m` option starts a fresh 990,542-parameter score CNN with 128
+channels, three residual blocks, 16 features per cell and a 256-unit hidden
+layer. It uses the same action, auxiliary and distributional score heads.
+Checkpoint loading infers the architecture from tensor shapes. The original
+MLX reader supports only the small model. Use the JAX commands for wide
+checkpoints.
+
+```sh
+python -u -m scripts.jax_zero train cnn-1m --require-gpu --architecture cnn-1m \
+  --seed 80000000 --batch 8192 --games 8192 --simulations 256 --chunk 8 \
+  --steps 12000 --train-batch 2048 --validation-games 512 \
+  --validation-simulations 32 --rounds 128 --window 6 --prune-replay
+```
+
+Here `--batch` is the number of parallel games. Each gradient update draws
+`--train-batch` positions. To limit disk use, `--prune-replay` removes each
+expired self.bin only after a later generation has finished validation and
+recorded its progress. Every checkpoint, validation replay and metrics file
+is retained. Omit the flag to retain all self-play data.
 
 A training run starts a fresh replay window and generation counter. Adam
 resets each generation and samples equal shares from up to six generations.
