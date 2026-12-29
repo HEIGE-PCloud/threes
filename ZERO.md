@@ -89,6 +89,30 @@ Both runs started from the same random weights with identical training seeds and
 
 With the generation 5 discounted model frozen, switching just the search objective to expected final score yielded 7,625 on the same deals. Both comparisons favor discounted gains early in this run. They cover one initialization, and neither five-generation run reached 12,288. The longer experiment keeps the default discount.
 
+### More updates and undiscounted search at generation 26
+
+This experiment forks one generation from the saved generation 25 weights. Both arms play the same 2,048 exploratory deals starting at 20,051,200 with 256 simulations per move. The discounted arm reuses the completed generation 26 replay. The other arm regenerates it with expected final score in search. Five older replay files (generations 21–25) remain common. The two heads and loss weights are unchanged. Each fit starts from generation 25 with a fresh optimizer, identical sampling seed and the same learning rate schedule stretched over its own step budget.
+
+```sh
+uv run --python 3.12 scripts/compare_selfplay.py target/score-long target/score-comparison \
+  --generation 26 --steps 1200 4800 12000 --policy-seed 73000000
+```
+
+Use a fresh output directory. The script saves checkpoints and validation replays for the new fits. It reuses the original discounted checkpoint and validation file for 1,200 steps. `results.json` reports differences from that baseline, paired by opening board, hint and counter. The 95% intervals resample matched deals 10,000 times. They measure variation across deals for a single training run. The optional policy test uses 4,096 separate deals and zero simulations.
+
+| Search during self-play and validation | Updates | Validation mean | Median | ≥1,536 | ≥3,072 | Policy-only mean |
+|---|---:|---:|---:|---:|---:|---:|
+| Discounted gain | 1,200 | 30,412 | 26,628.0 | 109 | 3 | 1,662 |
+| Discounted gain | 4,800 | 32,531 | 27,192.0 | 122 | 4 | 1,769 |
+| Discounted gain | 12,000 | 33,988 | 27,471.0 | 138 | 2 | 1,912 |
+| Final score | 1,200 | 9,336 | 3,586.5 | 15 | 1 | 1,652 |
+| Final score | 4,800 | 9,922 | 4,491.0 | 16 | 0 | 1,715 |
+| Final score | 12,000 | 10,380 | 4,357.5 | 16 | 2 | 1,861 |
+
+The validation columns use 512 fixed deals at 32 simulations. No validation player reached 6,144. Switching only the search on the original generation 26 model dropped its mean from 30,412 to 11,470. With the same weights, 232 final-score games ended within 200 swipes versus 41 discounted games. During exploratory self-play with generation 25 weights, the two objectives averaged 59,863 and 98,849 respectively. They reached 3,072 in 49 and 452 games. This measures a one-generation switch from a discounted history. Both objectives use the same PUCT scaling, which compresses large returns more strongly.
+
+Two additional checks compared the discounted 12,000-step and 1,200-step checkpoints at 32 simulations using `scripts/zero.py evaluate` with `--batch 2048`. On 512 deals from seed 74,000,000 the mean difference was +2,184 (paired 95% interval −1,016 to +5,381). On 2,048 deals from 75,000,000 it was +2,119 (+403 to +3,850). On that larger set the median improved by 330 points and the ≥3,072 count rose from 11 to 12. Higher means alone give little evidence about 12,288.
+
 ### Checkpoints and evaluation
 
 `progress.json` records the latest completed generation, the best generation, and cumulative game and step counts. Each `gen-NNNN` folder contains `model.npz`, `self.bin`, `validation.bin` and `metrics.json`. For an interrupted run, repeat the training command with `--resume` after the previous process exits. It keeps completed generations, reuses complete self-play from an unfinished generation and repeats that generation's training. Increase `--rounds` to extend the run. Keep other settings unchanged.
