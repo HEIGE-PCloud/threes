@@ -27,6 +27,14 @@ For a transition from board score `S` to `S'`, including the spawned tile, the g
 
 Search backs up the expected discounted gain in points, counting each simulated score change once. The final score, milestone, win and survival heads are auxiliary training signals. This objective can favor an early merge over a more valuable long-term plan. Keep measuring actual wins and high tiles. An immediately available win is always taken.
 
+To compare the undiscounted objective, use a separate directory.
+
+```sh
+uv run --python 3.12 scripts/selfplay.py target/score-final --final-score --rounds 5
+```
+
+With `--final-score`, the same network learns both distributions but the search takes its leaf estimate from the **final score** distribution. A leaf with score S and expected final score F returns max(0, F − S). The tree adds every simulated score delta with no discount, including the last move of a losing game. Thus each action compares expected final points relative to the same parent score. A terminal state has no further gain. The flag is saved in the model so evaluation automatically uses the trained search mode. Keep the flag when resuming this run.
+
 At the root, search tries every legal swipe before revisiting any, except for a known win. Score search accepts at least four simulations, or zero for the policy alone. The PUCT comparison maps the mean return `Q` to `Q / (Q + 128 + S / 12)` locally, then adds `0.14 × prior × sqrt(1 + parent visits) / (1 + move visits)`. Untried moves use the node's predicted gain. The policy trains on root visit fractions.
 
 ### Checkpoints and evaluation

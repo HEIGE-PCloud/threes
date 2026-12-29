@@ -25,6 +25,7 @@ SCORE_HEADER = b"THRSP01\n"
 class Model:
     weights: list
     normalize: bool
+    final_score: bool = False
 
     @property
     def score(self):
@@ -166,6 +167,7 @@ def read(path, score=False):
 def save(model, path):
     weights = {str(i): np.asarray(w) for i, w in enumerate(model.weights)}
     weights["normalize"] = np.array(model.normalize)
+    weights["final_score"] = np.array(model.final_score)
     if not all(np.isfinite(w).all() for w in weights.values()):
         raise ValueError("nonfinite model")
     tmp = path.with_suffix(".tmp.npz")
@@ -175,11 +177,13 @@ def save(model, path):
 
 def load(path):
     with np.load(path, allow_pickle=False) as f:
-        arrays = [f[str(i)] for i in range(len(f.files) - int("normalize" in f))]
+        arrays = [f[str(i)] for i in range(sum(k.isdigit() for k in f.files))]
         if not all(np.isfinite(a).all() for a in arrays):
             raise ValueError(f"invalid checkpoint {path}")
         return Model(
-            [mx.array(a, mx.float32) for a in arrays], bool(f.get("normalize", False))
+            [mx.array(a, mx.float32) for a in arrays],
+            bool(f.get("normalize", False)),
+            bool(f.get("final_score", False)),
         )
 
 
@@ -229,7 +233,7 @@ def fit(model, sources, steps, seed, lr, batch=2048):
                 f"elapsed={time.monotonic() - start:.1f}s",
                 flush=True,
             )
-    return Model(params, model.normalize)
+    return Model(params, model.normalize, model.final_score)
 
 
 def bootstrap(args):
@@ -251,12 +255,17 @@ def bootstrap(args):
 
 
 @mx.compile
-def predict(params, x, normalize):
+def predict(params, x, normalize, final_score=False):
     logits, outcomes = forward(params, x, normalize)
     if params[-1].size == SCORE_OUTPUTS:
-        dist = mx.softmax(outcomes[:, 8 : 8 + len(SUPPORT)], axis=1)
-        gain = (dist * mx.array(SUPPORT)).sum(axis=1, keepdims=True)
-        return mx.concatenate([mx.softmax(logits, axis=1), gain], axis=1)
+        head = mx.where(
+            mx.array(final_score),
+            outcomes[:, 8 + len(SUPPORT) :],
+            outcomes[:, 8 : 8 + len(SUPPORT)],
+        )
+        dist = mx.softmax(head, axis=1)
+        value = (dist * mx.array(SUPPORT)).sum(axis=1, keepdims=True)
+        return mx.concatenate([mx.softmax(logits, axis=1), value], axis=1)
     p = mx.sigmoid(outcomes)
     # Keep the final merge as the dominant objective. The other outcomes
     # distinguish states while wins from a normal deal are still rare.
@@ -284,6 +293,8 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
     ]
     if params.score:
         cmd.append("--score")
+        if params.final_score:
+            cmd.append("--final-score")
     if practice is not None:
         cmd.extend(["--practice", str(practice)])
     if explore:
@@ -304,7 +315,12 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
             # Limit graph specializations as games finish at different times.
             padded = np.zeros((1 << max(5, (n - 1).bit_length()), 26), dtype="f")
             padded[:n] = inputs
-            y = predict(params.weights, mx.array(padded), mx.array(params.normalize))
+            y = predict(
+                params.weights,
+                mx.array(padded),
+                mx.array(params.normalize),
+                params.final_score,
+            )
             reply = np.asarray(y)[:n]
             if not np.isfinite(reply).all():
                 raise FloatingPointError(f"nonfinite inference at batch {calls}")
@@ -335,6 +351,7 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
         "seconds": round(time.monotonic() - start, 2),
     }
     if params.score:
+        result["reward"] = "final" if params.final_score else "discounted"
         result.update(score_metrics(rows))
     print(json.dumps(result), flush=True)
     return result

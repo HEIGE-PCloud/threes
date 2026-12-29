@@ -29,6 +29,8 @@ def train(args):
     settings = {
         k: v for k, v in vars(args).items() if k not in ("output", "rounds", "resume")
     }
+    if not args.final_score:
+        settings.pop("final_score")  # compatible with the first discounted runs
     settings["format"] = 1
     manifest = directory / "settings.json"
     if args.resume:
@@ -50,10 +52,11 @@ def train(args):
             best = report
     if completed:
         model = zero.load(generation(completed) / "model.npz")
-        if not model.score:
+        if not model.score or args.final_score != model.final_score:
             raise ValueError("wrong checkpoint type")
     else:
         model = zero.initialize(args.seed, score=True)
+        model.final_score = args.final_score
 
     print(
         f"device={mx.default_device()} parameters={sum(p.size for p in model.weights)} completed={completed} rounds={args.rounds}",
@@ -148,6 +151,11 @@ def main():
     parser.add_argument("--seed", type=int, default=20000000)
     parser.add_argument("--validation-seed", type=int, default=30000000)
     parser.add_argument("--validation-games", type=zero.positive, default=512)
+    parser.add_argument(
+        "--final-score",
+        action="store_true",
+        help="Use the expected final score for search, with no discounting",
+    )
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if args.simulations < 4 or args.window > 2048:

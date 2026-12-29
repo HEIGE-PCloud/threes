@@ -67,6 +67,24 @@ class ZeroTests(unittest.TestCase):
         self.assertEqual(y[0, 2], 0.0)
         self.assertGreater(y[0, 4], 1.0)
 
+    def test_final_score_checkpoint_uses_the_terminal_distribution(self):
+        model = zero.initialize(2, width=32, blocks=1, score=True)
+        model.final_score = True
+        model.weights[-2] = mx.zeros_like(model.weights[-2])
+        bias = np.full(zero.SCORE_OUTPUTS, -100.0, dtype="f")
+        bias[12 + 2] = bias[12 + len(zero.SUPPORT) + 10] = 0.0
+        model.weights[-1] = mx.array(bias)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "final.npz"
+            zero.save(model, path)
+            restored = zero.load(path)
+            self.assertTrue(restored.final_score)
+            for use_final, index in [(False, 2), (True, 10)]:
+                y = zero.predict(
+                    restored.weights, mx.zeros((2, 26)), mx.array(False), use_final
+                )
+                self.assertEqual(y[0, 4].item(), zero.SUPPORT[index])
+
     def test_score_replay_from_real_games(self):
         with tempfile.TemporaryDirectory() as tmp:
             model = zero.initialize(0, width=32, blocks=1, score=True)
