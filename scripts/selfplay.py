@@ -24,6 +24,38 @@ def ranking(result):
     return result["wins"], result["mean_score"]
 
 
+def search_budget(base, increase, generation):
+    if increase and generation >= increase[0]:
+        return increase[1]
+    return base
+
+
+def resume_settings(directory, settings):
+    manifest = directory / "settings.json"
+    original = json.loads(manifest.read_text())
+    if original == settings:
+        return
+    # A one-time change can only affect games that have not yet been generated.
+    increase = settings.get("increase_at")
+    if (
+        increase
+        and "increase_at" not in original
+        and settings == {**original, "increase_at": increase}
+    ):
+        start, _ = increase
+        for folder in directory.glob("gen-*"):
+            if int(folder.name[4:]) >= start and any(
+                (folder / name).exists()
+                for name in ("self.bin", "metrics.json", "model.npz")
+            ):
+                raise ValueError("cannot change the search budget of existing games")
+        write(manifest, settings)
+        return
+    raise ValueError(
+        "resume requires the same configuration except for rounds or a new future search budget"
+    )
+
+
 def train(args):
     directory = args.output
     settings = {
@@ -31,11 +63,12 @@ def train(args):
     }
     if not args.final_score:
         settings.pop("final_score")  # compatible with the first discounted runs
+    if not args.increase_at:
+        settings.pop("increase_at")
     settings["format"] = 1
     manifest = directory / "settings.json"
     if args.resume:
-        if json.loads(manifest.read_text()) != settings:
-            raise ValueError("resume requires the same configuration except for rounds")
+        resume_settings(directory, settings)
     else:
         directory.mkdir(parents=True)
         write(manifest, settings)
@@ -66,9 +99,15 @@ def train(args):
         gen = generation(i)
         gen.mkdir(exist_ok=args.resume)
         seed = args.seed + (i - 1) * args.games
-        print(f"generation={i} seed={seed}", flush=True)
+        budget = search_budget(args.simulations, args.increase_at, i)
+        print(
+            f"generation={i} seed={seed} self_play_sims={budget} validation_sims={args.simulations}",
+            flush=True,
+        )
 
-        def sample(name, start, games, explore, *, folder=gen, player=model):
+        def sample(
+            name, start, games, explore, simulations, *, folder=gen, player=model
+        ):
             path = folder / (name + ".bin")
             if args.resume:
                 path.with_suffix(".partial").unlink(missing_ok=True)
@@ -81,6 +120,7 @@ def train(args):
                         "games": games,
                         "seed": start,
                         "positions": len(rows),
+                        "simulations": simulations,
                         "reached": [
                             int((ends >= rank).sum()) for rank in range(12, 16)
                         ],
@@ -94,13 +134,13 @@ def train(args):
                 path,
                 start,
                 games,
-                args.simulations,
+                simulations,
                 args.batch,
                 explore=explore,
             )
 
         history = range(max(1, i - args.window + 1), i + 1)
-        current = sample("self", seed, args.games, True)
+        current = sample("self", seed, args.games, True, budget)
         replay = [(generation(j) / "self.bin", 1 / len(history)) for j in history]
         lr = 0.0004 / (1 + (i - 1) / 24) ** 0.5
         candidate = zero.fit(model, replay, args.steps, seed, lr)
@@ -110,6 +150,7 @@ def train(args):
             args.validation_seed,
             args.validation_games,
             False,
+            args.simulations,
             player=candidate,
         )
         report = {
@@ -148,6 +189,13 @@ def main():
     parser.add_argument("--batch", type=zero.positive, default=2048)
     parser.add_argument("--window", type=zero.positive, default=6)
     parser.add_argument("--simulations", type=zero.positive, default=32)
+    parser.add_argument(
+        "--increase-at",
+        nargs=2,
+        type=zero.positive,
+        metavar=("GENERATION", "SIMULATIONS"),
+        help="Increase self-play simulations starting at this generation. Validation keeps --simulations.",
+    )
     parser.add_argument("--seed", type=int, default=20000000)
     parser.add_argument("--validation-seed", type=int, default=30000000)
     parser.add_argument("--validation-games", type=zero.positive, default=512)
@@ -160,6 +208,8 @@ def main():
     args = parser.parse_args()
     if args.simulations < 4 or args.window > 2048:
         parser.error("need at least 4 simulations and at most 2048 replay generations")
+    if args.increase_at and args.increase_at[1] <= args.simulations:
+        parser.error("the new self-play budget must exceed --simulations")
     end = args.seed + args.rounds * args.games
     val_end = args.validation_seed + args.validation_games
     if min(args.seed, args.validation_seed) < 0 or max(end, val_end) > 2**64:

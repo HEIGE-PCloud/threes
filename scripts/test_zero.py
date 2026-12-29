@@ -10,10 +10,41 @@ from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
+import selfplay
 import zero
 
 
 class ZeroTests(unittest.TestCase):
+    def test_search_schedule_preserves_existing_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = {"simulations": 32, "seed": 7}
+            selfplay.write(root / "settings.json", settings)
+            (root / "gen-0024").mkdir()
+            (root / "gen-0024" / "self.bin").touch()
+            with self.assertRaises(ValueError):
+                selfplay.resume_settings(root, {**settings, "increase_at": [24, 256]})
+            change = {**settings, "increase_at": [25, 256]}
+            selfplay.resume_settings(root, change)
+            selfplay.resume_settings(root, change)
+            with self.assertRaises(ValueError):
+                selfplay.resume_settings(root, settings)
+            with self.assertRaises(ValueError):
+                selfplay.resume_settings(root, {**change, "seed": 0})
+            self.assertEqual(selfplay.search_budget(32, [25, 256], 24), 32)
+            self.assertEqual(selfplay.search_budget(32, [25, 256], 25), 256)
+            self.assertEqual(selfplay.search_budget(32, [25, 256], 128), 256)
+
+    def test_inference_batch_rounding(self):
+        for n in range(1, 2049):
+            size = zero.inference_size(n, True)
+            self.assertEqual(
+                zero.inference_size(n, False), 1 << max(5, (n - 1).bit_length())
+            )
+            self.assertGreaterEqual(size, n)
+            self.assertLess(size - n, 128)
+            self.assertEqual(size % 32, 0)
+
     def test_transforms_map_swipes_and_tiles_together(self):
         perms = zero.symmetries()
         self.assertEqual(len(np.unique(perms, axis=0)), 8)

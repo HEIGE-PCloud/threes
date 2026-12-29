@@ -19,6 +19,22 @@ The defaults give 128 generations, 2,048 new games per generation, 32 simulation
 - Validation uses the same 512 deals starting at seed 30,000,000 every generation with exploration off. Selection compares win counts first and breaks ties by mean final score. Reserve different seeds for the final evaluation.
 - The run retains all replays and checkpoints. At 400 moves per game the full run uses about 18 GB. A replay uses an eight-byte `THRSP01\n` header and 34 little-endian float32 fields per decision. Compared with the older 32-field layout below, the prior columns contain just a legal mask (0 or −1000). The two appended fields hold final score and discounted future score gain. Only the first 26 fields go to the player.
 
+### Increase search during training
+
+The long GPU experiment starts with 32 simulations per swipe. From generation 25 through 128 the training games use 256. Validation stays at 32 throughout. The following command continues the existing generation 24 run.
+
+```sh
+uv run --python 3.12 scripts/selfplay.py target/score-long --resume --increase-at 25 256
+```
+
+Omit `--resume` to start the whole schedule from scratch in a fresh directory. The trainer records the transition in `settings.json`. Repeat the same arguments on subsequent resumes. A resumed run can add a single increase if it has no saved games or checkpoints at or after that boundary. The six-generation replay window gradually replaces the shallower games over the first six generations after the switch. The optimizer, reward, seed sequence and number of games per generation stay the same. See each generation's `metrics.json` for the two simulation counts and timing.
+
+### Inference performance
+
+The search reuses its node and packet buffers and caches board points. MLX compiles inference with frozen weights for each batch of games. Score-based self-play rounds batches above 256 up to multiples of 128. Validation retains the original power-of-two sizes because matrix shape can affect FP32 rounding. The `padded_leaves` metric counts all rows sent through the network, including unused rows.
+
+On the M1 Pro, a single paired test with generation 24, 2,048 exploratory games from seed 54,000,000, and 32 simulations took 83.44 seconds before these changes and 62.54 seconds after. Two games diverged. Both trials reached 1,536 in 347 games and 3,072 in three. The 512-game generation 24 validation replay matched the original byte for byte. These timings measure the 32-simulation workload only.
+
 ### Reward and search
 
 The 1,017,662-parameter FP32 model uses a 384-unit projection and three residual blocks. It outputs four policy logits, seven tile milestone logits, a survival logit and two distributions over 25 score values. The inputs are the one-hot tile ranks and visible hint plus five scaled counter features. Illegal actions are masked separately.
