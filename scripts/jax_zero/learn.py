@@ -87,7 +87,9 @@ def train(weights, replay, key, lr, batch, steps, valid_rows=None):
     return weights, stats
 
 
-def scan_updates(state, sample, key, lr, steps, ticks):
+def scan_updates(
+    state, sample, key, lr, steps, ticks, *, adam_offset=0, start_fraction=1.0
+):
     """Run given 1-based update numbers, retaining Adam state across blocks."""
     transforms = jnp.asarray(permutations())
 
@@ -100,7 +102,10 @@ def scan_updates(state, sample, key, lr, steps, ticks):
         grad = jax.tree.map(lambda g: g / jnp.maximum(1.0, norm), grad)
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
         v = jax.tree.map(lambda a, g: 0.999 * a + 0.001 * g * g, v, grad)
-        scale = lr * jnp.sqrt(1 - 0.999**t) / (1 - 0.9**t) * (1 - 0.8 * t / steps)
+        # Bias correction follows the optimizer age. Sampling and LR follow local ticks.
+        age = t + adam_offset
+        rate = start_fraction - (start_fraction - 0.2) * t / steps
+        scale = lr * jnp.sqrt(1 - 0.999**age) / (1 - 0.9**age) * rate
         w = jax.tree.map(lambda p, a, b: p - scale * a / (jnp.sqrt(b) + 1e-8), w, m, v)
         return (w, m, v), jnp.stack([cost, norm])
 

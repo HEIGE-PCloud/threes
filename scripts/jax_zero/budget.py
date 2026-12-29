@@ -16,15 +16,38 @@ from . import learn, network, rollout
 
 
 @partial(jax.jit, static_argnames=("batch", "interval"))
-def block(state, boards, other, key, lr, batch, budget, start, interval):
+def block(
+    state,
+    boards,
+    other,
+    key,
+    lr,
+    batch,
+    budget,
+    start,
+    interval,
+    *,
+    valid_rows=None,
+    adam_offset=0,
+    start_fraction=1.0,
+):
     def sample(key, tick):
         index_key, symmetry_key = random.split(random.fold_in(key, tick))
-        idx = random.randint(index_key, (batch,), 0, len(boards))
+        idx = random.randint(
+            index_key, (batch,), 0, len(boards) if valid_rows is None else valid_rows
+        )
         rows = jnp.concatenate([boards[idx].astype(jnp.float32), other[idx]], axis=1)
         return rows, symmetry_key
 
     return learn.scan_updates(
-        state, sample, key, lr, budget, start + jnp.arange(1, interval + 1)
+        state,
+        sample,
+        key,
+        lr,
+        budget,
+        start + jnp.arange(1, interval + 1),
+        adam_offset=adam_offset,
+        start_fraction=start_fraction,
     )
 
 
@@ -38,19 +61,22 @@ def evaluate(weights, batches):
     return lax.map(measure, batches)
 
 
-def load_replay(source, generation, settings, samples, seed):
+def collections(source, first, last, games):
     pools = []
     ids = []
-    for i in range(generation - settings["window"] + 1, generation + 2):
+    for i in range(first, last + 1):
         f = source / f"gen-{i:04}"
         ids.append(np.load(f / "episodes.npy")[:, 0])
         pools.append(learn.read(f / "self.bin"))
-    if len(np.unique(np.concatenate(ids))) != len(ids) * settings["games"]:
+    if (
+        any(len(x) != games for x in ids)
+        or len(np.unique(np.concatenate(ids))) != len(ids) * games
+    ):
         raise ValueError("expected disjoint complete collections")
-    hold = pools.pop()
-    size = sum(map(len, pools))
-    if samples > min(size, len(hold)):
-        raise ValueError("insufficient evaluation positions")
+    return pools
+
+
+def pack(pools, size):
     # Keep all 34 fields exact while sharing a GPU with the live trainer.
     boards = np.empty((size, 16), dtype="u1")
     other = np.empty((size, 18), dtype="f")
@@ -60,6 +86,13 @@ def load_replay(source, generation, settings, samples, seed):
         boards[start:end] = pool[:, :16]
         other[start:end] = pool[:, 16:]
         start = end
+    return boards, other
+
+
+def sample_probes(boards, other, hold, settings, samples, seed):
+    size = len(boards)
+    if samples > min(size, len(hold)):
+        raise ValueError("insufficient evaluation positions")
     rng = np.random.default_rng(seed)
     train_idx = rng.choice(size, samples, replace=False)
     valid_idx = rng.choice(len(hold), samples, replace=False)
@@ -70,6 +103,16 @@ def load_replay(source, generation, settings, samples, seed):
         raise ValueError("incomplete holdout")
     groups = np.searchsorted(ends, valid_idx)
     probes = np.concatenate([train, valid]).reshape(-1, settings["train_batch"], 34)
+    return probes, groups
+
+
+def load_replay(source, generation, settings, samples, seed):
+    pools = collections(
+        source, generation - settings["window"] + 1, generation + 1, settings["games"]
+    )
+    hold = pools.pop()
+    boards, other = pack(pools, sum(map(len, pools)))
+    probes, groups = sample_probes(boards, other, hold, settings, samples, seed)
     return jax.device_put((boards, other, probes)), groups
 
 

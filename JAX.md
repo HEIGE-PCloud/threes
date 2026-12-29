@@ -205,6 +205,40 @@ comparisons. `scores-*.npy` records greedy, zero-search gameplay separately,
 using the source validation seeds. A single trial measures one training
 cycle. It cannot predict how new self-play data evolves across cycles.
 
+## Isolate Adam resets and learning rate restarts
+
+For a two-cycle comparison starting after Gen 62, keep the same snapshot
+format as above. With a 24-collection window, save the Gen 61 checkpoint,
+Gen 62–64 metrics, replay files and episode IDs for Gen 39–65, plus
+`settings.json`. Take a copy before the live process prunes old files.
+
+```sh
+python -m scripts.jax_zero.adam_trial snapshot optimizer --generation 62 \
+  --cycles 2 --samples 131072 --block 100 --games 2048 --require-gpu
+```
+
+This replays Gen 62 from Gen 61 to reconstruct a matched set of weights,
+Adam moments and bias-correction age. The saved source checkpoints contain
+only weights. All four branches start at the reconstructed checkpoint,
+which can differ numerically from the original GPU run.
+
+| Arm | Adam at each boundary | Learning rate within each cycle |
+| --- | --- | --- |
+| `reset` | Reset | Original linear decay from 100% to 20% |
+| `carry` | Keep both moments and age | Original decay |
+| `reset_low` | Reset | Constant at 20% |
+| `carry_low` | Keep both moments and age | Constant at 20% |
+
+Percentages use each generation's recorded learning rate. The low schedule
+also reduces the mean rate. Each arm uses the same rolling windows, random
+draws and symmetry transforms. Training probes come from the intersection
+of the experimental windows (Gen 41–63). Gen 65 is held out by game ID.
+The first five blocks and every fifth block thereafter appear in
+`curves.csv`, along with each cycle's start and end. The output also includes
+checkpoints, per-game held-out loss sums and greedy scores on matched seeds.
+These comparisons hold self-play fixed, so they cannot measure how changing
+the optimizer affects future replay quality.
+
 ## Million-parameter run
 
 The `cnn-1m` option starts a fresh 990,542-parameter score CNN with 128
