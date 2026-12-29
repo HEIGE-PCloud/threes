@@ -36,7 +36,7 @@ struct Train {
     epochs: NonZeroUsize,
     #[arg(long, value_parser = threes::agents::policy::parse_risk, default_value_t = 8.0)]
     risk_weight: f32,
-    /// Compare checkpoints on fixed, disjoint seeds and save best.bin by mean score.
+    /// Compare checkpoints on fixed, disjoint seeds and save best.bin by wins, then mean score.
     #[arg(long)]
     validation_games: Option<NonZeroUsize>,
     #[arg(long, default_value_t = 500000)]
@@ -83,7 +83,7 @@ fn main() -> io::Result<()> {
         );
     }
     let mut seed = args.seed;
-    let mut best = f64::NEG_INFINITY;
+    let mut best = (0, f64::NEG_INFINITY);
     for round in 1..=args.rounds.get() {
         let start = Instant::now();
         let fit = improve(&mut model, seed, args.games, args.depth, args.epochs);
@@ -122,15 +122,18 @@ fn main() -> io::Result<()> {
                     .sum::<usize>()
             };
             let score = summary.scores.mean;
-            let improved = score > best;
+            let rank = (summary.wins(), score);
+            let improved = rank > best;
             if improved {
-                best = score;
+                best = rank;
                 let temp = args.output.join("best.tmp");
                 std::fs::copy(&checkpoint, &temp)?;
                 std::fs::rename(temp, args.output.join("best.bin"))?;
             }
             println!(
-                "validation round={round} mean={score:.2} games={games} reached_1536={} reached_3072={} reached_6144={} best={improved}",
+                "validation round={round} mean={score:.2} games={games} wins={} win_rate={:.6} reached_1536={} reached_3072={} reached_6144={} best={improved}",
+                summary.wins(),
+                summary.win_rate(),
                 reached(Block::B1536),
                 reached(Block::B3072),
                 reached(Block::B6144)

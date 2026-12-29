@@ -72,8 +72,29 @@ pub fn summarize(results: &[EpisodeResult]) -> Option<EvaluationSummary> {
     })
 }
 
+impl EvaluationSummary {
+    /// Only merging two 6,144 tiles ends the game in a win.
+    pub fn wins(&self) -> usize {
+        self.largest_blocks
+            .get(&Block::B12288)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    pub fn win_rate(&self) -> f64 {
+        self.wins() as f64 / self.episodes as f64
+    }
+}
+
 impl fmt::Display for EvaluationSummary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "Wins (12288) {}/{} ({:.4}%)",
+            self.wins(),
+            self.episodes,
+            self.win_rate() * 100.
+        )?;
         let scores = self.scores;
         let moves = self.moves;
         writeln!(f, "{:12} {:>12} {:>12}", "", "Score", "Moves")?;

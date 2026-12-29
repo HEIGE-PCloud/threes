@@ -164,3 +164,16 @@ fn batch_uses_consecutive_seed_ranges_even_across_wraparound() {
     let batch = evaluate_batch::<RandomAgent>(games, u64::MAX, start, &());
     assert_eq!(batch, summarize(&expected).unwrap());
 }
+
+#[test]
+fn wins_require_the_final_merge() {
+    let mut episode = play_episode::<RandomAgent>(123, 42, Start::Normal, &());
+    episode.largest_block = Block::B6144;
+    let loss = episode;
+    assert_eq!(summarize(&[loss]).unwrap().win_rate(), 0.);
+    episode.largest_block = Block::B12288;
+    let batch = summarize(&[loss, episode, loss]).unwrap();
+    assert_eq!(batch.wins(), 1);
+    assert_eq!(batch.win_rate(), 1. / 3.);
+    assert!(batch.to_string().contains("Wins (12288) 1/3 (33.3333%)"));
+}
