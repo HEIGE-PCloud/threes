@@ -36,7 +36,7 @@ enum AgentCommand {
     Random,
     /// Choose a swipe using a board heuristic.
     Greedy(GreedyConfig),
-    /// Search with the visible hint and uniform future hints of 1, 2 or 3.
+    /// Search with the visible hint and an optional count of both decks.
     Expectimax(ExpectimaxConfig),
 }
 
@@ -66,6 +66,7 @@ fn main() {
         AgentCommand::Expectimax(config) => {
             println!("Agent     expectimax");
             println!("Depth     {}", config.depth);
+            println!("Count cards {}", config.count_cards);
             println!("Heuristic {:?}", config.heuristic);
             evaluate_parallel::<ExpectimaxAgent>(seeds, Start::Normal, &config).collect()
         }

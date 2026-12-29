@@ -32,6 +32,7 @@ fn depth_one_matches_hinted_greedy_swipe_for_swipe() {
             &ExpectimaxConfig {
                 heuristic,
                 depth: NonZeroUsize::MIN,
+                count_cards: true,
             },
         );
         let mut game = Game::new(20000, Start::Normal);
@@ -62,6 +63,7 @@ fn depth_two_sees_a_merge_one_swipe_away() {
     let mut config = ExpectimaxConfig {
         depth: NonZeroUsize::MIN,
         heuristic: Heuristic::Score,
+        ..Default::default()
     };
     // All legal moves score 3. Only Left sets up a 1+2 merge next turn.
     assert_eq!(
@@ -92,6 +94,7 @@ fn prefers_an_immediate_win_over_other_moves() {
 fn depth_two_evaluation_is_reproducible_across_workers() {
     let seeds = [(42, 44), (43, 45)];
     let config = ExpectimaxConfig {
+        count_cards: true,
         heuristic: Heuristic::Score,
         ..Default::default()
     };
@@ -113,6 +116,7 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
             "1",
             "--heuristic",
             "empty-cells",
+            "--count-cards",
             "--seed",
             "42",
         ])
@@ -120,9 +124,11 @@ fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
         .unwrap();
     assert!(output.status.success());
     let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("Count cards true"));
     let config = ExpectimaxConfig {
         depth: NonZeroUsize::MIN,
         heuristic: Heuristic::EmptyCells,
+        count_cards: true,
     };
     let result = play_episode::<ExpectimaxAgent>(42, 43, Start::Normal, &config);
     let mean = report

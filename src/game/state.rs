@@ -61,6 +61,11 @@ use rand::{
 
 use super::{Block, Board, BoardStatus, Deck, Direction, Position};
 
+pub(crate) const ORDINARY: [Block; 3] = [Block::B1, Block::B2, Block::B3];
+pub(crate) const COPIES: usize = 4;
+pub(crate) const BONUS_START: usize = 22;
+pub(crate) const BONUS_PERIOD: usize = 21;
+
 /// A pending hint, represented by its highest possible block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hint(Block);
@@ -75,6 +80,10 @@ impl Hint {
         matches!(self.0, B1 | B2 | B3)
     }
 
+    pub(crate) fn ordinary_block(self) -> Option<Block> {
+        self.is_normal().then_some(self.0)
+    }
+
     pub fn is_bonus(self) -> bool {
         !self.is_normal()
     }
@@ -85,6 +94,19 @@ impl Hint {
             block.previous().filter(|&previous| previous >= Block::B6)
         })
         .take(3)
+    }
+
+    /// Each displayed bonus window has equal probability. A window is
+    /// identified by its highest card, capped at one eighth of the maximum.
+    pub(crate) fn bonus_windows(largest: Block) -> impl Iterator<Item = Self> + Clone {
+        let limit = largest
+            .previous()
+            .and_then(Block::previous)
+            .and_then(Block::previous)
+            .filter(|&top| top >= Block::B6);
+        // There is a single short window for 48 or 96.
+        std::iter::successors(limit, |top| top.previous().filter(|&b| b >= Block::B24))
+            .map(Self::new)
     }
 
     /// Chooses uniformly from the blocks shown in this hint.
@@ -128,8 +150,8 @@ pub struct Game {
     board: Board,
     hint: Hint,
     moves: usize,
-    ordinary_deck: Deck<Block, 12>,
-    bonus_deck: Deck<bool, 21>,
+    ordinary_deck: Deck<Block, { COPIES * ORDINARY.len() }>,
+    bonus_deck: Deck<bool, BONUS_PERIOD>,
     rng: StdRng,
 }
 
@@ -143,8 +165,10 @@ impl Game {
         use Block::*;
 
         let mut rng = StdRng::seed_from_u64(seed);
-        let mut ordinary_deck: Deck<Block, 12> =
-            Deck::new(std::array::from_fn(|i| [B1, B2, B3][i % 3]), &mut rng);
+        let mut ordinary_deck = Deck::new(
+            std::array::from_fn(|i| ORDINARY[i % ORDINARY.len()]),
+            &mut rng,
+        );
         let bonus_deck = Deck::new(std::array::from_fn(|i| i == 0), &mut rng);
         let mut board = Board::default();
 
@@ -221,7 +245,7 @@ impl Game {
 
     fn draw_hint(&mut self) -> Hint {
         // Spend the bonus draw even when the largest block is still below 48.
-        if self.moves >= 22
+        if self.moves >= BONUS_START
             && self.bonus_deck.draw(&mut self.rng)
             && let Some(hint) = self.draw_bonus_hint()
         {
@@ -231,20 +255,7 @@ impl Game {
     }
 
     fn draw_bonus_hint(&mut self) -> Option<Hint> {
-        let highest = self.board.largest_block()?;
-        if highest < Block::B48 {
-            return None;
-        }
-
-        // Three ranks down gives the largest eligible bonus (highest / 8).
-        let limit = highest.previous()?.previous()?.previous()?;
-        // Each full window is identified by its top block, starting at 24.
-        // Below 24 there is only one possible hint, containing 6 or 6 and 12.
-        let top = std::iter::successors(Some(limit), |block| block.previous())
-            .take_while(|&block| block >= Block::B24)
-            .choose(&mut self.rng)
-            .unwrap_or(limit);
-        Some(Hint::new(top))
+        Hint::bonus_windows(self.board.largest_block()?).choose(&mut self.rng)
     }
 }
 
