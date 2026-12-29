@@ -4,7 +4,7 @@ mod greedy;
 mod random;
 
 pub use card_counter::{CardCounter, HintProbability};
-pub use expectimax::{ExpectimaxAgent, ExpectimaxConfig};
+pub use expectimax::{ExpectimaxAgent, ExpectimaxConfig, LeafEvaluator};
 pub use greedy::{GreedyAgent, GreedyConfig, Heuristic, TieBreaking};
 pub use random::RandomAgent;
 

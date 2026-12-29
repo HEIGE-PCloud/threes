@@ -67,6 +67,7 @@ impl Default for ExpectimaxConfig {
 /// Call act once per turn. Counting requires a recognizable opening deal
 /// and a continuous sequence of hints. Otherwise use uniform future hints.
 pub struct ExpectimaxAgent {
+    evaluator: Option<Arc<dyn LeafEvaluator>>,
     config: ExpectimaxConfig,
     counter: Option<CardCounter>,
     table: Option<TranspositionTable>,
@@ -78,6 +79,7 @@ impl Agent for ExpectimaxAgent {
 
     fn new(_: u64, config: &Self::Config) -> Self {
         Self {
+            evaluator: None,
             config: *config,
             counter: None,
             table: config.cache.then(TranspositionTable::default),
@@ -112,7 +114,27 @@ impl Agent for ExpectimaxAgent {
     }
 }
 
+/// Evaluate a spawned board before revealing the next hint. The counter
+/// already includes the consumed hint. Scores are averaged across chance
+/// outcomes, with terminal losses on the same scale as continuing boards.
+pub trait LeafEvaluator: Send + Sync {
+    fn evaluate(&self, board: Board, counter: Option<CardCounter>, lost: bool) -> f64;
+}
+
 impl ExpectimaxAgent {
+    /// Each agent owns a fresh cache tied to one frozen evaluator.
+    pub fn with_evaluator(config: &ExpectimaxConfig, evaluator: Arc<dyn LeafEvaluator>) -> Self {
+        Self {
+            evaluator: Some(evaluator),
+            ..Self::new(0, config)
+        }
+    }
+
+    /// Visible draw history after the most recent act, if known.
+    pub fn counter(&self) -> Option<CardCounter> {
+        self.counter
+    }
+
     /// Deepest iteration completed by the previous act, or zero before the first move.
     pub fn last_completed_depth(&self) -> usize {
         self.last_completed_depth
@@ -120,6 +142,7 @@ impl ExpectimaxAgent {
 
     fn search(&self) -> Search<'_> {
         Search {
+            evaluator: self.evaluator.as_deref(),
             config: self.config,
             counter: self.counter,
             table: self.table.as_ref(),
@@ -129,6 +152,7 @@ impl ExpectimaxAgent {
 }
 
 struct Search<'a> {
+    evaluator: Option<&'a dyn LeafEvaluator>,
     config: ExpectimaxConfig,
     counter: Option<CardCounter>,
     table: Option<&'a TranspositionTable>,
@@ -367,6 +391,15 @@ impl Search<'_> {
                 // A spawned board with an empty cell always has a legal swipe.
                 let lost = fills_board && next.board_status() == BoardStatus::Lost;
                 if lost || remaining == 0 {
+                    if let Some(evaluator) = self.evaluator {
+                        // A learned risk estimate may prefer a small immediate
+                        // risk over certain defeat just beyond the horizon.
+                        return Some(Value {
+                            survival: 1.0,
+                            win: 0.0,
+                            heuristic: evaluator.evaluate(next, self.counter, lost),
+                        });
+                    }
                     return Some(Value {
                         survival: if lost { 0.0 } else { 1.0 },
                         win: 0.0,
@@ -876,5 +909,57 @@ mod tests {
             2,
         );
         assert_eq!(value.unwrap().survival, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod evaluator_tests {
+    use super::*;
+    use crate::board;
+
+    struct ReadCounter;
+    impl LeafEvaluator for ReadCounter {
+        fn evaluate(&self, board: Board, counter: Option<CardCounter>, lost: bool) -> f64 {
+            if lost {
+                return -8.0;
+            }
+            let counter = counter.expect("counted from the opening");
+            counter.next_hints(board).map(|p| p.numerator as f64).sum()
+        }
+    }
+
+    #[test]
+    fn custom_evaluation_sees_draw_history_and_prices_losses() {
+        let mut agent = ExpectimaxAgent::with_evaluator(
+            &ExpectimaxConfig {
+                count_cards: true,
+                cache: true,
+                ..Default::default()
+            },
+            Arc::new(ReadCounter),
+        );
+        let game = crate::Game::new(10, crate::Start::Normal);
+        agent.act(game.board(), game.hint());
+        assert_eq!(
+            agent.counter(),
+            CardCounter::from_opening(game.board(), game.hint())
+        );
+        let after = board![
+            _,  2,  6, 12;
+           12, 24, 48,  3;
+            6, 96, 24, 12;
+            1, 12, 48, 24;
+        ];
+        let value = agent
+            .search()
+            .expected_spawn(
+                after,
+                [Some((0, 0)), None, None, None],
+                Hint::new(Block::B2),
+                1,
+            )
+            .unwrap();
+        assert_eq!(value.heuristic, -8.0);
+        assert_eq!(value.survival, 1.0);
     }
 }
