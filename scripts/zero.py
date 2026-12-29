@@ -3,51 +3,74 @@
 # dependencies = ["mlx==0.33.0", "numpy>=2.0"]
 # ///
 """Residual policy and outcome prediction for the Rust stochastic search."""
+
 import argparse
+import itertools
 import json
-from pathlib import Path
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
 
 
-def initialize(seed, width=384, blocks=3):
+@dataclass
+class Model:
+    weights: list
+    normalize: bool
+
+
+def initialize(seed, width=384, blocks=3, normalize=False):
     rng = np.random.default_rng(seed)
     sizes = [16 * 16 + 16 + 5] + [width] * (1 + 2 * blocks) + [12]
     params = []
-    for i, (n, m) in enumerate(zip(sizes, sizes[1:])):
-        scale = (2 / n)**0.5 if m != 12 else 0.005
-        params.extend([mx.array(rng.normal(size=(n, m)).astype("f") * scale),
-                       mx.zeros((m,))])
-    return params
+    for i, (n, m) in enumerate(itertools.pairwise(sizes)):
+        scale = (2 / n) ** 0.5 if m != 12 else 0.005
+        params.extend(
+            [mx.array(rng.normal(size=(n, m)).astype("f") * scale), mx.zeros((m,))]
+        )
+    return Model(params, normalize)
 
 
-def forward(params, x, dtype=mx.float32):
+def prior_logits(x, normalize):
+    prior = x[:, 22:26]
+    legal = prior > -1000
+    count = mx.maximum(legal.sum(axis=1, keepdims=True), 1)
+    mean = mx.where(legal, prior, 0.0).sum(axis=1, keepdims=True) / count
+    centered = mx.where(legal, prior - mean, 0.0)
+    std = mx.sqrt((centered**2).sum(axis=1, keepdims=True) / count)
+    scaled = centered / mx.maximum(std, 1.0)
+    return mx.where(legal, mx.where(normalize, scaled, prior), -1000.0)
+
+
+def forward(params, x, normalize):
     # Raw tile and hint categories, with 5 public counter features.
     ids = x[:, :17].astype(mx.int32)
     encoded = (ids[:, :, None] == mx.arange(16)).reshape(x.shape[0], -1)
-    h = mx.concatenate([encoded, x[:, 17:22]], axis=1).astype(dtype)
+    h = mx.concatenate([encoded, x[:, 17:22]], axis=1).astype(mx.float32)
 
     def layer(i, h):
-        return h @ params[i].astype(dtype) + params[i+1].astype(dtype)
+        return h @ params[i] + params[i + 1]
 
     def norm(h):
         return mx.fast.layer_norm(h, None, None, 1e-5)
 
+    # Normalization does not bound the residual addition. Keep both
+    # training and inference in FP32, including the skip path.
     h = layer(0, h)
-    for i in range(2, len(params)-2, 4):
+    for i in range(2, len(params) - 2, 4):
         residual = mx.maximum(layer(i, norm(h)), 0)
-        h = h + layer(i+2, residual)
+        h = h + layer(i + 2, residual)
     y = layer(-2, norm(h)).astype(mx.float32)
     # Prior and legal mask are outside the neural network.
-    prior = x[:, 22:26]
+    prior = prior_logits(x, normalize)
     logits = mx.where(prior > -1000, prior + y[:, :4], -1e6)
     return logits, y[:, 4:]
 
 
-def loss(params, rows):
-    logits, y = forward(params, rows)
+def loss(params, rows, normalize):
+    logits, y = forward(params, rows, normalize)
     pi = rows[:, 26:30]
     ce = mx.logsumexp(logits, axis=1) - (logits * pi).sum(axis=1)
     # Undiscounted terminal outcomes for 192 through 12288. A short-term
@@ -55,35 +78,37 @@ def loss(params, rows):
     reached = rows[:, 30:31] >= mx.arange(9, 16)
     survive = (rows[:, 31:32] > 50) | (rows[:, 30:31] == 15)
     targets = mx.concatenate([reached, survive], axis=1).astype(mx.float32)
-    bce = mx.logaddexp(y, 0.) - targets * y
-    return (ce + bce[:, :6].mean(axis=1) + bce[:, 6] + 0.5*bce[:, 7]).mean()
+    bce = mx.logaddexp(y, 0.0) - targets * y
+    return (ce + bce[:, :6].mean(axis=1) + bce[:, 6] + 0.5 * bce[:, 7]).mean()
 
 
 @mx.compile
-def update(params, first, second, rows, scale):
-    cost, grad = mx.value_and_grad(loss)(params, rows)
-    norm = mx.sqrt(sum((g*g).sum() for g in grad))
-    grad = [g / mx.maximum(1., norm) for g in grad]
-    first = [0.9*m + 0.1*g for m, g in zip(first, grad)]
-    second = [0.999*v + 0.001*g*g for v, g in zip(second, grad)]
-    params = [w - scale*m/(mx.sqrt(v)+1e-8) for w,m,v in zip(params,first,second)]
-    return params, first, second, cost
+def update(params, first, second, rows, scale, normalize):
+    cost, grad = mx.value_and_grad(loss)(params, rows, normalize)
+    norm = mx.sqrt(sum((g * g).sum() for g in grad))
+    grad = [g / mx.maximum(1.0, norm) for g in grad]
+    first = [0.9 * m + 0.1 * g for m, g in zip(first, grad)]
+    second = [0.999 * v + 0.001 * g * g for v, g in zip(second, grad)]
+    params = [
+        w - scale * m / (mx.sqrt(v) + 1e-8) for w, m, v in zip(params, first, second)
+    ]
+    return params, first, second, cost, norm
 
 
 def symmetries():
     # Each entry maps destination indices back to source indices.
-    grid = np.arange(16).reshape(4,4)
-    dirs = np.array([0,1,2,3])
+    grid = np.arange(16).reshape(4, 4)
+    dirs = np.array([0, 1, 2, 3])
     out = []
     for _ in range(4):
-        for cells, actions in [(grid,dirs),(grid[:, ::-1],dirs[[0,1,3,2]])]:
+        for cells, actions in [(grid, dirs), (grid[:, ::-1], dirs[[0, 1, 3, 2]])]:
             order = np.arange(32)
             order[:16] = cells.ravel()
             order[22:26] = 22 + actions
             order[26:30] = 26 + actions
             out.append(order)
         grid = np.rot90(grid)
-        dirs = dirs[[3,2,0,1]]
+        dirs = dirs[[3, 2, 0, 1]]
     return np.stack(out)
 
 
@@ -94,8 +119,9 @@ def read(path):
     return rows
 
 
-def save(params, path):
-    weights = {str(i): np.asarray(w) for i,w in enumerate(params)}
+def save(model, path):
+    weights = {str(i): np.asarray(w) for i, w in enumerate(model.weights)}
+    weights["normalize"] = np.array(model.normalize)
     if not all(np.isfinite(w).all() for w in weights.values()):
         raise ValueError("nonfinite model")
     tmp = path.with_suffix(".tmp.npz")
@@ -105,66 +131,109 @@ def save(params, path):
 
 def load(path):
     with np.load(path, allow_pickle=False) as f:
-        return [mx.array(f[str(i)]) for i in range(len(f.files))]
+        arrays = [f[str(i)] for i in range(len(f.files) - int("normalize" in f))]
+        if not all(np.isfinite(a).all() for a in arrays):
+            raise ValueError(f"invalid checkpoint {path}")
+        return Model(
+            [mx.array(a, mx.float32) for a in arrays], bool(f.get("normalize", False))
+        )
 
 
-def fit(params, sources, steps, seed, lr, batch=2048):
+def fit(model, sources, steps, seed, lr, batch=2048):
     # Sample a fixed mixture from disk-backed trajectories. Sample uniform
     # positions inside each source. Reset Adam at generation boundaries.
     rng = np.random.default_rng(seed)
+    params = model.weights
+    normalize = mx.array(model.normalize)
     first = [mx.zeros_like(p) for p in params]
     second = [mx.zeros_like(p) for p in params]
-    replay = [(read(path), fraction) for path,fraction in sources]
-    counts = [int(batch*f) for _,f in replay]
+    replay = [(read(path), fraction) for path, fraction in sources]
+    counts = [int(batch * f) for _, f in replay]
     counts[0] += batch - sum(counts)
     assert min(counts) > 0
     permutations = symmetries()
     start = time.monotonic()
-    for step in range(1, steps+1):
-        data = np.concatenate([pool[rng.integers(len(pool),size=n)]
-                               for (pool,_), n in zip(replay,counts)])
+    for step in range(1, steps + 1):
+        data = np.concatenate(
+            [
+                pool[rng.integers(len(pool), size=n)]
+                for (pool, _), n in zip(replay, counts)
+            ]
+        )
         # Retain the original orientation in half the batches.
         if rng.integers(2):
             data = data[:, permutations[rng.integers(8)]]
-        scale = lr * (1-.999**step)**.5/(1-.9**step) * (1-.8*step/steps)
-        params,first,second,cost = update(params,first,second,mx.array(data),mx.array(scale,mx.float32))
-        mx.eval(params,first,second,cost)
-        if not np.isfinite(cost.item()):
-            raise FloatingPointError(f"nonfinite loss at step {step}")
-        if step in (1,steps) or step % 500 == 0:
-            print(f"step={step}/{steps} samples={step*batch} loss={cost.item():.5f} "
-                  f"elapsed={time.monotonic()-start:.1f}s",flush=True)
-    return params
+        scale = (
+            lr * (1 - 0.999**step) ** 0.5 / (1 - 0.9**step) * (1 - 0.8 * step / steps)
+        )
+        params, first, second, cost, grad_norm = update(
+            params,
+            first,
+            second,
+            mx.array(data),
+            mx.array(scale, mx.float32),
+            normalize,
+        )
+        mx.eval(params, first, second, cost, grad_norm)
+        if not np.isfinite(cost.item()) or not np.isfinite(grad_norm.item()):
+            raise FloatingPointError(
+                f"step {step}: loss={cost.item()} gradient norm={grad_norm.item()}"
+            )
+        if step in (1, steps) or step % 500 == 0:
+            print(
+                f"step={step}/{steps} samples={step * batch} loss={cost.item():.5f} grad_norm={grad_norm.item():.4f} "
+                f"elapsed={time.monotonic() - start:.1f}s",
+                flush=True,
+            )
+    return Model(params, model.normalize)
 
 
 def bootstrap(args):
     args.output.mkdir()
-    params = initialize(args.seed)
-    print(f"device={mx.default_device()} parameters={sum(p.size for p in params)}",flush=True)
+    params = initialize(args.seed, normalize=args.normalize_prior)
+    print(
+        f"device={mx.default_device()} parameters={sum(p.size for p in params.weights)}",
+        flush=True,
+    )
     for stage in range(args.stages):
-        params = fit(params, [(args.expert,1.)],args.steps,args.seed+stage,
-                     .0007/(stage+1))
-        save(params,args.output / f"bootstrap-{stage+1:02}.npz")
-
+        params = fit(
+            params,
+            [(args.expert, 1.0)],
+            args.steps,
+            args.seed + stage,
+            0.0007 / (stage + 1),
+        )
+        save(params, args.output / f"bootstrap-{stage + 1:02}.npz")
 
 
 @mx.compile
-def predict(params, x):
-    logits, outcomes = forward(params, x, mx.float16)
+def predict(params, x, normalize):
+    logits, outcomes = forward(params, x, normalize)
     p = mx.sigmoid(outcomes)
     # Keep the final merge as the dominant objective. The other outcomes
     # distinguish states while wins from a normal deal are still rare.
-    v = .55*p[:, 6] + .25*p[:, :6].mean(axis=1) + .20*p[:, 7]
+    v = 0.55 * p[:, 6] + 0.25 * p[:, :6].mean(axis=1) + 0.20 * p[:, 7]
     return mx.concatenate([mx.softmax(logits, axis=1), v[:, None]], axis=1)
 
 
 def play(params, path, seed, games, simulations, batch, practice=None, explore=False):
     import subprocess
+
     if path.exists():
         raise FileExistsError(path)
     tmp = path.with_suffix(".partial")
-    cmd = ["target/release/zero_search", tmp, "--games", str(games),
-           "--seed", str(seed), "--simulations", str(simulations), "--batch", str(batch)]
+    cmd = [
+        "target/release/zero_search",
+        tmp,
+        "--games",
+        str(games),
+        "--seed",
+        str(seed),
+        "--simulations",
+        str(simulations),
+        "--batch",
+        str(batch),
+    ]
     if practice is not None:
         cmd.extend(["--practice", str(practice)])
     if explore:
@@ -183,24 +252,38 @@ def play(params, path, seed, games, simulations, batch, practice=None, explore=F
                 raise RuntimeError("oversize leaf batch")
             inputs = np.frombuffer(rust.stdout.read(n * 26 * 4), "<f4").reshape(n, 26)
             # Limit graph specializations as games finish at different times.
-            padded = np.zeros((1 << max(5, (n-1).bit_length()), 26), dtype="f")
+            padded = np.zeros((1 << max(5, (n - 1).bit_length()), 26), dtype="f")
             padded[:n] = inputs
-            y = predict(params, mx.array(padded))
-            rust.stdin.write(np.asarray(y)[:n].tobytes())
+            y = predict(params.weights, mx.array(padded), mx.array(params.normalize))
+            reply = np.asarray(y)[:n]
+            if not np.isfinite(reply).all():
+                raise FloatingPointError(f"nonfinite inference at batch {calls}")
+            rust.stdin.write(reply.tobytes())
             rust.stdin.flush()
             calls += 1
             leaves += n
         if rust.wait():
             raise RuntimeError("search failed")
-    tmp.replace(path)
-    rows = read(path)
+    rows = read(tmp)
     ends = rows[rows[:, 31] == 1, 30]
     if len(ends) != games:
         raise RuntimeError("episode count mismatch")
+    tmp.replace(path)
     hits = [int(np.sum(ends >= rank)) for rank in range(12, 16)]
-    result = dict(path=str(path), seed=seed, games=games, practice=practice,
-                  simulations=simulations, positions=len(rows), reached=hits,
-                  wins=hits[-1], calls=calls, leaves=leaves, seconds=round(time.monotonic()-start, 2))
+    result = {
+        "path": str(path),
+        "seed": seed,
+        "games": games,
+        "practice": practice,
+        "simulations": simulations,
+        "positions": len(rows),
+        "reached": hits,
+        "wins": hits[-1],
+        "win_rate": hits[-1] / games,
+        "calls": calls,
+        "leaves": leaves,
+        "seconds": round(time.monotonic() - start, 2),
+    }
     print(json.dumps(result), flush=True)
     return result
 
@@ -216,17 +299,22 @@ def train(args):
     # One committed state per generation. Current and previous two
     # generations stay in the training distribution along with the expert.
     directory = args.output
-    settings = {k:str(v) for k,v in vars(args).items()
-                if k not in ("run", "output", "rounds", "resume")}
+    settings = {
+        k: str(v)
+        for k, v in vars(args).items()
+        if k not in ("run", "output", "rounds", "resume")
+    }
     manifest = directory / "settings.json"
     if args.resume:
         if json.loads(manifest.read_text()) != settings:
-            raise ValueError("resume requires the same input files, seeds and search settings")
+            raise ValueError(
+                "resume requires the same input files, seeds and search settings"
+            )
     else:
         directory.mkdir()
         manifest.write_text(json.dumps(settings, indent=2))
     params = load(args.model)
-    for i in range(1, args.rounds+1):
+    for i in range(1, args.rounds + 1):
         gen = directory / f"gen-{i:03}"
         gen.mkdir(exist_ok=True)
         state = gen / "metrics.json"
@@ -234,47 +322,144 @@ def train(args):
         if state.exists():
             params = load(model)
             continue
-        seed = args.seed + (i-1)*(args.games + args.practice_games)
+        seed = args.seed + (i - 1) * (args.games + args.practice_games)
         print(f"generation={i} seed={seed}", flush=True)
-        def sample(name, players, start, games, sims, level=None, explore=True):
+
+        def sample(
+            name, players, start, games, sims, level=None, explore=True, *, gen=gen
+        ):
             path = gen / (name + ".bin")
             if args.resume and path.exists() and explore:
                 rows = read(path)
-                ends = rows[rows[:,31]==1,30]
-                if len(ends)!=games:
+                ends = rows[rows[:, 31] == 1, 30]
+                if len(ends) != games:
                     raise ValueError(f"incomplete replay at {path}")
-                hits = [int(np.sum(ends>=r)) for r in range(12,16)]
-                return dict(path=str(path), seed=start, games=games, practice=level,
-                            simulations=sims, positions=len(rows), reached=hits, wins=hits[-1])
+                hits = [int(np.sum(ends >= r)) for r in range(12, 16)]
+                return {
+                    "path": str(path),
+                    "seed": start,
+                    "games": games,
+                    "practice": level,
+                    "simulations": sims,
+                    "positions": len(rows),
+                    "reached": hits,
+                    "wins": hits[-1],
+                }
             if args.resume:
                 path.with_suffix(".partial").unlink(missing_ok=True)
                 if not explore:
                     path.unlink(missing_ok=True)
-            return play(players,path,start,games,sims,args.batch,level,explore)
+            return play(players, path, start, games, sims, args.batch, level, explore)
 
-        normal = sample("self",params,seed,args.games,args.simulations)
-        practice = sample("practice",params,seed+args.games,args.practice_games,
-                          args.simulations,min(5, i))
-        history = [directory / f"gen-{j:03}" for j in range(max(1,i-2),i+1)]
-        sources = [(args.expert, .40)]
+        normal = sample("self", params, seed, args.games, args.simulations)
+        practice = sample(
+            "practice",
+            params,
+            seed + args.games,
+            args.practice_games,
+            args.simulations,
+            min(5, i),
+        )
+        history = [directory / f"gen-{j:03}" for j in range(max(1, i - 2), i + 1)]
+        sources = [(args.expert, 0.40)]
         for folder in history:
-            sources.extend([(folder/"self.bin",.46/len(history)),
-                            (folder/"practice.bin",.14/len(history))])
-        candidate = fit(params,sources,args.steps,seed,.00022 / i**.5)
-        save(candidate,model)
-        validation = sample("validation",candidate,args.validation_seed,
-                            args.validation_games,args.validation_sims,None,False)
-        metrics = dict(generation=i, self_play=normal, curriculum=practice, validation=validation)
+            sources.extend(
+                [
+                    (folder / "self.bin", 0.46 / len(history)),
+                    (folder / "practice.bin", 0.14 / len(history)),
+                ]
+            )
+        candidate = fit(params, sources, args.steps, seed, 0.00022 / i**0.5)
+        save(candidate, model)
+        validation = sample(
+            "validation",
+            candidate,
+            args.validation_seed,
+            args.validation_games,
+            args.validation_sims,
+            None,
+            False,
+        )
+        metrics = {
+            "generation": i,
+            "self_play": normal,
+            "curriculum": practice,
+            "validation": validation,
+        }
         tmp = state.with_suffix(".tmp")
-        tmp.write_text(json.dumps(metrics,indent=2))
+        tmp.write_text(json.dumps(metrics, indent=2))
         tmp.replace(state)
         params = candidate
         # Pick by normal-start wins first, then harder milestones. Never
         # select on curriculum scores. Keep learning from the latest weights.
-        results = [json.loads(p.read_text()) for p in sorted(directory.glob("gen-*/metrics.json"))]
-        best = max(results,key=lambda r: tuple(reversed(r["validation"]["reached"])))
-        (directory/"best.txt").write_text(f'gen-{best["generation"]:03}/model.npz\n')
-        print(f'best generation={best["generation"]}',flush=True)
+        results = [
+            json.loads(p.read_text())
+            for p in sorted(directory.glob("gen-*/metrics.json"))
+        ]
+        best = max(results, key=lambda r: tuple(reversed(r["validation"]["reached"])))
+        (directory / "best.txt").write_text(f"gen-{best['generation']:03}/model.npz\n")
+        print(f"best generation={best['generation']}", flush=True)
+
+
+def diagnose(args):
+    """Measure model and prior on the same positions, excluding illegal actions."""
+    rows = read(args.replay)
+    ids = np.random.default_rng(0).choice(
+        len(rows), min(65536, len(rows)), replace=False
+    )
+    rows = rows[ids]
+    params = load(args.model)
+    pred = []
+    for i in range(0, len(rows), 2048):
+        logits, values = forward(
+            params.weights, mx.array(rows[i : i + 2048]), mx.array(params.normalize)
+        )
+        pred.append(np.asarray(mx.concatenate([logits, mx.sigmoid(values)], axis=1)))
+    predictions = np.concatenate(pred)
+    prior = np.asarray(prior_logits(mx.array(rows), mx.array(params.normalize)))
+    legal = prior > -1000
+    logits = predictions[:, :4]
+    residual = logits - prior
+
+    def centered(score):
+        mean = (score * legal).sum(axis=1, keepdims=True) / legal.sum(
+            axis=1, keepdims=True
+        )
+        return float(np.std((score - mean)[legal]))
+
+    def accuracy(score):
+        return float(
+            np.mean(
+                np.where(legal, score, -np.inf).argmax(axis=1)
+                == rows[:, 26:30].argmax(axis=1)
+            )
+        )
+
+    def stats(a):
+        return np.round(a.astype(float), 5).tolist()
+
+    print(
+        json.dumps(
+            {
+                "rows": len(rows),
+                "counter_min": stats(rows[:, 17:22].min(axis=0)),
+                "counter_max": stats(rows[:, 17:22].max(axis=0)),
+                "prior_std": centered(prior),
+                "correction_std": centered(residual),
+                "prior_agreement": accuracy(prior),
+                "correction_agreement": accuracy(residual),
+                "policy_agreement": accuracy(logits),
+                "changed": float(
+                    np.mean(prior.argmax(axis=1) != logits.argmax(axis=1))
+                ),
+                "mean_predictions": stats(predictions[:, 4:11].mean(axis=0)),
+                "observed": stats((rows[:, 30:31] >= np.arange(9, 16)).mean(axis=0)),
+                "win_range": stats(np.percentile(predictions[:, 10], [0, 50, 99, 100])),
+                "finite": bool(np.isfinite(predictions).all()),
+            },
+            indent=2,
+        )
+    )
 
 
 def main():
@@ -286,6 +471,7 @@ def main():
     boot.add_argument("--seed", type=int, default=7)
     boot.add_argument("--stages", type=positive, default=3)
     boot.add_argument("--steps", type=positive, default=3000)
+    boot.add_argument("--normalize-prior", action="store_true")
     boot.set_defaults(run=bootstrap)
     test = commands.add_parser("evaluate")
     test.add_argument("model", type=Path)
@@ -295,8 +481,11 @@ def main():
     test.add_argument("--batch", type=positive, default=1024)
     test.add_argument("--simulations", type=int, default=8)
     test.add_argument("--practice", type=int, choices=range(6))
-    test.set_defaults(run=lambda a: play(load(a.model), a.output, a.seed, a.games,
-                                         a.simulations, a.batch, a.practice))
+    test.set_defaults(
+        run=lambda a: play(
+            load(a.model), a.output, a.seed, a.games, a.simulations, a.batch, a.practice
+        )
+    )
     learn = commands.add_parser("train")
     learn.add_argument("model", type=Path)
     learn.add_argument("expert", type=Path)
@@ -306,17 +495,26 @@ def main():
     learn.add_argument("--games", type=positive, default=2048)
     learn.add_argument("--practice-games", type=positive, default=1024)
     learn.add_argument("--seed", type=int, default=200000)
-    learn.add_argument("--validation-seed",type=int,default=500000)
-    learn.add_argument("--validation-games",type=positive,default=512)
-    learn.add_argument("--validation-sims",type=int,default=0)
-    learn.add_argument("--batch",type=positive,default=2048)
-    learn.add_argument("--simulations",type=positive,default=8)
-    learn.add_argument("--resume",action="store_true")
+    learn.add_argument("--validation-seed", type=int, default=500000)
+    learn.add_argument("--validation-games", type=positive, default=512)
+    learn.add_argument("--validation-sims", type=int, default=0)
+    learn.add_argument("--batch", type=positive, default=2048)
+    learn.add_argument("--simulations", type=positive, default=8)
+    learn.add_argument("--resume", action="store_true")
     learn.set_defaults(run=train)
+    audit = commands.add_parser("diagnose")
+    audit.add_argument("model", type=Path)
+    audit.add_argument("replay", type=Path)
+    audit.set_defaults(run=diagnose)
     args = parser.parse_args()
+    if getattr(args, "simulations", 0) < 0 or getattr(args, "validation_sims", 0) < 0:
+        parser.error("simulation count must be non-negative")
     if args.run == train:
-        end = args.seed + args.rounds * (args.games+args.practice_games)
-        if args.seed < args.validation_seed + args.validation_games and args.validation_seed < end:
+        end = args.seed + args.rounds * (args.games + args.practice_games)
+        if (
+            args.seed < args.validation_seed + args.validation_games
+            and args.validation_seed < end
+        ):
             parser.error("training and validation seeds overlap")
     print(f"device={mx.default_device()}", flush=True)
     args.run(args)
