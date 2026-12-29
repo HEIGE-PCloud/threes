@@ -1,11 +1,8 @@
 use super::*;
-use crate::{
-    BoardStatus, Direction, Game, Hint, Start,
-    agents::{Agent, ExpectimaxAgent, ExpectimaxConfig},
-};
+use crate::{BoardStatus, Game, Start};
 use rand::seq::SliceRandom;
 use rayon::prelude::*;
-use std::{num::NonZeroUsize, sync::Arc};
+use std::num::NonZeroUsize;
 
 /// A snapshot from the teacher's trajectory. The policy sees the pending
 /// hint. Risk is learned on the actual spawned board, before the next hint.
@@ -170,10 +167,7 @@ pub fn improve(
         cache: depth.get() >= 3,
         ..Default::default()
     };
-    let teacher = Arc::new(PolicyValue {
-        network: model.network.clone(),
-        risk_weight: model.risk_weight,
-    });
+    let teacher = Arc::new(model.clone());
     let mut examples: Vec<_> = (0..games.get())
         .into_par_iter()
         .map(|i| play(seed.wrapping_add(i as u64), &config, teacher.clone()))

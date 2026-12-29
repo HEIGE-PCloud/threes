@@ -14,7 +14,24 @@ fn training_can_resume_exactly_and_play_a_seeded_batch() {
             .unwrap();
         assert!(output.status.success(), "{:?}", output);
     };
-    train("run", &["--rounds", "2"]);
+    train("run", &["--rounds", "2", "--validation-games", "2"]);
+    let overlap = Command::new(env!("CARGO_BIN_EXE_train"))
+        .current_dir(&root)
+        .args([
+            "overlap",
+            "--games",
+            "2",
+            "--rounds",
+            "2",
+            "--validation-games",
+            "1",
+            "--validation-seed",
+            "3",
+        ])
+        .output()
+        .unwrap();
+    assert!(!overlap.status.success());
+    assert!(!root.join("overlap").exists());
     train(
         "resume",
         &[
@@ -28,6 +45,8 @@ fn training_can_resume_exactly_and_play_a_seeded_batch() {
     );
     let first = fs::read(root.join("run/round-001.bin")).unwrap();
     let second = fs::read(root.join("run/round-002.bin")).unwrap();
+    let best = fs::read(root.join("run/best.bin")).unwrap();
+    assert!(first == best || second == best);
     assert_ne!(first, second);
     assert_eq!(second, fs::read(root.join("resume/round-001.bin")).unwrap());
     let output = Command::new(env!("CARGO_BIN_EXE_evaluate"))

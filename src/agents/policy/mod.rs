@@ -2,13 +2,13 @@
 //! over the legal spawns of each swipe before applying the policy softmax.
 //! The second head predicts discounted risk of losing from the spawned board.
 mod train;
-use super::{CardCounter, LeafEvaluator, greedy::layout};
-use crate::Board;
+use super::{Agent, CardCounter, ExpectimaxAgent, ExpectimaxConfig, LeafEvaluator, greedy::layout};
+use crate::{Board, Direction, Hint};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
-use std::{io, path::Path};
+use std::{io, path::Path, sync::Arc};
 pub use train::{Fit, improve};
 
-const INPUTS: usize = 40;
+const INPUTS: usize = 72;
 const WIDTH: usize = 32;
 const POLICY: usize = INPUTS;
 const RISK: usize = INPUTS + 1;
@@ -37,6 +37,67 @@ fn encode(board: Board, counter: Option<CardCounter>) -> Input {
     x[37] = largest as f32 / 10.;
     x[38] = (x[34] - x[35]).abs();
     x[39] = 1.; // hidden bias
+    // Keep large tiles connected and model which parts of the board are
+    // still mobile. Distinguish edge lanes from interior lanes.
+    let ranks: [u8; 16] =
+        std::array::from_fn(|i| board.cell((i / 4, i % 4)).map_or(0, |b| b as u8 + 1));
+    let mut top = [0u8; 3];
+    for &rank in &ranks {
+        let mut carry = rank;
+        for slot in &mut top {
+            if carry > *slot {
+                std::mem::swap(slot, &mut carry);
+            }
+        }
+    }
+    for (i, &a) in ranks.iter().enumerate() {
+        for (axis, step) in [1, 4].into_iter().enumerate() {
+            let pos = if axis == 0 { i % 4 } else { i / 4 };
+            let lane = if axis == 0 { i / 4 } else { i % 4 };
+            if a == 0 {
+                x[40 + lane] += 0.25;
+            }
+            if pos == 3 {
+                continue;
+            }
+            let b = ranks[i + step];
+            let compatible = |a: u8, b: u8| (a + b == 3 && a > 0 && b > 0) || (a >= 3 && a == b);
+            if compatible(a, b) {
+                x[44 + lane] += 0.5;
+                x[48 + pos] += 0.5;
+                if a >= 6 {
+                    x[51] += 0.5;
+                }
+            }
+            if a != 0 && b != 0 {
+                if a.abs_diff(b) == 1 && a.min(b) >= 3 {
+                    x[52 + lane] += 0.5;
+                }
+                if a.max(b) == top[0] && a.min(b) == top[1] {
+                    x[56] += 1.;
+                }
+                if a.max(b) == top[1] && a.min(b) == top[2] {
+                    x[57] += 1.;
+                }
+                if b > a && b >= 5 {
+                    x[58 + lane] += 0.5;
+                }
+            }
+            if pos < 2 && compatible(a, ranks[i + 2 * step]) {
+                if b == 0 {
+                    x[62 + lane] += 0.5;
+                } else if b > a.max(2) {
+                    x[66] += 0.5;
+                } else {
+                    x[67] += 0.5;
+                }
+            }
+        }
+    }
+    x[68] = f32::from(ranks[0] == top[0]);
+    x[69] = f32::from(ranks[1] == top[1] || ranks[4] == top[1]);
+    x[70] = f32::from(top[0] - top[1]) / 4.;
+    x[71] = f32::from(top[1] - top[2]) / 4.;
     x
 }
 
@@ -60,7 +121,7 @@ fn dot(a: &Row, b: &Row) -> f32 {
 }
 
 impl Network {
-    /// Zero output weights give the existing Balanced policy before training.
+    /// Start with Balanced logits and a constant loss estimate.
     pub fn new(seed: u64) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let mut weights = [[0.; WIDTH]; ROWS];
@@ -90,7 +151,7 @@ impl Network {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let mut bytes = b"THREES01".to_vec();
+        let mut bytes = b"THREES02".to_vec();
         for &w in self.weights.iter().flatten() {
             if !w.is_finite() {
                 return Err(io::Error::other("nonfinite network weight"));
@@ -102,7 +163,7 @@ impl Network {
 
     pub fn load(path: &Path) -> io::Result<Self> {
         let bytes = std::fs::read(path)?;
-        if !bytes.starts_with(b"THREES01") || bytes.len() != 8 + ROWS * WIDTH * 4 {
+        if !bytes.starts_with(b"THREES02") || bytes.len() != 8 + ROWS * WIDTH * 4 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "wrong network version or size",
@@ -126,6 +187,7 @@ impl Network {
     }
 }
 
+#[derive(Clone)]
 /// At depth one and risk_weight zero, argmax is exactly the distilled policy.
 pub struct PolicyValue {
     pub network: Network,
@@ -148,4 +210,17 @@ pub fn parse_risk(s: &str) -> Result<f32, String> {
         .ok()
         .filter(|x| x.is_finite() && *x >= 0.)
         .ok_or_else(|| "expected a finite non-negative risk weight".into())
+}
+
+/// Agent adapter for reproducible evaluation with shared weights.
+pub struct Learned(ExpectimaxAgent);
+
+impl Agent for Learned {
+    type Config = (ExpectimaxConfig, Arc<PolicyValue>);
+    fn new(_: u64, (search, evaluator): &Self::Config) -> Self {
+        Self(ExpectimaxAgent::with_evaluator(search, evaluator.clone()))
+    }
+    fn act(&mut self, board: Board, hint: Hint) -> Direction {
+        self.0.act(board, hint)
+    }
 }

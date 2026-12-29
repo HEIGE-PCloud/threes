@@ -39,6 +39,14 @@ struct Iphone {
     /// Evaluate the board after the last spawn.
     #[arg(long, value_enum, default_value_t = ExpectimaxConfig::default().heuristic)]
     heuristic: Heuristic,
+
+    /// Search with a network produced by train.
+    #[arg(long, conflicts_with = "heuristic")]
+    model: Option<std::path::PathBuf>,
+
+    /// Penalty for predicted discounted losses.
+    #[arg(long, requires="model", value_parser=threes::agents::policy::parse_risk, default_value_t=8.0)]
+    risk_weight: f32,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -56,7 +64,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             heuristic: args.heuristic,
             count_cards: true,
         };
-        let agent = ExpectimaxAgent::new(0, &config);
+        let agent = if let Some(path) = args.model {
+            use threes::agents::policy::{Network, PolicyValue};
+            let evaluator = PolicyValue {
+                network: Network::load(&path)?,
+                risk_weight: args.risk_weight,
+            };
+            ExpectimaxAgent::with_evaluator(&config, std::sync::Arc::new(evaluator))
+        } else {
+            ExpectimaxAgent::new(0, &config)
+        };
         threes::terminal::watch(
             || {
                 let frame = threes::capture::iphone_window()?;

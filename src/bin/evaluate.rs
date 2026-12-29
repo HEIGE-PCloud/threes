@@ -1,16 +1,11 @@
+use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use std::{num::NonZeroUsize, path::PathBuf, sync::Arc};
 use threes::{
-    Board, Direction, Hint,
-    agents::{
-        Agent,
-        policy::{Network, PolicyValue},
-    },
-};
-
-use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
-use threes::{
     Start,
-    agents::{ExpectimaxAgent, ExpectimaxConfig, GreedyAgent, GreedyConfig, RandomAgent},
+    agents::{
+        ExpectimaxAgent, ExpectimaxConfig, GreedyAgent, GreedyConfig, RandomAgent,
+        policy::{Learned, Network, PolicyValue},
+    },
     evaluation::evaluate_batch,
 };
 
@@ -46,23 +41,11 @@ enum AgentCommand {
     Learned {
         #[arg(conflicts_with = "heuristic")]
         model: PathBuf,
-        #[arg(long, value_parser = threes::agents::policy::parse_risk, default_value_t = 16.0)]
+        #[arg(long, value_parser = threes::agents::policy::parse_risk, default_value_t = 8.0)]
         risk_weight: f32,
         #[command(flatten)]
         search: ExpectimaxConfig,
     },
-}
-
-struct Learned(ExpectimaxAgent);
-
-impl Agent for Learned {
-    type Config = (ExpectimaxConfig, Arc<PolicyValue>);
-    fn new(_: u64, (search, evaluator): &Self::Config) -> Self {
-        Self(ExpectimaxAgent::with_evaluator(search, evaluator.clone()))
-    }
-    fn act(&mut self, board: Board, hint: Hint) -> Direction {
-        self.0.act(board, hint)
-    }
 }
 
 fn main() -> std::io::Result<()> {

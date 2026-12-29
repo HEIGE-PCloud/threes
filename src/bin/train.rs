@@ -1,6 +1,14 @@
 use clap::Parser;
+use std::sync::Arc;
 use std::{io, num::NonZeroUsize, path::PathBuf, time::Instant};
-use threes::agents::policy::{Network, PolicyValue, improve};
+use threes::{
+    Block, Start,
+    agents::{
+        ExpectimaxConfig,
+        policy::{Learned, Network, PolicyValue, improve},
+    },
+    evaluation::evaluate_batch,
+};
 
 /// Distill counted Expectimax into a policy, then search with the new network.
 #[derive(Parser)]
@@ -23,12 +31,31 @@ struct Train {
     /// Passes over each new generation.
     #[arg(long, default_value = "2")]
     epochs: NonZeroUsize,
-    #[arg(long, value_parser = threes::agents::policy::parse_risk, default_value_t = 16.0)]
+    #[arg(long, value_parser = threes::agents::policy::parse_risk, default_value_t = 8.0)]
     risk_weight: f32,
+    /// Compare checkpoints on fixed, disjoint seeds and save best.bin by mean score.
+    #[arg(long)]
+    validation_games: Option<NonZeroUsize>,
+    #[arg(long, default_value_t = 500000)]
+    validation_seed: u64,
+    /// Validation swipes. Defaults to the teacher depth.
+    #[arg(long)]
+    validation_depth: Option<NonZeroUsize>,
 }
 
 fn main() -> io::Result<()> {
     let args = Train::parse();
+    if let Some(n) = args.validation_games {
+        let train_len = args.games.get() as u128 * args.rounds.get() as u128;
+        if (args.validation_seed.wrapping_sub(args.seed) as u128) < train_len
+            || args.seed.wrapping_sub(args.validation_seed) < n.get() as u64
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "training and validation seeds overlap",
+            ));
+        }
+    }
     let network = match args.resume {
         Some(path) => Network::load(&path)?,
         None => Network::new(args.seed),
@@ -39,6 +66,7 @@ fn main() -> io::Result<()> {
     };
     std::fs::create_dir(&args.output)?;
     let mut seed = args.seed;
+    let mut best = f64::NEG_INFINITY;
     for round in 1..=args.rounds.get() {
         let start = Instant::now();
         let fit = improve(&mut model, seed, args.games, args.depth, args.epochs);
@@ -55,6 +83,42 @@ fn main() -> io::Result<()> {
             fit.risk_mse,
             start.elapsed().as_secs_f32()
         );
+        if let Some(games) = args.validation_games {
+            let depth = args.validation_depth.unwrap_or(args.depth);
+            let config = ExpectimaxConfig {
+                depth,
+                count_cards: true,
+                cache: depth.get() >= 3,
+                ..Default::default()
+            };
+            let summary = evaluate_batch::<Learned>(
+                games,
+                args.validation_seed,
+                Start::Normal,
+                &(config, Arc::new(model.clone())),
+            );
+            let reached = |tile| {
+                summary
+                    .largest_blocks
+                    .range(tile..)
+                    .map(|(_, count)| count)
+                    .sum::<usize>()
+            };
+            let score = summary.scores.mean;
+            let improved = score > best;
+            if improved {
+                best = score;
+                let temp = args.output.join("best.tmp");
+                std::fs::copy(&checkpoint, &temp)?;
+                std::fs::rename(temp, args.output.join("best.bin"))?;
+            }
+            println!(
+                "validation round={round} mean={score:.2} games={games} reached_1536={} reached_3072={} reached_6144={} best={improved}",
+                reached(Block::B1536),
+                reached(Block::B3072),
+                reached(Block::B6144)
+            );
+        }
     }
     Ok(())
 }
