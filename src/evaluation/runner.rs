@@ -1,6 +1,8 @@
+use super::{EvaluationSummary, summarize};
 use crate::agents::Agent;
 use crate::game::{Block, Game, Start};
 use rayon::prelude::*;
+use std::num::NonZeroUsize;
 
 /// The starting conditions and outcome of one complete game.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,4 +84,24 @@ where
     seeds
         .into_par_iter()
         .map(move |(game_seed, agent_seed)| play_episode::<A>(game_seed, agent_seed, start, config))
+}
+
+/// Evaluate consecutive game seeds in parallel, using the next range for agent seeds.
+/// Both ranges wrap at u64::MAX, so every starting seed is valid.
+pub fn evaluate_batch<A: Agent>(
+    games: NonZeroUsize,
+    seed: u64,
+    start: Start,
+    config: &A::Config,
+) -> EvaluationSummary
+where
+    A::Config: Sync,
+{
+    let games = games.get();
+    let seeds = (0..games).into_par_iter().map(|i| {
+        let game_seed = seed.wrapping_add(i as u64);
+        (game_seed, game_seed.wrapping_add(games as u64))
+    });
+    let results: Vec<_> = evaluate_parallel::<A>(seeds, start, config).collect();
+    summarize(&results).expect("a nonzero number of games produces a summary")
 }

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 use super::EpisodeResult;
 use crate::game::Block;
@@ -70,4 +70,47 @@ pub fn summarize(results: &[EpisodeResult]) -> Option<EvaluationSummary> {
         moves,
         largest_blocks,
     })
+}
+
+impl fmt::Display for EvaluationSummary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let scores = self.scores;
+        let moves = self.moves;
+        writeln!(f, "{:12} {:>12} {:>12}", "", "Score", "Moves")?;
+        for (label, score, count) in [
+            ("Mean", scores.mean, moves.mean),
+            ("Std dev", scores.std_dev, moves.std_dev),
+            ("Min", scores.min, moves.min),
+            ("P10", scores.p10, moves.p10),
+            ("Median", scores.median, moves.median),
+            ("P90", scores.p90, moves.p90),
+            ("Max", scores.max, moves.max),
+        ] {
+            writeln!(f, "{label:12} {score:12.2} {count:12.2}")?;
+        }
+
+        writeln!(f, "\nLargest block distribution")?;
+        writeln!(
+            f,
+            "{:>6} {:>10} {:>10} {:>10}",
+            "Block", "Count", "Exact", "At least"
+        )?;
+        // Keep enough digits to show even a single occurrence in a large batch.
+        let precision = ((self.episodes as f64).log10().ceil() as usize)
+            .saturating_sub(2)
+            .max(2);
+        let percent = |count: usize| 100.0 * count as f64 / self.episodes as f64;
+        let mut reached = self.episodes;
+        for (block, &count) in &self.largest_blocks {
+            writeln!(
+                f,
+                "{:6} {count:10} {:9.precision$}% {:9.precision$}%",
+                block.value(),
+                percent(count),
+                percent(reached)
+            )?;
+            reached -= count;
+        }
+        Ok(())
+    }
 }

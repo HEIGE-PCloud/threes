@@ -1,12 +1,11 @@
 use std::num::NonZeroUsize;
-use std::process::Command;
 
 use rayon::prelude::*;
 use threes::{
     Block, Direction, Game, Hint, Start,
     agents::{Agent, ExpectimaxAgent, ExpectimaxConfig, GreedyAgent, GreedyConfig, Heuristic},
     board,
-    evaluation::{evaluate, evaluate_parallel, play_episode},
+    evaluation::{evaluate, evaluate_parallel},
 };
 
 #[test]
@@ -102,46 +101,4 @@ fn depth_two_evaluation_is_reproducible_across_workers() {
     let parallel: Vec<_> =
         evaluate_parallel::<ExpectimaxAgent>(seeds, Start::Normal, &config).collect();
     assert_eq!(serial, parallel);
-}
-
-#[test]
-fn cli_applies_depth_and_heuristic_and_rejects_zero_depth() {
-    let cli = env!("CARGO_BIN_EXE_evaluate");
-    let output = Command::new(cli)
-        .args([
-            "--games",
-            "1",
-            "expectimax",
-            "--depth",
-            "1",
-            "--heuristic",
-            "empty-cells",
-            "--count-cards",
-            "--seed",
-            "42",
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let report = String::from_utf8(output.stdout).unwrap();
-    assert!(report.contains("Count cards true"));
-    let config = ExpectimaxConfig {
-        depth: NonZeroUsize::MIN,
-        heuristic: Heuristic::EmptyCells,
-        count_cards: true,
-    };
-    let result = play_episode::<ExpectimaxAgent>(42, 43, Start::Normal, &config);
-    let mean = report
-        .lines()
-        .find(|line| line.starts_with("Mean"))
-        .unwrap();
-    assert_eq!(
-        mean.split_whitespace().collect::<Vec<_>>().join(" "),
-        format!("Mean {}.00 {}.00", result.score, result.moves)
-    );
-    let invalid = Command::new(cli)
-        .args(["expectimax", "--depth", "0", "--games", "1"])
-        .output()
-        .unwrap();
-    assert_eq!(invalid.status.code(), Some(2));
 }

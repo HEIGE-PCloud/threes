@@ -1,8 +1,14 @@
 use screencapturekit::{
-    prelude::*, screenshot_manager::SCScreenshotManager, shareable_content::SCShareableContentInfo,
+    prelude::*,
+    screenshot_manager::{CGImageExt, SCScreenshotManager},
+    shareable_content::SCShareableContentInfo,
 };
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// Capture one iPhone Mirroring frame without writing it to disk.
+/// Call from the main thread with screen recording access.
+pub fn iphone_window() -> Result<image::RgbaImage, Box<dyn std::error::Error>> {
+    // SAFETY: The bridge queries CGMainDisplayID without arguments. This initializes
+    // CoreGraphics before building a window filter in a command-line process.
     unsafe { screencapturekit::ffi::sc_initialize_core_graphics() };
     let content = SCShareableContent::get()?;
 
@@ -26,7 +32,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_shows_cursor(false)
         .with_ignores_shadows_single_window(true)?;
 
-    let image = SCScreenshotManager::capture_image(&filter, &config)?;
-    image.save_png("target/iphone.png")?;
-    Ok(())
+    let frame = SCScreenshotManager::capture_image(&filter, &config)?;
+    image::RgbaImage::from_raw(
+        frame.width().try_into()?,
+        frame.height().try_into()?,
+        frame.rgba_data()?,
+    )
+    .ok_or_else(|| "Unexpected pixel data from ScreenCaptureKit".into())
 }

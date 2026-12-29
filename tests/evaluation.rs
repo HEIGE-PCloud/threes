@@ -1,8 +1,12 @@
+use clap::ValueEnum;
 use rayon::iter::ParallelIterator;
 use threes::{
     Block, Board, Corner, Direction, Game, Hint, Start,
     agents::{Agent, GreedyAgent, GreedyConfig, Heuristic, RandomAgent, TieBreaking},
-    evaluation::{EpisodeResult, Statistics, evaluate, evaluate_parallel, play_episode, summarize},
+    evaluation::{
+        EpisodeResult, Statistics, evaluate, evaluate_batch, evaluate_parallel, play_episode,
+        summarize,
+    },
 };
 
 #[test]
@@ -133,53 +137,9 @@ fn summary_counts_largest_blocks_in_rank_order() {
 }
 
 #[test]
-fn cli_uses_the_requested_seed_and_the_next_range_for_agents() {
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
-        .args(["--agent", "random", "--games", "1", "--seed", "42"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let report = String::from_utf8(output.stdout).unwrap();
-    let expected = play_episode::<RandomAgent>(42, 43, Start::Normal, &());
-    let mean = report
-        .lines()
-        .find(|line| line.starts_with("Mean"))
-        .unwrap();
-    assert_eq!(
-        mean.split_whitespace().collect::<Vec<_>>().join(" "),
-        format!("Mean {}.00 {}.00", expected.score, expected.moves)
-    );
-    let row = report.lines().last().unwrap();
-    assert_eq!(
-        row.split_whitespace().collect::<Vec<_>>().join(" "),
-        format!("{} 1 100.00% 100.00%", expected.largest_block.value())
-    );
-}
-
-#[test]
-fn cli_rejects_empty_batches_and_unknown_agents() {
-    for args in [["--games", "0"], ["--agent", "unknown"]] {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(2));
-    }
-}
-
-const HEURISTICS: [(&str, Heuristic); 6] = [
-    ("score", Heuristic::Score),
-    ("empty-cells", Heuristic::EmptyCells),
-    ("snake-linear", Heuristic::SnakeLinear),
-    ("snake-exponential", Heuristic::SnakeExponential),
-    ("merge-potential", Heuristic::MergePotential),
-    ("balanced", Heuristic::Balanced),
-];
-
-#[test]
 fn parallel_and_sequential_evaluation_use_the_same_greedy_config() {
     let seeds: Vec<_> = (0..32).map(|i| (i, i + 32)).collect();
-    for (_, heuristic) in HEURISTICS {
+    for &heuristic in Heuristic::value_variants() {
         for tie_breaking in [TieBreaking::Deterministic, TieBreaking::Random] {
             let config = GreedyConfig {
                 heuristic,
@@ -196,46 +156,11 @@ fn parallel_and_sequential_evaluation_use_the_same_greedy_config() {
 }
 
 #[test]
-fn greedy_subcommand_applies_its_config_and_accepts_global_options_on_either_side() {
-    for (name, heuristic) in HEURISTICS {
-        for (mode, tie_breaking) in [
-            ("deterministic", TieBreaking::Deterministic),
-            ("random", TieBreaking::Random),
-        ] {
-            let output = std::process::Command::new(env!("CARGO_BIN_EXE_evaluate"))
-                .args([
-                    "--games",
-                    "5",
-                    "greedy",
-                    "--use-hint",
-                    "--heuristic",
-                    name,
-                    "--tie-breaking",
-                    mode,
-                    "--seed",
-                    "42",
-                ])
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-            let report = String::from_utf8(output.stdout).unwrap();
-            let config = GreedyConfig {
-                heuristic,
-                tie_breaking,
-                use_hint: true,
-            };
-            let results: Vec<_> =
-                evaluate::<GreedyAgent>((42..47).map(|i| (i, i + 5)), Start::Normal, &config)
-                    .collect();
-            let summary = summarize(&results).unwrap();
-            let mean = report
-                .lines()
-                .find(|line| line.starts_with("Mean"))
-                .unwrap();
-            assert_eq!(
-                mean.split_whitespace().collect::<Vec<_>>().join(" "),
-                format!("Mean {:.2} {:.2}", summary.scores.mean, summary.moves.mean)
-            );
-        }
-    }
+fn batch_uses_consecutive_seed_ranges_even_across_wraparound() {
+    let start = Start::Normal;
+    let seeds = [(u64::MAX, 2), (0, 3), (1, 4)];
+    let expected: Vec<_> = evaluate::<RandomAgent>(seeds, start, &()).collect();
+    let games = std::num::NonZeroUsize::new(seeds.len()).unwrap();
+    let batch = evaluate_batch::<RandomAgent>(games, u64::MAX, start, &());
+    assert_eq!(batch, summarize(&expected).unwrap());
 }
