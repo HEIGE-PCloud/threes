@@ -1,6 +1,8 @@
 use clap::Parser;
 
-/// Watch iPhone Mirroring once a second on macOS. Q or Esc quits.
+/// Use the arrow keys to play through iPhone Mirroring. Q or Esc quits.
+///
+/// Wait for the next board before moving again. Extra keys are ignored.
 ///
 /// Redirect output to read one board and hint as plain text.
 #[derive(Parser)]
@@ -11,10 +13,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(target_os = "macos")]
     {
-        threes::terminal::watch(|| {
-            let frame = threes::capture::iphone_window()?;
-            Ok(threes::vision::recognize(&frame)?)
-        })
+        threes::terminal::watch(
+            || {
+                let frame = threes::capture::iphone_window()?;
+                Ok(threes::vision::recognize(&frame)?)
+            },
+            threes::input::send_arrow,
+        )
     }
 
     #[cfg(not(target_os = "macos"))]

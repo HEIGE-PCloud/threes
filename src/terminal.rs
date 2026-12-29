@@ -244,15 +244,39 @@ fn draw(
 struct LiveView {
     last: Option<(Board, Hint)>,
     frame: u64,
+    pending: Option<Direction>,
     error: Option<String>,
 }
 
 impl LiveView {
+    /// Lock immediately on a plain arrow press. A failed capture must not
+    /// unlock input while the displayed board is stale.
+    fn begin_move(&mut self, key: KeyEvent) -> Option<Direction> {
+        if self.pending.is_some()
+            || self.last.is_none()
+            || self.error.is_some()
+            || key.kind != KeyEventKind::Press
+            || !key.modifiers.is_empty()
+        {
+            return None;
+        }
+        let direction = match key.code {
+            KeyCode::Up => Direction::Up,
+            KeyCode::Down => Direction::Down,
+            KeyCode::Left => Direction::Left,
+            KeyCode::Right => Direction::Right,
+            _ => return None,
+        };
+        self.pending = Some(direction);
+        Some(direction)
+    }
+
     fn update(&mut self, observation: Result<(Board, Hint), Box<dyn std::error::Error>>) {
         match observation {
             Ok(position) => {
                 self.last = Some(position);
                 self.frame += 1;
+                self.pending = None;
                 self.error = None;
             }
             Err(error) => self.error = Some(error.to_string()),
@@ -288,22 +312,25 @@ impl LiveView {
             let reason = error.lines().next().unwrap_or_default();
             let reason = reason.split(". ").next().unwrap_or_default();
             write!(out, "{}", format!("{reason:.41}").yellow())?;
+        } else if let Some(direction) = self.pending {
+            write!(out, "Sending {direction:?}")?;
         }
         queue!(out, MoveTo(x, y + height - 1))?;
-        let status = match (&self.last, &self.error) {
-            (None, _) => "Retrying in 1s",
-            (_, Some(_)) => "Last good frame - retrying in 1s",
-            (_, None) => "iPhone Mirroring - live (1s)",
+        let status = match (&self.last, &self.error, self.pending) {
+            (None, _, _) => "Retrying in 1s",
+            (_, Some(_), _) => "Last good frame - retrying in 1s",
+            (_, _, Some(_)) => "Updating board - input locked",
+            _ => "Arrow keys to move",
         };
         write!(out, "{status:<35}Q quit")?;
         out.flush()
     }
 }
 
-/// Show one observation per second in the alternate screen. Keep the original
-/// single, plain-text observation when the command is used in a pipeline.
+/// Refresh every second while idle and allow 500 ms for a move to animate.
 pub fn watch(
     mut observe: impl FnMut() -> Result<(Board, Hint), Box<dyn std::error::Error>>,
+    mut send: impl FnMut(Direction) -> Result<(), Box<dyn std::error::Error>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
         let (board, hint) = observe()?;
@@ -314,16 +341,39 @@ pub fn watch(
     let _terminal = Terminal::enter()?;
     let mut out = io::BufWriter::new(io::stdout());
     let mut view = LiveView::default();
+    let idle_interval = Duration::from_secs(1);
+    let animation_delay = Duration::from_millis(500);
     loop {
-        // Include capture and recognition in the interval. Resizes and other
-        // input redraw the current view without triggering extra captures.
-        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut deadline = Instant::now() + idle_interval;
         view.update(observe());
         view.draw(&mut out, terminal::size()?)?;
-        while event::poll(deadline.saturating_duration_since(Instant::now()))? {
+
+        // The terminal buffers keystrokes during synchronous capture and
+        // drawing. Discard those moves before listening for a fresh press.
+        let mut draining = true;
+        loop {
+            let timeout = if draining {
+                Duration::ZERO
+            } else {
+                deadline.saturating_duration_since(Instant::now())
+            };
+            if !event::poll(timeout)? {
+                if draining {
+                    draining = false;
+                    continue;
+                }
+                break;
+            }
             match event::read()? {
                 Event::Key(key) if matches!(action(key), Some(Action::Quit)) => return Ok(()),
                 Event::Resize(cols, rows) => view.draw(&mut out, (cols, rows))?,
+                Event::Key(key) if !draining => {
+                    if let Some(direction) = view.begin_move(key) {
+                        view.draw(&mut out, terminal::size()?)?;
+                        send(direction)?;
+                        deadline = Instant::now() + animation_delay;
+                    }
+                }
                 _ => {}
             }
             if Instant::now() >= deadline {
@@ -389,6 +439,66 @@ mod tests {
         let mut out = Vec::new();
         view.draw(&mut out, size).unwrap();
         String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn live_arrows_stay_locked_until_a_successful_read_even_for_a_blocked_swipe() {
+        let mut view = LiveView::default();
+        let up = KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+        let right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+        let position = (
+            Board::default().spawn((0, 0), Block::B3),
+            Hint::new(Block::B1),
+        );
+
+        assert_eq!(view.begin_move(up), None);
+        view.update(Ok(position));
+        assert_eq!(view.begin_move(up), Some(Direction::Up));
+        assert!(live_screen(&view, (80, 24)).contains("input locked"));
+        assert_eq!(view.begin_move(right), None);
+        view.update(Err("unreadable frame".into()));
+        assert_eq!(view.begin_move(right), None);
+
+        // Up was blocked. An unchanged board is still a fresh observation.
+        view.update(Ok(position));
+        assert_eq!(view.begin_move(right), Some(Direction::Right));
+    }
+
+    #[test]
+    fn live_input_accepts_only_plain_arrow_presses_on_a_fresh_board() {
+        let mut view = LiveView::default();
+        let position = (Board::default(), Hint::new(Block::B1));
+        view.update(Ok(position));
+        let mut key = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
+        for kind in [KeyEventKind::Repeat, KeyEventKind::Release] {
+            key.kind = kind;
+            assert_eq!(view.begin_move(key), None);
+        }
+        assert_eq!(
+            view.begin_move(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT)),
+            None
+        );
+        assert_eq!(
+            view.begin_move(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE)),
+            None
+        );
+        view.update(Err("disconnected".into()));
+        assert_eq!(
+            view.begin_move(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            None
+        );
+        for (code, direction) in [
+            (KeyCode::Left, Direction::Left),
+            (KeyCode::Right, Direction::Right),
+            (KeyCode::Up, Direction::Up),
+            (KeyCode::Down, Direction::Down),
+        ] {
+            view.update(Ok(position));
+            assert_eq!(
+                view.begin_move(KeyEvent::new(code, KeyModifiers::NONE)),
+                Some(direction)
+            );
+        }
     }
 
     #[test]
