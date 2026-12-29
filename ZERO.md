@@ -37,6 +37,20 @@ With `--final-score`, the same network learns both distributions but the search 
 
 At the root, search tries every legal swipe before revisiting any, except for a known win. Score search accepts at least four simulations, or zero for the policy alone. The PUCT comparison maps the mean return `Q` to `Q / (Q + 128 + S / 12)` locally, then adds `0.14 × prior × sqrt(1 + parent visits) / (1 + move visits)`. Untried moves use the node's predicted gain. The policy trains on root visit fractions.
 
+### Reward comparison on Apple M1 Pro
+
+Both runs started from the same random weights with identical training seeds and 32 simulations per move. Each generation played 2,048 new normal games and trained for 1,200 updates. The table gives mean final board scores on 512 matched validation deals starting at seed 30,000,000. The columns differ in the value used for search during both self-play and evaluation. Both networks learned the same two score targets.
+
+| Generation | Discounted gain | Expected final score |
+|---:|---:|---:|
+| 1 | 6,069 | 3,926 |
+| 2 | 9,016 | 6,122 |
+| 3 | 11,049 | 6,620 |
+| 4 | 12,210 | 6,856 |
+| 5 | 12,650 | 6,286 |
+
+With the generation 5 discounted model frozen, switching just the search objective to expected final score yielded 7,625 on the same deals. Both comparisons favor discounted gains early in this run. They cover one initialization, and neither five-generation run reached 12,288. The longer experiment keeps the default discount.
+
 ### Checkpoints and evaluation
 
 `progress.json` records the latest completed generation, the best generation, and cumulative game and step counts. Each `gen-NNNN` folder contains `model.npz`, `self.bin`, `validation.bin` and `metrics.json`. For an interrupted run, repeat the training command with `--resume` after the previous process exits. It keeps completed generations, reuses complete self-play from an unfinished generation and repeats that generation's training. Increase `--rounds` to extend the run. Keep other settings unchanged.
