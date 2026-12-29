@@ -50,6 +50,28 @@ python -m scripts.jax_zero train target/experiment --require-gpu \
   --steps 12000 --train-batch 2048 --validation-games 512 --validation-simulations 32
 ```
 
+## Compare checkpoints at fixed search budgets
+
+Run all selected weights together with exploration disabled. Each model
+gets the same deal IDs, opening state and random draws keyed by deal and
+turn. Different choices can lead to different legal insertions and hints.
+Each game uses a single frozen checkpoint from start to finish.
+
+```sh
+python -m scripts.jax_zero.search_trial cnn-134k target/search-trial \
+  --generations 25 45 65 --simulations 0 32 256 --games 512 \
+  --seed 30000000 --require-gpu
+```
+
+The trial uses a parallel lane for each model and deal. It compacts the
+remaining lanes as games finish. Device memory depends on the product of
+model count, deal count and search budget. Batching models together can
+change floating-point rounding, so very close decisions can diverge from a
+single-model evaluation. The output contains checkpoint hashes and one
+CSV per budget with score, move count and terminal tile rank per game.
+An incomplete budget keeps a `.partial` suffix. Do not estimate scores from
+the first games to finish because that favors shorter games.
+
 ## Live training dashboard
 
 From another terminal on the training machine, point the dashboard at the existing
