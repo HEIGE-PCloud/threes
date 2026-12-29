@@ -50,6 +50,31 @@ python -m scripts.jax_zero train target/experiment --require-gpu \
   --steps 12000 --train-batch 2048 --validation-games 512 --validation-simulations 32
 ```
 
+## Live training dashboard
+
+From another terminal on the training machine, point the dashboard at the existing
+run directory. It reads settings, progress and completed generations, including
+those whose replay has been pruned. It uses only the Python standard library.
+
+```sh
+python3 -m scripts.jax_zero.dashboard cnn-134k
+```
+
+For remote training, open a tunnel on your laptop using the SSH options for your host.
+
+```sh
+ssh -NT -L 127.0.0.1:8765:127.0.0.1:8765 user@host
+```
+
+Visit <http://127.0.0.1:8765/>. Keep the dashboard bound to loopback. The
+server has no login. Each open page polls every ten seconds. For live phase
+and collection counts, redirect the trainer's unbuffered output to a sibling
+file named after the run with a `.log` suffix, such as `cnn-134k.log`. A
+sibling `.exit` file indicates a stopped run. GPU readings come from
+`nvidia-smi` on device 0 when available. New points appear after validation.
+Hover over a plot to compare the same generation across charts. Use the
+range selector to exclude the early bias toward short games.
+
 ## Continuous self-play
 
 To switch from a validated fixed run, pass its directory as `--from-run`.
