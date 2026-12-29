@@ -3,12 +3,13 @@
 import argparse
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import jax
 import numpy as np
 
-from . import learn, network, rollout
+from . import actor, learn, network, rollout
 
 
 def write(path, data):
@@ -19,15 +20,22 @@ def write(path, data):
 
 def play(args, weights, gamma, seed, games, simulations, explore, path):
     start = time.perf_counter()
+    episodes = rollout.episodes(
+        weights, gamma, seed, games, args.batch, simulations, args.chunk, explore
+    )
+    return record(
+        path, (rows for _, rows in episodes), games, simulations, gamma, start
+    ) | {"seed": seed}
+
+
+def record(path, episodes, games, simulations, gamma, start):
     scores = []
     ranks = []
     positions = 0
     tmp = path.with_suffix(".partial")
     with tmp.open("xb") as f:
         f.write(learn.HEADER)
-        for _, rows in rollout.episodes(
-            weights, gamma, seed, games, args.batch, simulations, args.chunk, explore
-        ):
+        for rows in episodes:
             rows.astype("<f4", copy=False).tofile(f)
             positions += len(rows)
             ranks.append(rows[-1, 30])
@@ -37,11 +45,12 @@ def play(args, weights, gamma, seed, games, simulations, explore, path):
                     flush=True,
                 )
             scores.append(int(rows[-1, 32]))
+    if len(scores) != games:
+        raise ValueError(f"expected {games} games, got {len(scores)}")
     tmp.replace(path)
     elapsed = time.perf_counter() - start
     reached = [int((np.asarray(ranks) >= r).sum()) for r in range(12, 16)]
     return {
-        "seed": seed,
         "games": games,
         "simulations": simulations,
         "discount": gamma,
@@ -55,6 +64,49 @@ def play(args, weights, gamma, seed, games, simulations, explore, path):
         "reached": reached,
         "wins": reached[-1],
     }
+
+
+def collect(producer, folder, args, gamma):
+    start = time.perf_counter()
+    versions = []
+
+    def rows():
+        for game in producer.take():
+            versions.append((game.game_id, game.first_version, game.last_version))
+            yield game.rows
+
+    result = record(
+        folder / "self.bin", rows(), args.games, args.simulations, gamma, start
+    )
+    ids = np.asarray(versions, dtype=np.uint32)
+    np.save(folder / "episodes.npy", ids)
+    # Collection overlaps the last update and validation. Only report wait
+    # time here, since the completed games may span multiple weight versions.
+    result.pop("decisions_per_second")
+    result["first_version"] = int(ids[:, 1].min())
+    result["last_version"] = int(ids[:, 2].max())
+    result["mixed_games"] = int((ids[:, 1] != ids[:, 2]).sum())
+    return result
+
+
+def previous_run(args, parser):
+    source = args.from_run.resolve()
+    old = json.loads((source / "settings.json").read_text())
+    progress = json.loads((source / "progress.json").read_text())
+    if old.get("continuous") or not args.continuous or args.model:
+        parser.error(
+            "--from-run imports a fixed run into --continuous, without --model"
+        )
+    if not 0 < progress["latest"] < args.rounds:
+        parser.error("--rounds must exceed the last validated generation")
+    for key in ("validation_seed", "validation_games", "validation_simulations"):
+        if getattr(args, key) != old[key]:
+            parser.error(f"validation mismatch for {key}")
+    args.model = source / f"gen-{progress['latest']:04}" / "model.npz"
+    args.seed = old["seed"] + progress["games"]
+    args.previous = progress
+    args.previous_games = old["games"]
+    args.from_run = source
 
 
 def run(args, weights, gamma):
@@ -79,32 +131,80 @@ def run(args, weights, gamma):
         print(json.dumps(metrics), flush=True)
         return
 
-    history = []
+    previous = getattr(args, "previous", {"latest": 0, "games": 0, "steps": 0})
+    offset = previous["latest"]
+    window = learn.Window(args.window * args.games) if args.continuous else None
     best = None
-    for i in range(1, args.rounds + 1):
+    if args.from_run:
+        index = previous["best"]
+        report = json.loads(
+            (args.from_run / f"gen-{index:04}" / "metrics.json").read_text()
+        )
+        v = report["validation"]
+        best = ((v["wins"], v["mean_score"]), index)
+        for j in range(
+            max(1, offset - (window.games - 1) // args.previous_games), offset + 1
+        ):
+            folder = args.from_run / f"gen-{j:04}"
+            if (folder / "self.bin").exists():
+                window.add(folder / "self.bin", args.previous_games)
+        if not window.pools:
+            raise ValueError("no prior replay is available")
+    limit = (args.rounds - offset) * args.games
+    context = (
+        actor.Actor(args, weights, offset, gamma, limit)
+        if args.continuous
+        else nullcontext()
+    )
+    with context as producer:
+        generations(args, weights, gamma, previous, best, window, producer)
+
+
+def generations(args, weights, gamma, previous, best, window, producer):
+    root = args.output
+    history = []
+    offset = previous["latest"]
+    for i in range(offset + 1, args.rounds + 1):
+        cycle_start = time.perf_counter()
         folder = root / f"gen-{i:04}"
         folder.mkdir()
         print(f"generation={i} self-play games={args.games}", flush=True)
-        seed = args.seed + (i - 1) * args.games
-        current = play(
-            args,
-            weights,
-            gamma,
-            seed,
-            args.games,
-            args.simulations,
-            True,
-            folder / "self.bin",
+        number = i - offset
+        seed = args.seed + (number - 1) * args.games
+        current = (
+            collect(producer, folder, args, gamma)
+            if producer
+            else play(
+                args,
+                weights,
+                gamma,
+                seed,
+                args.games,
+                args.simulations,
+                True,
+                folder / "self.bin",
+            )
         )
         print(f"generation={i} self_play={json.dumps(current)}", flush=True)
         print(f"generation={i} training steps={args.steps}", flush=True)
-        history.append(folder / "self.bin")
-        history = history[-args.window :]
         lr = 0.0004 / (1 + (i - 1) / 24) ** 0.5
         t = time.perf_counter()
-        pools = tuple(jax.device_put(learn.read(path)) for path in history)
+        valid_rows = None
+        if producer:
+            window.add(folder / "self.bin", args.games)
+            pools, valid_rows = window.device()
+        else:
+            history.append(folder / "self.bin")
+            history = history[-args.window :]
+            pools = tuple(jax.device_put(learn.read(path)) for path in history)
         weights, stats = learn.train(
-            weights, pools, jax.random.key(seed), lr, args.train_batch, args.steps
+            weights,
+            pools,
+            jax.random.key(seed),
+            lr,
+            args.train_batch,
+            args.steps,
+            valid_rows,
         )
         stats = np.asarray(stats)
         del pools
@@ -112,6 +212,8 @@ def run(args, weights, gamma):
             raise FloatingPointError("nonfinite loss or gradient")
         training = time.perf_counter() - t
         network.save(folder / "model.npz", weights, gamma)
+        if producer:
+            producer.publish(i, weights)
         print(
             f"generation={i} trained seconds={training:.1f} loss={stats[-1, 0]:.5f} validating",
             flush=True,
@@ -131,6 +233,8 @@ def run(args, weights, gamma):
             "updates": args.steps,
             "learning_rate": lr,
             "training_seconds": training,
+            "cycle_seconds": time.perf_counter() - cycle_start,
+            "replay_rows": valid_rows,
             "last_loss": float(stats[-1, 0]),
             "self_play": current,
             "validation": validation,
@@ -144,12 +248,12 @@ def run(args, weights, gamma):
             {
                 "latest": i,
                 "best": best[1],
-                "games": i * args.games,
-                "steps": i * args.steps,
+                "games": previous["games"] + number * args.games,
+                "steps": previous["steps"] + number * args.steps,
             },
         )
         # Remove only this run's expired self-play data, after validated checkpoint.
-        if args.prune_replay and i > args.window:
+        if args.prune_replay and number > args.window:
             (root / f"gen-{i - args.window:04}" / "self.bin").unlink()
         print(
             f"generation={i} best={best[1]} validation={json.dumps(validation)}",
@@ -196,6 +300,16 @@ def main():
                 action="store_true",
                 help="retain only the active window of newly generated self-play files",
             )
+            p.add_argument(
+                "--continuous",
+                action="store_true",
+                help="keep parallel lanes alive across updates, record --games completions per update",
+            )
+            p.add_argument(
+                "--from-run",
+                type=Path,
+                help="continue numbering, weights and replay from an existing fixed run",
+            )
             p.add_argument("--rounds", type=positive, default=1)
             p.add_argument("--steps", type=positive, default=1200)
             p.add_argument("--window", type=positive, default=6)
@@ -204,15 +318,20 @@ def main():
             p.add_argument("--validation-seed", type=int, default=30000000)
             p.add_argument("--validation-simulations", type=int, default=32)
     args = parser.parse_args()
+    if getattr(args, "from_run", None):
+        previous_run(args, parser)
     if min(args.simulations, getattr(args, "validation_simulations", 0)) < 0:
         parser.error("simulation budgets must be nonnegative")
     if (
         not 0 <= args.seed < 2**32
-        or args.seed + getattr(args, "games", 1) * getattr(args, "rounds", 1) >= 2**32
+        or args.seed
+        + getattr(args, "games", 1) * getattr(args, "rounds", 1)
+        + args.batch * (args.chunk + 1)
+        >= 2**32
     ):
         parser.error("game seeds must fit in uint32")
     if args.command == "train":
-        if args.train_batch < min(args.rounds, args.window):
+        if not args.continuous and args.train_batch < min(args.rounds, args.window):
             parser.error("training batch must cover the replay window")
         if not 0 <= args.validation_seed < 2**32 - args.validation_games:
             parser.error("validation seeds must fit in uint32")

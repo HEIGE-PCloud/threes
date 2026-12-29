@@ -50,6 +50,49 @@ python -m scripts.jax_zero train target/experiment --require-gpu \
   --steps 12000 --train-batch 2048 --validation-games 512 --validation-simulations 32
 ```
 
+## Continuous self-play
+
+To switch from a validated fixed run, pass its directory as `--from-run`.
+Use a new output directory. Set the final generation number with `--rounds`.
+The following example keeps 8,192 active games and trains after each 2,048
+completions. The original validation seeds and budget must match.
+
+```sh
+python -u -m scripts.jax_zero train cnn-stream --require-gpu --continuous \
+  --from-run cnn-67k --architecture cnn --batch 8192 --games 2048 --chunk 8 \
+  --simulations 256 --steps 12000 --train-batch 2048 --window 24 --prune-replay \
+  --validation-games 512 --validation-simulations 32 --rounds 128
+```
+
+For a fresh run, omit `--from-run` and optionally supply `--model`. Imported
+runs carry the latest validated weights, best ranking, counters, available
+recent self-play files and learning-rate schedule forward. The original
+directory is read-only. The first new deal uses the next seed after the
+validated games. Start at a validation boundary since incomplete games from
+the previous process cannot be imported.
+
+A producer thread owns the fixed-width JAX stream. Finished lanes immediately
+redeal. The learner takes completions in move order, breaking ties by lane,
+and publishes weights after each training cycle. All lanes pick up a new
+checkpoint at the next chunk boundary. The queue holds up to one cycle of
+completed games plus the chunk being processed. If the learner falls behind,
+the producer waits. Both threads share one GPU, so GPU kernels may serialize.
+Training and validation never reset live games. At shutdown, unfinished games
+are excluded.
+
+- Replay covers up to `--games` times `--window` games (49,152 here). Each
+  training sample is uniform over the retained positions. Expired games
+  leave at episode boundaries. Only newly created files can be pruned.
+- `episodes.npy` records game ID and first and last network versions per
+  completed game in replay order. The first group is biased toward short
+  games. Compare fixed-seed validation for strength.
+- In continuous mode `self_play.seconds` measures time waiting for and
+  writing completed episodes. The actor also runs during training and
+  validation. Use `cycle_seconds` for end-to-end throughput. The first cycle
+  includes first-deal warmup and compilation.
+- `--from-run` supports migration from fixed runs. It does not restore an
+  in-flight continuous stream.
+
 ## Million-parameter run
 
 The `cnn-1m` option starts a fresh 990,542-parameter score CNN with 128
@@ -72,7 +115,7 @@ expired self.bin only after a later generation has finished validation and
 recorded its progress. Every checkpoint, validation replay and metrics file
 is retained. Omit the flag to retain all self-play data.
 
-A training run starts a fresh replay window and generation counter. Adam
+A fixed training run starts a fresh replay window and generation counter. Adam
 resets each generation and samples equal shares from up to six generations.
 The generation directory contains self.bin, model.npz, validation.bin and
 metrics.json. Progress advances after validation. The best generation is

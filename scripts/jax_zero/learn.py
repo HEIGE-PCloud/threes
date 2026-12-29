@@ -54,8 +54,8 @@ def loss(w, rows):
 
 
 @partial(jax.jit, static_argnames=("batch", "steps"))
-def train(weights, replay, key, lr, batch, steps):
-    """Reset Adam per generation. Draw equal-sized strata from recent games."""
+def train(weights, replay, key, lr, batch, steps, valid_rows=None):
+    """Reset Adam per cycle. Sample fixed-run strata or the valid rolling prefix."""
     zeros = jax.tree.map(jnp.zeros_like, weights)
     counts = [batch // len(replay)] * len(replay)
     counts[0] += batch - sum(counts)
@@ -66,12 +66,16 @@ def train(weights, replay, key, lr, batch, steps):
     def update(carry, t):
         w, m, v = carry
         keys = random.split(random.fold_in(key, t), len(replay) + 1)
-        rows = jnp.concatenate(
-            [
-                pool[random.randint(k, (n,), 0, len(pool))]
-                for k, n, pool in zip(keys[:-1], counts, replay)
-            ]
-        )
+        if valid_rows is not None:
+            # A single padded, rolling replay. Never sample the padding.
+            rows = replay[0][random.randint(keys[0], (batch,), 0, valid_rows)]
+        else:
+            rows = jnp.concatenate(
+                [
+                    pool[random.randint(k, (n,), 0, len(pool))]
+                    for k, n, pool in zip(keys[:-1], counts, replay)
+                ]
+            )
         rows = rows[:, transforms[random.randint(keys[-1], (), 0, 8)]]
         cost, grad = jax.value_and_grad(loss)(w, rows)
         norm = jnp.sqrt(sum((g * g).sum() for g in grad))
@@ -96,3 +100,38 @@ def read(path):
     if not len(rows) or rows[-1, 31] != 1:
         raise ValueError(f"truncated replay in {path}")
     return rows
+
+
+class Window:
+    """Rolling replay of the last N complete games, including prior fixed runs."""
+
+    def __init__(self, games):
+        self.games = games
+        self.pools = []
+
+    def add(self, path, count):
+        rows = read(path)
+        if len(rows) < count:
+            raise ValueError(f"too few positions in {path}")
+        self.pools.append((rows, count))
+        excess = sum(n for _, n in self.pools) - self.games
+        while excess > 0:
+            old, n = self.pools.pop(0)
+            if n > excess:
+                ends = np.flatnonzero(old[:, 31] == 1)
+                if len(ends) != n:
+                    raise ValueError("inconsistent replay game count")
+                self.pools.insert(0, (old[ends[excess - 1] + 1 :], n - excess))
+            excess -= n
+
+    def device(self):
+        # Round to 2M rows (~272 MiB) to reuse compiled updates when episode
+        # lengths fluctuate. Sampling is uniform over positions in the window.
+        size = sum(len(pool) for pool, _ in self.pools)
+        unit = min(2**21, 1 << (size - 1).bit_length())
+        host = np.zeros((((size + unit - 1) // unit) * unit, 34), dtype="f")
+        pos = 0
+        for pool, _ in self.pools:
+            host[pos : pos + len(pool)] = pool
+            pos += len(pool)
+        return (jax.device_put(host),), size
