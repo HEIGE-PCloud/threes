@@ -119,6 +119,12 @@ def backup(tree, tag, gain, value, gamma):
 def search(weights, states, keys, simulations, gamma=0.98, explore=False):
     """Trace inside jit with static search budget and exploration mode."""
     obs, root = evaluate(weights, states)
+    if simulations == 0 and not explore:
+        # Measure the raw policy. Even immediate wins must be picked by the CNN.
+        zeros = jnp.zeros_like(root.prior)
+        return Result(
+            obs, root.prior, last_max(root.prior), zeros.astype(jnp.int32), zeros
+        )
     batch = obs.shape[0]
     if explore:
 

@@ -109,6 +109,63 @@ def previous_run(args, parser):
     args.from_run = source
 
 
+def warm_start(args, weights, gamma, window):
+    """Fit a fresh architecture from recent completed self-play, without resuming."""
+    src = args.warm_start_replay
+    latest = json.loads((src / "progress.json").read_text())["latest"]
+    files = []
+    remaining = window.games
+    for i in range(latest, 0, -1):
+        folder = src / f"gen-{i:04}"
+        path = folder / "self.bin"
+        if not path.is_file():
+            break
+        metrics = json.loads((folder / "metrics.json").read_text())
+        count = metrics["self_play"]["games"]
+        files.append((path, count))
+        remaining -= count
+        if remaining <= 0:
+            break
+    if not files:
+        raise ValueError("no completed self-play available for initialization")
+    start = time.perf_counter()
+    print(f"Relabeling {len(files)} replay files at discount={gamma}", flush=True)
+    for path, count in reversed(files):
+        window.add(path, count, discount=gamma)
+    pools, n = window.device()
+    print(f"Warm start rows={n} updates={args.warm_start_steps}", flush=True)
+    weights, stats = learn.train(
+        weights,
+        pools,
+        jax.random.fold_in(jax.random.key(args.seed), 0x5741524D),
+        0.0004,
+        args.train_batch,
+        args.warm_start_steps,
+        n,
+    )
+    stats = np.asarray(stats)
+    del pools
+    if not np.isfinite(stats).all():
+        raise FloatingPointError("nonfinite warm start")
+    folder = args.output / "warm-start"
+    folder.mkdir()
+    network.save(folder / "model.npz", weights, gamma)
+    m = {
+        "first_generation": latest - len(files) + 1,
+        "last_generation": latest,
+        "games": sum(count for _, count in window.pools),
+        "positions": n,
+        "updates": args.warm_start_steps,
+        "discount": gamma,
+        "first_loss": float(stats[0, 0]),
+        "last_loss": float(stats[-1, 0]),
+        "seconds": time.perf_counter() - start,
+    }
+    write(folder / "metrics.json", m)
+    print(f"Warm start {json.dumps(m)}", flush=True)
+    return weights
+
+
 def run(args, weights, gamma):
     root = args.output
     root.mkdir(parents=True, exist_ok=False)
@@ -135,6 +192,8 @@ def run(args, weights, gamma):
     offset = previous["latest"]
     window = learn.Window(args.window * args.games) if args.continuous else None
     best = None
+    if args.warm_start_replay:
+        weights = warm_start(args, weights, gamma, window)
     if args.from_run:
         index = previous["best"]
         report = json.loads(
@@ -391,6 +450,15 @@ def main():
                 type=Path,
                 help="continue numbering, weights and replay from an existing fixed run",
             )
+            p.add_argument(
+                "--discount", type=float, help="discount for a fresh CNN (default 0.98)"
+            )
+            p.add_argument(
+                "--warm-start-replay",
+                type=Path,
+                help="fit a new CNN on relabeled recent self-play from this run",
+            )
+            p.add_argument("--warm-start-steps", type=positive, default=24000)
             p.add_argument("--rounds", type=positive, default=1)
             p.add_argument("--steps", type=positive, default=1200)
             p.add_argument("--window", type=positive, default=6)
@@ -429,6 +497,12 @@ def main():
     ):
         parser.error("game seeds must fit in uint32")
     if args.command == "train":
+        if args.discount is not None and (args.model or not 0 <= args.discount <= 1):
+            parser.error("--discount requires a fresh model and a value in [0, 1]")
+        if args.warm_start_replay:
+            if not args.continuous or args.model:
+                parser.error("--warm-start-replay requires a fresh continuous run")
+            args.warm_start_replay = args.warm_start_replay.resolve()
         if not args.continuous and args.train_batch < min(args.rounds, args.window):
             parser.error("training batch must cover the replay window")
         if not 0 <= args.validation_seed < 2**32 - args.validation_games:
@@ -437,11 +511,11 @@ def main():
         f"device={jax.devices()[0]} jax={jax.__version__} batch={args.batch} simulations={args.simulations}",
         flush=True,
     )
-    weights, gamma = (
-        network.load(args.model)
-        if args.model
-        else (network.initialize(args.seed, args.architecture or "cnn"), 0.98)
-    )
+    if args.model:
+        weights, gamma = network.load(args.model)
+    else:
+        weights = network.initialize(args.seed, args.architecture or "cnn")
+        gamma = args.discount if getattr(args, "discount", None) is not None else 0.98
     arch = network.architecture_of(weights)
     if args.architecture and args.architecture != arch:
         parser.error("checkpoint does not match requested architecture")

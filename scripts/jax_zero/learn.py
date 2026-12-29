@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax, nn, random
 
-from . import network
+from . import game, network
 
 HEADER = b"THRSP01\n"
 
@@ -102,6 +102,31 @@ def read(path):
     return rows
 
 
+def relabel(rows, count, gamma):
+    """Reconstruct discounted gains from pre-move boards and terminal scores."""
+    ends = np.flatnonzero(rows[:, 31] == 1)
+    if len(ends) != count or not len(ends) or ends[-1] != len(rows) - 1:
+        raise ValueError("inconsistent episode boundaries")
+    starts = np.r_[0, ends[:-1] + 1]
+    if not np.array_equal(
+        rows[:, 31], np.repeat(ends + 1, ends - starts + 1) - np.arange(len(rows))
+    ):
+        raise ValueError("incomplete replay episode")
+    # Never write through to the source run. Work backwards across all games
+    # together and use the saved final score for each game's last move.
+    out = np.array(rows, copy=True)
+    points = game.POINTS[out[:, :16].astype(np.int32)].sum(axis=1, dtype=np.float32)
+    out[:-1, 33] = np.diff(points)
+    out[ends, 33] = out[ends, 32] - points[ends]
+    idx = ends
+    while len(idx):
+        active = idx > starts
+        starts = starts[active]
+        idx = idx[active] - 1
+        out[idx, 33] += np.float32(gamma) * out[idx + 1, 33]
+    return out
+
+
 class Window:
     """Rolling replay of the last N complete games, including prior fixed runs."""
 
@@ -109,10 +134,12 @@ class Window:
         self.games = games
         self.pools = []
 
-    def add(self, path, count):
+    def add(self, path, count, *, discount=None):
         rows = read(path)
         if len(rows) < count:
             raise ValueError(f"too few positions in {path}")
+        if discount is not None:
+            rows = relabel(rows, count, discount)
         self.pools.append((rows, count))
         excess = sum(n for _, n in self.pools) - self.games
         while excess > 0:

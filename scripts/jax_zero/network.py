@@ -9,7 +9,11 @@ from jax import lax, nn
 
 SUPPORT = np.array([0] + [3 * 2**i for i in range(24)], dtype="f")
 # Channels, residual blocks, cell projection, hidden units.
-ARCHITECTURES = {"cnn": (32, 2, 8, 128), "cnn-1m": (128, 3, 16, 256)}
+ARCHITECTURES = {
+    "cnn": (32, 2, 8, 128),
+    "cnn-134k": (36, 3, 14, 200),
+    "cnn-1m": (128, 3, 16, 256),
+}
 
 
 def shapes(architecture):

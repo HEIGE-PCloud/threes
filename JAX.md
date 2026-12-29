@@ -1,6 +1,6 @@
 # JAX self-play experiment
 
-This branch runs a 67,078- or 990,542-parameter CNN, public-state simulation, stochastic
+This branch runs a CNN with 67,078, 134,156 or 990,542 parameters, public-state simulation, stochastic
 PUCT and move selection together. It follows the batched search approach of
 [Mctx](https://github.com/google-deepmind/mctx) and the array-based game
 environments of [Pgx](https://github.com/sotetsuk/pgx). The implementation
@@ -92,6 +92,37 @@ are excluded.
   includes first-deal warmup and compilation.
 - `--from-run` supports migration from fixed runs. It does not restore an
   in-flight continuous stream.
+
+## Starting the 134K CNN with existing games
+
+The `cnn-134k` model doubles the 67K parameter count. It has 36 channels,
+three residual blocks, 14 features per cell and a hidden layer of 200 units.
+The following command starts a new generation counter and uses a fresh
+range of self-play seeds.
+
+```sh
+python -u -m scripts.jax_zero train cnn-134k --continuous --require-gpu \
+  --architecture cnn-134k --discount 0.995 --warm-start-replay cnn-stream \
+  --warm-start-steps 48000 --seed 91000000 --batch 8192 --games 2048 \
+  --simulations 256 --chunk 8 --steps 12000 --train-batch 2048 --window 24 \
+  --validation-games 512 --validation-seed 30000000 --validation-simulations 0 \
+  --rounds 128 --prune-replay
+```
+
+`--warm-start-replay` initializes new weights from the source run's most
+recent contiguous completed self-play files, up to the configured game
+window. It keeps recorded search policies, reconstructs move rewards from
+pre-move boards and terminal scores, and computes discounted returns at
+the new discount separately for every game. The source files stay read-only.
+The relabeled examples remain in replay until new completions displace them.
+The initial checkpoint and update statistics are in `warm-start/`. Generation
+1 starts from those weights. Reported generation steps exclude initialization.
+
+The discount applies to tree backups and training returns. The default
+for a fresh network is 0.98. Existing checkpoints use their saved discount.
+Zero-simulation validation takes the policy's highest-probability legal
+action without exploration, tree search or an immediate-win override.
+Compare these scores with other policy-only evaluations using the same deals.
 
 ## Comparing replay windows
 
