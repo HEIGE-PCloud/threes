@@ -93,6 +93,30 @@ are excluded.
 - `--from-run` supports migration from fixed runs. It does not restore an
   in-flight continuous stream.
 
+## Comparing replay windows
+
+Use `retrain` to start from a saved continuous checkpoint and train on the
+same incoming collections with a different replay window. For example, start
+from generation 19 and retrain generations 20 through 25.
+
+```sh
+python -u -m scripts.jax_zero retrain cnn-stream replay6 --require-gpu \
+  --start 19 --end 25 --window 6
+```
+
+Generation 20 samples positions from collections 15–20. Generation 21 uses
+16–21, and so on. Each step carries forward the trial weights. Training
+seeds, learning rates, optimizer resets, update counts, batch sizes and
+validation deals and budgets follow the source. Each metrics file includes
+the original checkpoint's validation results alongside the new results.
+No actor is launched, so this measures learning from identical incoming
+games. Measuring how the trial changes future self-play requires a separate
+online run.
+
+The source must retain all the required continuous collections until read.
+For an active run with pruning, snapshot the files first if they might expire.
+The output directory must be new. The trial never edits the source.
+
 ## Million-parameter run
 
 The `cnn-1m` option starts a fresh 990,542-parameter score CNN with 128

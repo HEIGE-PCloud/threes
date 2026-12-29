@@ -160,6 +160,22 @@ def run(args, weights, gamma):
         generations(args, weights, gamma, previous, best, window, producer)
 
 
+def fit(args, weights, pools, valid_rows, seed, lr):
+    weights, stats = learn.train(
+        weights,
+        pools,
+        jax.random.key(seed),
+        lr,
+        args.train_batch,
+        args.steps,
+        valid_rows,
+    )
+    stats = np.asarray(stats)
+    if not np.isfinite(stats).all():
+        raise FloatingPointError("nonfinite loss or gradient")
+    return weights, float(stats[-1, 0])
+
+
 def generations(args, weights, gamma, previous, best, window, producer):
     root = args.output
     history = []
@@ -197,25 +213,14 @@ def generations(args, weights, gamma, previous, best, window, producer):
             history.append(folder / "self.bin")
             history = history[-args.window :]
             pools = tuple(jax.device_put(learn.read(path)) for path in history)
-        weights, stats = learn.train(
-            weights,
-            pools,
-            jax.random.key(seed),
-            lr,
-            args.train_batch,
-            args.steps,
-            valid_rows,
-        )
-        stats = np.asarray(stats)
+        weights, last_loss = fit(args, weights, pools, valid_rows, seed, lr)
         del pools
-        if not np.isfinite(stats).all():
-            raise FloatingPointError("nonfinite loss or gradient")
         training = time.perf_counter() - t
         network.save(folder / "model.npz", weights, gamma)
         if producer:
             producer.publish(i, weights)
         print(
-            f"generation={i} trained seconds={training:.1f} loss={stats[-1, 0]:.5f} validating",
+            f"generation={i} trained seconds={training:.1f} loss={last_loss:.5f} validating",
             flush=True,
         )
         validation = play(
@@ -235,7 +240,7 @@ def generations(args, weights, gamma, previous, best, window, producer):
             "training_seconds": training,
             "cycle_seconds": time.perf_counter() - cycle_start,
             "replay_rows": valid_rows,
-            "last_loss": float(stats[-1, 0]),
+            "last_loss": last_loss,
             "self_play": current,
             "validation": validation,
         }
@@ -259,6 +264,82 @@ def generations(args, weights, gamma, previous, best, window, producer):
             f"generation={i} best={best[1]} validation={json.dumps(validation)}",
             flush=True,
         )
+
+
+def retrain(args):
+    """Change replay history while holding the incoming stream and validation fixed."""
+    source = args.source.resolve()
+    config = json.loads((source / "settings.json").read_text())
+    parent = config.get("previous", {}).get("latest", 0)
+    first = args.start + 2 - args.window
+    if not config.get("continuous") or config.get("command") != "train":
+        raise ValueError("expected a continuous training run")
+    if args.start <= parent or first <= parent or args.end <= args.start:
+        raise ValueError(
+            "need a starting checkpoint and full windows within the stream"
+        )
+    if args.end > json.loads((source / "progress.json").read_text())["latest"]:
+        raise ValueError("end generation has not finished validation")
+
+    for name in ("batch", "chunk", "steps", "train_batch", "games"):
+        setattr(args, name, config[name])
+    weights, gamma = network.load(source / f"gen-{args.start:04}" / "model.npz")
+    window = learn.Window(args.window * args.games)
+    # Check that the source still retains every requested collection before training.
+    inputs = {}
+    for i in range(first, args.end + 1):
+        folder = source / f"gen-{i:04}"
+        metrics = json.loads((folder / "metrics.json").read_text())
+        path = folder / "self.bin"
+        if not path.is_file() or metrics["self_play"]["games"] != args.games:
+            raise ValueError(f"missing or inconsistent replay: {path}")
+        inputs[i] = (path, metrics)
+
+    args.output.mkdir(parents=True, exist_ok=False)
+    write(
+        args.output / "settings.json",
+        vars(args) | {"source": source, "device": str(jax.devices()[0])},
+    )
+    for i, (path, baseline) in inputs.items():
+        window.add(path, args.games)
+        if i <= args.start:
+            continue
+        folder = args.output / f"gen-{i:04}"
+        folder.mkdir()
+        seed = config["seed"] + (i - parent - 1) * args.games
+        lr = baseline["learning_rate"]
+        t = time.perf_counter()
+        pools, n = window.device()
+        weights, loss = fit(args, weights, pools, n, seed, lr)
+        del pools
+        elapsed = time.perf_counter() - t
+        network.save(folder / "model.npz", weights, gamma)
+        print(f"generation={i} rows={n} loss={loss:.5f} validating", flush=True)
+        v = baseline["validation"]
+        validation = play(
+            args,
+            weights,
+            gamma,
+            v["seed"],
+            v["games"],
+            v["simulations"],
+            False,
+            folder / "validation.bin",
+        )
+        metrics = {
+            "generation": i,
+            "updates": args.steps,
+            "learning_rate": lr,
+            "training_seed": seed,
+            "training_seconds": elapsed,
+            "replay_rows": n,
+            "last_loss": loss,
+            "validation": validation,
+            "baseline_validation": v,
+        }
+        write(folder / "metrics.json", metrics)
+        write(args.output / "progress.json", {"latest": i})
+        print(json.dumps(metrics), flush=True)
 
 
 def positive(raw):
@@ -317,7 +398,24 @@ def main():
             p.add_argument("--validation-games", type=positive, default=64)
             p.add_argument("--validation-seed", type=int, default=30000000)
             p.add_argument("--validation-simulations", type=int, default=32)
+    p = modes.add_parser(
+        "retrain", help="compare replay windows on saved continuous self-play"
+    )
+    p.add_argument("source", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument(
+        "--start", type=positive, required=True, help="initial checkpoint number"
+    )
+    p.add_argument(
+        "--end", type=positive, required=True, help="last generation to retrain"
+    )
+    p.add_argument("--window", type=positive, required=True)
+    p.add_argument("--require-gpu", action="store_true")
     args = parser.parse_args()
+    if args.require_gpu and jax.default_backend() != "gpu":
+        parser.error(f"expected GPU, got {jax.devices()}")
+    if args.command == "retrain":
+        return retrain(args)
     if getattr(args, "from_run", None):
         previous_run(args, parser)
     if min(args.simulations, getattr(args, "validation_simulations", 0)) < 0:
@@ -335,8 +433,6 @@ def main():
             parser.error("training batch must cover the replay window")
         if not 0 <= args.validation_seed < 2**32 - args.validation_games:
             parser.error("validation seeds must fit in uint32")
-    if args.require_gpu and jax.default_backend() != "gpu":
-        parser.error(f"expected GPU, got {jax.devices()}")
     print(
         f"device={jax.devices()[0]} jax={jax.__version__} batch={args.batch} simulations={args.simulations}",
         flush=True,
