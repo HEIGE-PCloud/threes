@@ -67,6 +67,8 @@ def train(args):
         for k, v in vars(args).items()
         if k not in ("output", "rounds", "resume", "pipeline")
     }
+    if args.discount == zero.DEFAULT_DISCOUNT:
+        settings.pop("discount")
     if not args.final_score:
         settings.pop("final_score")  # compatible with the first discounted runs
     for key in ("increase_at", "steps_at"):
@@ -94,11 +96,16 @@ def train(args):
             best = report
     if completed:
         model = zero.load(generation(completed) / "model.npz")
-        if not model.score or args.final_score != model.final_score:
+        if (
+            not model.score
+            or args.final_score != model.final_score
+            or args.discount != model.discount
+        ):
             raise ValueError("wrong checkpoint type")
     else:
         model = zero.initialize(args.seed, score=True)
         model.final_score = args.final_score
+        model.discount = args.discount
 
     print(
         f"device={mx.default_device()} parameters={sum(p.size for p in model.weights)} completed={completed} rounds={args.rounds}",
@@ -136,6 +143,7 @@ def train(args):
                         ],
                         "reused": True,
                         "reward": "final" if player.final_score else "discounted",
+                        "discount": 1.0 if player.final_score else player.discount,
                         **zero.score_metrics(rows),
                     }
                 # An interrupted generation is trained again before validation.
@@ -224,7 +232,13 @@ def main():
     parser.add_argument("--seed", type=int, default=20000000)
     parser.add_argument("--validation-seed", type=int, default=30000000)
     parser.add_argument("--validation-games", type=zero.positive, default=512)
-    parser.add_argument(
+    objective = parser.add_mutually_exclusive_group()
+    objective.add_argument(
+        "--discount",
+        type=zero.discount_factor,
+        help="Discount for score gains in a new run (default 0.98)",
+    )
+    objective.add_argument(
         "--final-score",
         action="store_true",
         help="Use the expected final score for search, with no discounting",
@@ -239,6 +253,8 @@ def main():
     saved = (
         json.loads((args.output / "settings.json").read_text()) if args.resume else {}
     )
+    if args.discount is None:
+        args.discount = saved.get("discount", zero.DEFAULT_DISCOUNT)
     if args.steps is None:
         args.steps = saved.get("steps", 12000)
     if args.steps_at is None:

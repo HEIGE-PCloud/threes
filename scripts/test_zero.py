@@ -254,6 +254,30 @@ class ZeroTests(unittest.TestCase):
                 )
                 self.assertEqual(y[0, 4].item(), zero.SUPPORT[index])
 
+    def test_discount_checkpoint_and_relabel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = zero.initialize(1, width=32, blocks=1, score=True)
+            model.discount = 0.95
+            path = Path(tmp) / "model.npz"
+            zero.save(model, path)
+            model = zero.load(path)
+            self.assertEqual(model.discount, 0.95)
+            data = path.with_suffix(".bin")
+            report = zero.play(model, data, 500, 7, 4, 5, explore=True, pipeline=True)
+            self.assertEqual(report["discount"], 0.95)
+            rows = zero.read(data, score=True)
+            np.testing.assert_array_equal(zero.relabel(rows, 0.95), rows)
+            undiscounted = zero.relabel(rows, 1.0)
+            np.testing.assert_array_equal(undiscounted[:, :33], rows[:, :33])
+            scores = np.array([0, 0, 0] + [3 ** (r - 2) for r in range(3, 16)])[
+                rows[:, :16].astype(int)
+            ].sum(1)
+            np.testing.assert_array_equal(undiscounted[:, 33], rows[:, 32] - scores)
+            self.assertTrue((undiscounted[:, 33] > rows[:, 33]).any())
+            for bad in (-0.1, 1.1, float("nan")):
+                with self.assertRaises(ValueError):
+                    zero.discount_factor(bad)
+
     def test_score_replay_from_real_games(self):
         with tempfile.TemporaryDirectory() as tmp:
             model = zero.initialize(0, width=32, blocks=1, score=True)

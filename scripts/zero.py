@@ -17,6 +17,7 @@ import numpy as np
 # Geometric spacing gives fine resolution for small merges and covers even
 # a board full of the highest tile. Interpolate in points, not log points.
 SUPPORT = np.array([0] + [3 * 2**i for i in range(24)], dtype="f")
+DEFAULT_DISCOUNT = 0.98
 SCORE_OUTPUTS = 12 + 2 * len(SUPPORT)
 SCORE_HEADER = b"THRSP01\n"
 
@@ -26,6 +27,7 @@ class Model:
     weights: list
     normalize: bool
     final_score: bool = False
+    discount: float = DEFAULT_DISCOUNT
 
     @property
     def score(self):
@@ -169,6 +171,7 @@ def save(model, path):
     weights = {str(i): np.asarray(w) for i, w in enumerate(model.weights)}
     weights["normalize"] = np.array(model.normalize)
     weights["final_score"] = np.array(model.final_score)
+    weights["discount"] = np.array(discount_factor(model.discount))
     if not all(np.isfinite(w).all() for w in weights.values()):
         raise ValueError("nonfinite model")
     tmp = path.with_suffix(".tmp.npz")
@@ -185,10 +188,45 @@ def load(path):
             [mx.array(a, mx.float32) for a in arrays],
             bool(f.get("normalize", False)),
             bool(f.get("final_score", False)),
+            discount_factor(f.get("discount", DEFAULT_DISCOUNT)),
         )
 
 
-def fit(model, sources, steps, seed, lr, batch=2048):
+def discount_factor(value):
+    gamma = float(value)
+    if not 0 <= gamma <= 1:
+        raise ValueError("discount must be in [0, 1]")
+    return gamma
+
+
+def relabel(rows, discount):
+    """Rebuild gain targets in a private copy, walking all games backwards."""
+    gamma = np.float32(discount_factor(discount))
+    result = np.array(rows, copy=True)
+    ends = np.flatnonzero(result[:, 31] == 1)
+    if not len(ends) or ends[-1] != len(rows) - 1:
+        raise ValueError("incomplete score replay")
+    starts = np.r_[0, ends[:-1] + 1]
+    if not np.array_equal(result[starts, 31], ends - starts + 1):
+        raise ValueError("inconsistent episode lengths")
+    points = np.array(
+        [0, 0, 0] + [3 ** (r - 2) for r in range(3, 16)], dtype=np.float32
+    )
+    scores = points[result[:, :16].astype(np.int32)].sum(axis=1)
+    after = np.roll(scores, -1)
+    after[ends] = result[ends, 32]
+    gains = after - scores
+    future = np.zeros(len(ends), dtype=np.float32)
+    active = np.arange(len(ends))
+    for offset in range(int((ends - starts).max()) + 1):
+        active = active[ends[active] - offset >= starts[active]]
+        i = ends[active] - offset
+        future[active] = gains[i] + gamma * future[active]
+        result[i, 33] = future[active]
+    return result
+
+
+def fit(model, sources, steps, seed, lr, batch=2048, *, relabel_gains=False):
     # Sample a fixed mixture from disk-backed trajectories. Sample uniform
     # positions inside each source. Reset Adam at generation boundaries.
     rng = np.random.default_rng(seed)
@@ -196,7 +234,12 @@ def fit(model, sources, steps, seed, lr, batch=2048):
     normalize = mx.array(model.normalize)
     first = [mx.zeros_like(p) for p in params]
     second = [mx.zeros_like(p) for p in params]
-    replay = [(read(path, model.score), fraction) for path, fraction in sources]
+    replay = []
+    for path, fraction in sources:
+        rows = read(path, model.score)
+        if relabel_gains:
+            rows = relabel(rows, model.discount)
+        replay.append((rows, fraction))
     counts = [int(batch * f) for _, f in replay]
     counts[0] += batch - sum(counts)
     assert min(counts) > 0
@@ -234,7 +277,7 @@ def fit(model, sources, steps, seed, lr, batch=2048):
                 f"elapsed={time.monotonic() - start:.1f}s",
                 flush=True,
             )
-    return Model(params, model.normalize, model.final_score)
+    return Model(params, model.normalize, model.final_score, model.discount)
 
 
 def bootstrap(args):
@@ -319,6 +362,8 @@ def play(
         cmd.append("--score")
         if params.final_score:
             cmd.append("--final-score")
+        elif params.discount != DEFAULT_DISCOUNT:
+            cmd.extend(["--discount", str(discount_factor(params.discount))])
     if practice is not None:
         cmd.extend(["--practice", str(practice)])
     if explore:
@@ -423,6 +468,7 @@ def play(
     }
     if params.score:
         result["reward"] = "final" if params.final_score else "discounted"
+        result["discount"] = 1.0 if params.final_score else params.discount
         result.update(score_metrics(rows))
     print(json.dumps(result), flush=True)
     return result
