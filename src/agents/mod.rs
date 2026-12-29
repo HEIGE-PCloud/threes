@@ -1,6 +1,8 @@
+mod expectimax;
 mod greedy;
 mod random;
 
+pub use expectimax::{ExpectimaxAgent, ExpectimaxConfig};
 pub use greedy::{GreedyAgent, GreedyConfig, Heuristic, TieBreaking};
 pub use random::RandomAgent;
 

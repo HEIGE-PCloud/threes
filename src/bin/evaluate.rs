@@ -5,7 +5,7 @@ use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use rayon::prelude::*;
 use threes::{
     Start,
-    agents::{GreedyAgent, GreedyConfig, RandomAgent},
+    agents::{ExpectimaxAgent, ExpectimaxConfig, GreedyAgent, GreedyConfig, RandomAgent},
     evaluation::{EvaluationSummary, evaluate_parallel, summarize},
 };
 
@@ -36,6 +36,8 @@ enum AgentCommand {
     Random,
     /// Choose a swipe using a board heuristic.
     Greedy(GreedyConfig),
+    /// Search with the visible hint and uniform future hints of 1, 2 or 3.
+    Expectimax(ExpectimaxConfig),
 }
 
 fn main() {
@@ -60,6 +62,12 @@ fn main() {
         AgentCommand::Random => {
             println!("Agent     random");
             evaluate_parallel::<RandomAgent>(seeds, Start::Normal, &()).collect()
+        }
+        AgentCommand::Expectimax(config) => {
+            println!("Agent     expectimax");
+            println!("Depth     {}", config.depth);
+            println!("Heuristic {:?}", config.heuristic);
+            evaluate_parallel::<ExpectimaxAgent>(seeds, Start::Normal, &config).collect()
         }
         AgentCommand::Greedy(config) => {
             println!("Agent     greedy");
