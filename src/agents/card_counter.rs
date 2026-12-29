@@ -21,13 +21,8 @@ pub struct HintProbability {
 
 impl CardCounter {
     /// Count the opening deal and the visible first hint. A boost is not a draw.
-    pub fn from_opening(board: Board, hint: Hint) -> Self {
-        Self::try_from_opening(board, hint).expect("invalid opening deal")
-    }
-
-    /// A live capture may start after merges or with a bonus hint. Only a
-    /// nine-card deal with at most one corner boost can initialize the decks.
-    pub fn try_from_opening(board: Board, hint: Hint) -> Option<Self> {
+    /// Returns `None` if the board and hint cannot be an opening deal.
+    pub fn from_opening(board: Board, hint: Hint) -> Option<Self> {
         let hint = hint.ordinary_block()?;
         if board.iter().flatten().count() != 9 {
             return None;
@@ -165,24 +160,24 @@ mod tests {
             3, _, _, _;
             _, _, _, _;
         ];
-        assert!(CardCounter::try_from_opening(normal, Hint::new(B2)).is_some());
+        assert!(CardCounter::from_opening(normal, Hint::new(B2)).is_some());
         // A fifth 1 or a bonus hint is impossible on the opening deal.
-        assert!(CardCounter::try_from_opening(normal, Hint::new(B1)).is_none());
-        assert!(CardCounter::try_from_opening(normal, Hint::new(B6)).is_none());
+        assert!(CardCounter::from_opening(normal, Hint::new(B1)).is_none());
+        assert!(CardCounter::from_opening(normal, Hint::new(B6)).is_none());
         let merged = board![
             1, 1, 1, 1;
             2, 2, 2, 3;
             6, _, _, _;
             _, _, _, _;
         ];
-        assert!(CardCounter::try_from_opening(merged, Hint::new(B2)).is_none());
+        assert!(CardCounter::from_opening(merged, Hint::new(B2)).is_none());
         let boosted = board![
             1, 1, 1, 1;
             2, 2, 2, 3;
             _, _, _, _;
             6, _, _, _;
         ];
-        assert!(CardCounter::try_from_opening(boosted, Hint::new(B2)).is_some());
+        assert!(CardCounter::from_opening(boosted, Hint::new(B2)).is_some());
     }
 
     #[test]
@@ -193,7 +188,7 @@ mod tests {
             3, _, _, _;
             _, _, _, _;
         ];
-        let count = CardCounter::from_opening(opening, Hint::new(B2));
+        let count = CardCounter::from_opening(opening, Hint::new(B2)).unwrap();
         check(count, B3, &[(B3, 1, 1)]);
         let count = count.after_move(opening, Hint::new(B3));
         check(count, B3, &[(B3, 1, 1)]);
@@ -268,7 +263,7 @@ mod tests {
         for start in [Start::Normal, boost] {
             for seed in 0..16 {
                 let mut game = Game::new(seed, start);
-                let mut count = CardCounter::from_opening(game.board(), game.hint());
+                let mut count = CardCounter::from_opening(game.board(), game.hint()).unwrap();
                 assert_eq!(
                     count.ordinary.iter().sum::<u8>(),
                     if start == Start::Normal { 2 } else { 3 }

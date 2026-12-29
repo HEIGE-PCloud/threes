@@ -89,7 +89,7 @@ impl Agent for ExpectimaxAgent {
             .and_then(|ms| Instant::now().checked_add(Duration::from_millis(ms.get())));
         if self.config.count_cards {
             self.counter = match self.counter {
-                None => CardCounter::try_from_opening(board, hint),
+                None => CardCounter::from_opening(board, hint),
                 Some(counter) => counter
                     .next_hints(board)
                     .any(|draw| draw.hint == hint)
@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(agent.last_completed_depth(), 3);
         assert_eq!(
             agent.counter,
-            Some(CardCounter::from_opening(game.board(), game.hint()))
+            CardCounter::from_opening(game.board(), game.hint())
         );
         game.step(direction);
         let expected_counter = agent.counter.unwrap().after_move(game.board(), game.hint());
@@ -623,7 +623,8 @@ mod tests {
             },
         );
         let board = Board::default().spawn((0, 0), Block::B48);
-        agent.counter = Some(CardCounter::from_opening(opening, Hint::new(Block::B3)));
+        agent.counter = CardCounter::from_opening(opening, Hint::new(Block::B3));
+        assert!(agent.counter.is_some());
         let first = agent.search().expected_hint(board, 1);
         assert!(first.is_some());
         let table = agent.table.as_ref().unwrap();
@@ -636,7 +637,8 @@ mod tests {
         assert_ne!(agent.search().expected_hint(board, 2), first);
 
         // A different opening hint leaves only 3s in the deck.
-        agent.counter = Some(CardCounter::from_opening(opening, Hint::new(Block::B2)));
+        agent.counter = CardCounter::from_opening(opening, Hint::new(Block::B2));
+        assert!(agent.counter.is_some());
         assert_ne!(agent.search().expected_hint(board, 1), first);
     }
 
