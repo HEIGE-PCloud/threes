@@ -122,6 +122,12 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/":
             body = (BASE / "lab.html").read_bytes()
             kind = "text/html"
+        elif self.path == "/transformer-archive":
+            page = BASE / "transformer-archive.html"
+            if not page.is_file() or page.is_symlink():
+                return self.send_error(404)
+            body = page.read_bytes()
+            kind = "text/html"
         elif self.path == "/metrics":
             body = self.server.feed.encode()
             kind = "application/json"

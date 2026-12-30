@@ -1,5 +1,50 @@
 # Transformer V1
 
+The original run stopped cleanly at Gen 68, after 139,264 training games
+and 3,696,000 optimizer updates including initialization. The Mac recovery
+snapshot and the original trainer revision are retained. The two automatic
+pull jobs for that host are retired. The operation instructions below cover
+the original configuration and any deliberately restored copy.
+
+## Swipe-line initialization data
+
+Use the final 20 generations of completed Transformer games, Gen 49–68.
+The training split contains 40,960 games with 54,180,194 positions.
+Another 420 whole games with 556,962 positions are held out for loss checks.
+Gameplay validation uses separate deals. Each game can span multiple model
+versions. Completion generation is the time of admission to replay.
+
+Build the private bundle with Python 3.11+ and NumPy. Use a new destination
+outside Git. On the target host install the same module and the zstd CLI.
+
+```sh
+python -m scripts.jax_zero.line_bootstrap prepare "$HOME/Threes-Backups/transformer-v1" "$HOME/Threes-Backups/swipe-line-init/transformer-g0049-g0068"
+python -m scripts.jax_zero.line_bootstrap verify /workspace/threes-lab/bootstrap/transformer-g0049-g0068
+```
+
+Compare the manifest SHA-256 on the two hosts. The bundle contains episode
+metadata and original compressed replay with per-file hashes. It excludes
+weights, optimizer state and in-flight games. Verification checks every
+move's legal policy distribution, episode boundary and final outcome labels.
+To pack the inputs on CPU for a new swipe-line model, use the following code.
+
+```python
+from pathlib import Path
+from scripts.jax_zero.line_bootstrap import load
+
+root = Path("/workspace/threes-lab/bootstrap/transformer-g0049-g0068")
+(boards, features), edges, held = load(root)
+```
+
+The training arrays contain the first 16 columns as unsigned tile ranks
+and the remaining 18 as FP32, including card counts, legal moves, policy,
+outcomes and discounted score gain. Generation `g` contributes rows
+`edges[g]:edges[g+1]`. Only the training arrays enter the optimizer.
+The same data supports comparing different losses and search objectives.
+Preparing or verifying the bundle launches no training.
+
+## Original run
+
 This run uses the [Transformer replay-budget study](../experiments/transformer-budget/README.md)
 and a separate online directory. Its weights and game data live outside Git.
 

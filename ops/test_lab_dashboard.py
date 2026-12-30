@@ -89,6 +89,20 @@ class LabDashboardTest(unittest.TestCase):
         headers, body = output.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), headers, body
 
+    def test_archive_only_serves_the_staged_report(self):
+        page = self.root / "transformer-archive.html"
+        self.assertEqual(self.get("/transformer-archive")[0], 404)
+        page.symlink_to("latest.json")
+        self.cache.write_text("{}")
+        self.assertEqual(self.get("/transformer-archive")[0], 404)
+        page.unlink()
+        page.write_text("Archived training curves")
+        status, headers, body = self.get("/transformer-archive")
+        self.assertEqual(status, 200)
+        self.assertIn(b"Content-Type: text/html", headers)
+        self.assertEqual(gzip.decompress(body), b"Archived training curves")
+        self.assertEqual(self.get("/transformer-archive/metrics")[0], 404)
+
     def test_only_monitor_and_metrics_are_served(self):
         (self.root / "lab.html").write_text("lab")
         status, headers, body = self.get("/")

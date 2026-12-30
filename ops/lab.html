@@ -136,7 +136,7 @@ article{scroll-margin-top:12px}
  .bar{background:#263548}.stat svg{filter:brightness(1.23)}
 }
 </style>
-<header><nav><div class="brand"><span class="tiles" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span>Threes</div><a id="training" href="/">Training dashboard ↗</a></nav></header>
+<header><nav><div class="brand"><span class="tiles" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span>Threes</div><a id="training" href="/transformer-archive">Training archive ↗</a></nav></header>
 <main>
 <div class="row"><h1>Experiment lab</h1><div class="tools"><span class="time" id="stamp"></span><span class="pill" id="connection">Connecting</span></div></div>
 <p class="subline" id="summary">Waiting for the first sample</p>
@@ -166,7 +166,6 @@ const names={baseline:"Standard",global:"Global token",lookup:"Lookup",fused:"Fu
 const label=n=>esc(Object.hasOwn(names,n)?names[n]:n);
 const stateLabel={complete:"Completed",running:"Running",queued:"Queued",held:"Held for review",interrupted:"Interrupted",pending:"Planned",failed:"Failed"};
 let data=null,filter="all",range=300,online=false,expanded=new Map();
-$("training").href="http://"+location.hostname+(['localhost','127.0.0.1'].includes(location.hostname)?":8766/":":8767/");
 function host(){
  const h=data.history||[], v=h.at(-1);
  if(!v)return;
