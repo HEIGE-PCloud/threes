@@ -24,7 +24,7 @@ class QueueTest(unittest.TestCase):
             [key for key in plan if int(key) >= 12],
         )
 
-    def test_merged_findings_count_each_source_once(self):
+    def test_latest_questions_first(self):
         jobs = [
             {
                 "id": x,
@@ -37,7 +37,7 @@ class QueueTest(unittest.TestCase):
         ]
         self.assertEqual(
             [x["ids"] for x in lab_analysis.overview(jobs)],
-            [["13"], ["18"], ["10", "11"]],
+            [["13"], ["18"], ["11"], ["10"]],
         )
 
     def test_queue_runs_sequentially_once_preserving_partial_work(self):
@@ -96,35 +96,58 @@ class QueueTest(unittest.TestCase):
         self.assertIn("positive", result["note"])
         self.assertIn("versus 7", result["conclusion"])
 
-    def test_overview_uses_only_finished_pairs(self):
-        jobs = [{"id": "04", "state": "complete"}, {"id": "05", "state": "running"}]
-        self.assertEqual(lab_analysis.overview(jobs)[0]["ids"], ["04"])
-        rows = {
-            "visits-12000": {"mean_score": 100},
-            "visits-48000": {"mean_score": 200},
-            "correct-12000": {"vs_visits": [5, 3, 7]},
-            "correct-48000": {"vs_visits": [2, -4, 8]},
-        }
-        jobs[1].update(state="complete", report={"results": rows})
-        msg = lab_analysis.overview(jobs)[1]
-        self.assertIn("+5.0% at 12k", msg["text"])
-        self.assertIn("+1.0% at 48k updates (inconclusive)", msg["text"])
-
-    def test_architecture_overview_requires_both_seeds(self):
-        def arch(n, lower):
-            report = {
-                "settings": {"models": ["standard", "lines"]},
-                "results": {
-                    "lines-24000": {"vs_control": [20, lower, 40]},
-                    "lines-14000": {"vs_time": [50, 30, 70]},
+    def test_brief_does_not_leak_full_results(self):
+        jobs = [
+            {
+                "id": "01",
+                "state": "complete",
+                "title": "Did it work?",
+                "conclusion": "123,456 points",
+                "tldr": "Yes. Up 8%.",
+                "followup": {
+                    "question": "At equal time?",
+                    "answer": "Too close to tell.",
                 },
-            }
-            return {"id": n, "state": "complete", "report": report}
+            },
+            {"id": "02", "state": "running", "tldr": "Ignore"},
+        ]
+        findings = lab_analysis.overview(jobs)
+        self.assertEqual(
+            [f["text"] for f in findings], ["Yes. Up 8%.", "Too close to tell."]
+        )
+        self.assertTrue(all(f["ids"] == ["01"] for f in findings))
+        del jobs[0]["tldr"]
+        self.assertNotIn("123,456", str(lab_analysis.overview(jobs)))
 
-        msg = lab_analysis.overview([arch("06", 3), arch("07", -1)])[0]
-        self.assertEqual(msg["ids"], ["06", "07"])
-        self.assertEqual(msg["text"].count("Swipe lines"), 1)
-        self.assertIn("none", msg["text"])
+    def test_brief_for_new_search_result(self):
+        rows = {
+            "wideq0-256": {"label": "20 gen · ¼", "mean_score": 100000},
+            "eighth0-256": {
+                "label": "20 gen · ⅛",
+                "mean_score": 125000,
+                "vs_control": [25000, 100, 50000],
+            },
+        }
+        job = {"study": "full-search", "report": {"results": rows}}
+        self.assertEqual(lab_analysis.short_answer(job), "⅛ weight beat ¼ by 25%.")
+        rows["eighth0-256"].update(
+            mean_score=80000, vs_control=[-20000, -30000, -10000]
+        )
+        self.assertEqual(lab_analysis.short_answer(job), "¼ weight beat ⅛ by 25%.")
+        rows["eighth0-256"]["vs_control"] = [-20000, -50000, 10000]
+        self.assertIn("Too close to tell", lab_analysis.short_answer(job))
+
+    def test_completed_registry_answers(self):
+        folder = Path(__file__).resolve().parents[2] / "experiments/lab-5090"
+        jobs = json.loads((folder / "index.json").read_text())["jobs"]
+        for job in jobs:
+            path = folder / f"experiment-{job['id']}.json"
+            if path.exists():
+                job.update(state="complete", report=json.loads(path.read_text()))
+        for row in lab_analysis.overview(jobs):
+            self.assertTrue(row["title"].endswith("?"), row)
+            self.assertLessEqual(len(row["text"]), 85)
+            self.assertNotRegex(row["text"], r"[0-9],[0-9]{3}|[0-9]{4}|Awaiting review")
 
     def test_preview_pairs_equal_updates(self):
         row = {"mean_score": 100, "train_seconds": 7, "games": 100}
@@ -143,5 +166,5 @@ class QueueTest(unittest.TestCase):
         }
         preview = lab_analysis.overview([job])[0]
         self.assertTrue(preview["interim"])
-        self.assertIn("6,000 updates", preview["text"])
-        self.assertNotIn("12,000 updates", preview["text"])
+        self.assertIn("6k updates", preview["text"])
+        self.assertNotIn("12k updates", preview["text"])

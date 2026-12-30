@@ -70,144 +70,114 @@ def summarize(kind, report):
     return result
 
 
+def percent(delta, baseline):
+    change = abs(delta / baseline)
+    return f"{change:.0%}" if change >= 0.1 else f"{change:.1%}"
+
+
+def short_answer(job):
+    """Give each completed experiment one short answer, never the detailed report."""
+    if job.get("tldr"):
+        return job["tldr"]
+    study = job.get("study")
+    rows = job.get("report", {}).get("results", {})
+    uncertain = "Too close to tell."
+    if study in ("weights", "weight-search", "full-search"):
+        suffix = {"weights": "-96000", "weight-search": "0-32", "full-search": "0-256"}[
+            study
+        ]
+        control = rows.get("wideq" + suffix)
+        alternatives = [
+            v for k, v in rows.items() if k.endswith(suffix) and k != "wideq" + suffix
+        ]
+        if control and alternatives and control["mean_score"]:
+            other = max(alternatives, key=lambda r: r["mean_score"])
+            delta, lo, hi = other["vs_control"]
+            name = other["label"].split(" · ")[-1]
+            if lo <= 0 <= hi:
+                return f"Too close to tell between ¼ and {name} weight."
+            which, ref = (other, control) if lo > 0 else (control, other)
+            change = percent(delta, ref["mean_score"])
+            winner = which["label"].split(" · ")[-1]
+            loser = ref["label"].split(" · ")[-1]
+            scope = " without search" if study == "weights" else ""
+            return f"{winner} weight beat {loser} by {change}{scope}."
+    if study == "rates" and "faster-192000" in rows:
+        base = rows["rolling-192000"]["mean_score"]
+        d, lo, hi = rows["faster-192000"]["vs_rolling"]
+        if lo <= 0 <= hi:
+            return uncertain
+        return (
+            ("Yes. Up " if lo > 0 else "No. Down ")
+            + percent(d, base)
+            + " at 4× the rate."
+        )
+    if study == "capacity" and "deep-96000" in rows:
+        matched = next(
+            (r for k, r in rows.items() if k.startswith("deep-") and "vs_time" in r),
+            None,
+        )
+        if matched:
+            d, lo, hi = matched["vs_time"]
+            if lo <= 0 <= hi:
+                return "Too close to tell at similar training time."
+            change = percent(d, rows["base-48000"]["mean_score"])
+            return (
+                ("Yes. Up " if lo > 0 else "No. Down ")
+                + change
+                + " at similar training time."
+            )
+    if study == "speed" and "base" in rows:
+        return (
+            " · ".join(
+                f"{rows[k]['label'].split(' · ')[-1]} {rows[k]['speedup']:.2f}×"
+                for k in ("shallow", "base", "deep")
+            )
+            + " vs Transformer."
+        )
+    return "Awaiting review."
+
+
 def overview(jobs):
-    """One short finding per question, linked to the underlying comparisons."""
-    complete = {j["id"]: j for j in jobs if j.get("state") == "complete" and "id" in j}
+    """Keep questions in completion order and link each answer to its evidence."""
     findings = []
-    covered = set()
-
-    def add(title, text, *sources):
-        ids = [k for k in sources if k in complete]
-        if ids:
-            covered.update(ids)
-            findings.append({"title": title, "text": text, "ids": ids})
-
-    for job in jobs:
-        if job.get("kind") != "arch" or job.get("state") != "running":
+    for job in sorted(jobs, key=lambda j: j.get("modified", 0), reverse=True):
+        if "id" not in job:
             continue
-        report = job.get("report", {})
-        rows = report.get("results", {})
-        common = [
-            s
-            for s in report.get("settings", {}).get("steps", [])
-            if f"lines-{s}" in rows and f"standard-{s}" in rows
-        ]
-        if common:
-            step = max(common)
-            line = rows[f"lines-{step}"]
-            base = rows[f"standard-{step}"]
+        if job.get("state") == "complete":
+            title = job.get("title") or job.get("question", "What did we learn?")
             findings.append(
-                {
-                    "title": "Swipe lines · interim",
-                    "text": (
-                        f"From scratch at {step:,} updates, swipe lines averaged "
-                        f"{line['mean_score']:,.0f} in {line['train_seconds']:.1f} s versus "
-                        f"{base['mean_score']:,.0f} in {base['train_seconds']:.1f} s for the Transformer. "
-                        f"One seed, {line['games']:,} paired deals. Timing excludes compilation and evaluation."
-                    ),
-                    "ids": [job["id"]],
-                    "interim": True,
-                }
+                {"title": title, "text": short_answer(job), "ids": [job["id"]]}
             )
-    for key in sorted(
-        complete, key=lambda k: complete[k].get("modified", 0), reverse=True
-    ):
-        if key in ("10", "11") and {"10", "11"} <= complete.keys():
-            if "10" not in covered:
-                add(
-                    "Quarter weight improves play with and without search",
-                    "We gave the two score predictions a quarter of their usual training weight, keeping the move targets and rewards unchanged. With three generations of replay, mean score rose from 31,849 to 71,799 without search and from 50,416 to 116,466 at 32 simulations. Prior correction also helped at 32 simulations on a separate training seed.",
-                    "10",
-                    "11",
+            if followup := job.get("followup"):
+                findings.append(
+                    {
+                        "title": followup["question"],
+                        "text": followup["answer"],
+                        "ids": [job["id"]],
+                    }
                 )
-            continue
-        if key >= "10" and complete[key].get("conclusion"):
-            add(complete[key]["title"], complete[key]["conclusion"], key)
-    if "04" in complete:
-        add(
-            "Transformer moves without search",
-            "Giving extra weight to moves that search preferred over the model raised mean score 5.8% on 16,384 fresh deals. Simply sharpening all targets was inconclusive. Held-out loss barely distinguished the strongest policy from the control.",
-            "03",
-            "04",
-        )
-    if "05" in complete:
-        rows = complete["05"]["report"]["results"]
-        checks = []
-        for step in (12000, 48000):
-            v = rows[f"visits-{step}"]["mean_score"]
-            d, lo, hi = rows[f"correct-{step}"]["vs_visits"]
-            status = " (inconclusive)" if lo <= 0 <= hi else ""
-            checks.append(f"{d / v:+.1%} at {step // 1000}k updates{status}")
-        cross = rows["correct-12000"].get("mean_score")
-        lead = ""
-        if cross and cross > rows["visits-48000"]["mean_score"]:
-            lead = (
-                f"With correction, 12k updates beat 48k standard updates "
-                f"({cross:,.0f} vs {rows['visits-48000']['mean_score']:,.0f}). "
-            )
-        add(
-            "Second training seed",
-            lead
-            + "At equal updates, the gains were "
-            + " and ".join(checks)
-            + " on 8,192 new deals with the Transformer.",
-            "05",
-        )
-    if {"06", "07"} <= complete.keys():
-        trials = [complete[key]["report"]["results"] for key in ("06", "07")]
-        models = complete["06"]["report"]["settings"]["models"][1:]
-        wins = [
-            name
-            for name in models
-            if all(rows[f"{name}-24000"]["vs_control"][1] > 0 for rows in trials)
-        ]
-        timed = [
-            name
-            for name in models
-            if all(
-                any(
-                    key.startswith(name + "-")
-                    and "vs_time" in r
-                    and r["vs_time"][1] > 0
-                    for key, r in rows.items()
+        elif job.get("state") == "running" and job.get("kind") == "arch":
+            report = job.get("report", {})
+            rows = report.get("results", {})
+            steps = [
+                s
+                for s in report.get("settings", {}).get("steps", [])
+                if f"lines-{s}" in rows and f"standard-{s}" in rows
+            ]
+            if not steps:
+                continue
+            step = max(steps)
+            base = rows[f"standard-{step}"]["mean_score"]
+            if base:
+                ratio = rows[f"lines-{step}"]["mean_score"] / base
+                findings.insert(
+                    0,
+                    {
+                        "title": "How do swipe lines compare so far?",
+                        "text": f"Interim. {ratio:.1f}× the Transformer’s score at {step // 1000}k updates.",
+                        "ids": [job["id"]],
+                        "interim": True,
+                    },
                 )
-                for rows in trials
-            )
-        ]
-
-        def names(values):
-            return ", ".join(NAMES[k] for k in values) or "none"
-
-        detail = ""
-        if "lines" in wins and all("mean_score" in r["lines-24000"] for r in trials):
-            detail = (
-                "Swipe lines averaged "
-                + " and ".join(
-                    f"{r['lines-24000']['mean_score']:,.0f} vs {r['standard-24000']['mean_score']:,.0f}"
-                    for r in trials
-                )
-                + " at 24k updates, in about half the training time. "
-            )
-        add(
-            "Architecture across two seeds",
-            (
-                detail
-                or f"Challengers ahead of the Transformer on both runs at 24k updates — {names(wins)}. "
-            )
-            + f"Near the 12k control’s training time, both runs favored {names(timed)}. The timing comparison allows different update counts.",
-            "06",
-            "07",
-        )
-    elif "06" in complete:
-        add("Architecture on one seed", complete["06"]["conclusion"], "06")
-    if "02" in complete:
-        add(
-            "Faster search",
-            "Optimized inference ran 1.17× as fast alone and 1.14× inside search, with identical predictions and visits on 8,192 boards. Adaptive search reached 2.30× but changed 233 moves. Its effect on game scores is still unknown.",
-            "01",
-            "02",
-        )
-    for key, job in complete.items():
-        if key not in covered and job.get("conclusion"):
-            add(job["title"], job["conclusion"], key)
     return findings

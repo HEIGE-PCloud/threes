@@ -158,6 +158,8 @@ Run `python -m scripts.jax_zero.lab_queue` once, or use [the Supervisor program]
 
 ## Read-only dashboard
 
+Each TLDR row pairs a question with a short answer. Use the registry's `tldr` field to give a direct verdict and relative change, or say when the comparison is too close to tell. For a second independent question, use `followup` with a question and answer. Keep raw scores, intervals and methodology in the linked experiment. The dashboard shows the latest five answers first.
+
 On the Mac, `python3 ops/install_lab.py HOST --ssh-port PORT --key KEY` installs a user LaunchAgent on port 8768. Verify the host key first. The optional `--lan` argument also allows clients on one trusted private IPv4 subnet to read the unauthenticated HTTP page and metrics. Keep this off public networks. The monitor uses SSH to run a sampler every five seconds and opens no new listener on the GPU host. Reload the monitor after updating the feed code. An updated registry is read at the next sample.
 
 The Mac keeps an hour of sampled history and a copy of each completed aggregate report under `~/Threes-Backups/lab-5090/`. Raw replay, weights and per-game arrays are separate from this dashboard cache. If the SSH feed is unavailable, the page labels the cached snapshot. The TLDR links findings to their reports. The live cards show progress and the latest completed evaluation, which may refer to a different model from the one currently training.
