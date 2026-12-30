@@ -163,10 +163,23 @@ def overview(jobs):
         def names(values):
             return ", ".join(NAMES[k] for k in values) or "none"
 
+        detail = ""
+        if "lines" in wins and all("mean_score" in r["lines-24000"] for r in trials):
+            detail = (
+                "Swipe lines averaged "
+                + " and ".join(
+                    f"{r['lines-24000']['mean_score']:,.0f} vs {r['standard-24000']['mean_score']:,.0f}"
+                    for r in trials
+                )
+                + " at 24k updates, in about half the training time. "
+            )
         add(
             "Architecture across two seeds",
-            f"Challengers ahead of the Transformer on both runs at 24k updates — {names(wins)}. "
-            f"Near the same training time at 12k — {names(timed)}. Each comparison requires a positive lower 95% bound on both game panels.",
+            (
+                detail
+                or f"Challengers ahead of the Transformer on both runs at 24k updates — {names(wins)}. "
+            )
+            + f"Near the 12k control’s training time, both runs favored {names(timed)}. The timing comparison allows different update counts.",
             "06",
             "07",
         )

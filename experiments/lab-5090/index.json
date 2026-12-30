@@ -1,6 +1,14 @@
 {
   "jobs": [
     {
+      "id": "09", "kind": "fit", "file": "lines-targets/screen.json", "live": "live.json",
+      "process": "fit:results/lines-targets", "waiting": "queued",
+      "title": "Can corrected search targets accelerate swipe lines?",
+      "question": "Does the correction that helped a mature Transformer also help a new swipe-line model?",
+      "method": "Two identical random starts and paired samples from Gen 41–43. Only one arm amplifies visits relative to the frozen Gen 40 Transformer. Compare the same 4,096 new zero-search deals at 24k, 48k and 96k updates. Training times exclude target preparation. The primary comparison is mean score at 96k.",
+      "label": "Combined changes"
+    },
+    {
       "id": "08", "kind": "arch", "file": "longer/screen.json", "live": "live.json",
       "process": "arch:results/longer", "waiting": "queued",
       "title": "Do swipe lines still lead after 96k updates?",
@@ -23,6 +31,8 @@
       "timing": "budget.json",
       "process": "arch:results/architecture", "waiting": "queued",
       "title": "Can a network learn the board through swipe lines?",
+      "conclusion": "At 24k updates swipe lines averaged 27,508 in 28.7 s versus 4,394 in 58.6 s for the Transformer. No other variant beat the control at 24k on this seed.",
+      "note": "The paired score difference was +23,114 (95% interval +22,370 to +23,858). At similar training time the difference was +26,042 against the 12k control. We allowed a final checkpoint up to 5% below the time target after observing training speeds.",
       "question": "How much do the rules of the board help compared with a Transformer or two common language-model changes?",
       "method": "Five models from scratch, each within 2% of 268k parameters. Compare a standard Transformer, a symmetry-preserving row and column network, SwiGLU, RMSNorm and their combination. Same replay, batches, 4,096 deals and no search. Compare at 6k, 12k and 24k updates and near the baseline’s 12k training time.",
       "label": "Architecture"
@@ -31,6 +41,8 @@
       "id": "07", "kind": "arch", "file": "replicate/screen.json", "live": "live.json",
       "process": "arch:results/replicate", "waiting": "queued",
       "title": "Does the architecture ranking repeat?",
+      "conclusion": "Swipe lines led again with 25,278 versus 2,863 for the Transformer after 24k updates. The three Transformer variants changed rankings between seeds.",
+      "note": "Across 4,096 paired deals the swipe-line gain was +22,415 (95% interval +21,690 to +23,140). Near 29 seconds of training it was +24,112 against the 12k control. Both runs drew from the same frozen replay, so this tests early learning on that distribution.",
       "question": "Are the differences robust to changing initialization, minibatches and evaluation deals?",
       "method": "Second scratch fit for all five models on the same replay. Measure 6k, 12k and 24k checkpoints on 4,096 different deals. This controls for training randomness but shares the replay source.",
       "label": "Replication"

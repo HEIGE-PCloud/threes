@@ -1,6 +1,7 @@
 """Study how to turn the same stored search visits into a stronger greedy policy.
 
-Start each fit from the same full optimizer checkpoint. Replay rows, sample
+Start each arm from the same full optimizer checkpoint or the same new
+swipe-line network. The frozen reference remains the Transformer. Replay rows, sample
 order, augmentation, learning rate and outcome targets stay paired. Only the
 four policy target columns change. This is an offline screen, not self-play.
 """
@@ -112,8 +113,11 @@ def fit(a):
     progress("Reading replay")
     folder = a.root / f"gen-{a.generation:04}"
     verified(folder, ["state.npz"])
-    initial = trial.restore(
+    teacher = trial.restore(
         folder / "state.npz", scale_trial.initial(trial.init(ev.NAME, 402))
+    )
+    initial = (
+        scale_trial.initial(trial.init("lines", a.seed)) if a.scratch_lines else teacher
     )
     (boards, other), held = data(a.root, a.first, a.last)
     valid = metrics.sample(
@@ -139,11 +143,13 @@ def fit(a):
     print("initial", info["results"]["initial"]["mean_score"])
     ev.save(a.output / "screen.json", info)
     np.save(a.output / "initial.npy", warm_games)
-    key = jax.random.key(a.seed)
+    key = jax.random.key(a.seed + 1 if a.scratch_lines else a.seed)
 
     def block(state, x):
         return jax.block_until_ready(
-            scale_trial.block(state, boards, x, key, bf16=True, online=True)
+            scale_trial.block(
+                state, boards, x, key, bf16=True, online=not a.scratch_lines
+            )
         )
 
     progress("Compiling training step")
@@ -153,7 +159,7 @@ def fit(a):
         progress("Computing frozen policy")
         start = time.monotonic()
         prior = frozen_prior(
-            attention.mixed(initial[3]), boards, other
+            attention.mixed(teacher[3]), boards, other
         ).block_until_ready()
         info["prior_seconds_including_compile"] = time.monotonic() - start
     reference = {}
@@ -213,7 +219,7 @@ def confirm(a):
     summary = {"games": a.games, "seed": a.game_seed, "results": {}}
     control = None
     for name in a.models:
-        model = trial.load(a.output / f"{name}.npz", ev.NAME)
+        model = trial.load(a.output / f"{name}.npz", a.architecture)
         games, row = measure(model, None, a.game_seed, a.games)
         if control is None:
             control = games
@@ -235,6 +241,11 @@ def main():
     f.add_argument("--steps", type=int, nargs="+", default=[3000, 12000])
     f.add_argument("--methods", nargs="+", choices=TARGETS, default=list(TARGETS))
     f.add_argument("--seed", type=int, default=10701)
+    f.add_argument(
+        "--scratch-lines",
+        action="store_true",
+        help="Fit identical new swipe-line networks with the offline schedule and a frozen Transformer reference",
+    )
     c = sub.add_parser("confirm")
     c.add_argument("--models", nargs="+", required=True)
     for parser in (f, c):
@@ -261,6 +272,7 @@ def main():
         fit(a)
     else:
         discovery = json.loads((a.output / "screen.json").read_text())["settings"]
+        a.architecture = "lines" if discovery.get("scratch_lines") else ev.NAME
         if max(a.game_seed, discovery["game_seed"]) < min(
             a.game_seed + a.games, discovery["game_seed"] + discovery["games"]
         ):

@@ -15,6 +15,71 @@ from . import distill_trial as trial
 
 
 class DistillationTest(unittest.TestCase):
+    def test_scratch_students_share_state_and_use_frozen_teacher(self):
+        teacher = (1, 2, 3, "frozen", 5000)
+        student = (4, 5, 6, "new", 0)
+        games = np.zeros((2, 4), dtype="i")
+        rows = np.zeros((2, 18), dtype="f")
+        rows[:, 10:14] = [0.75, 0.25, 0, 0]
+        boards = np.zeros((2, 16), dtype="u1")
+        held = np.zeros((2, 34), dtype="f")
+        seen = []
+
+        def update(state, b, tail, key, **kwargs):
+            self.assertFalse(kwargs["online"])
+            self.assertEqual(state, student)
+            seen.append(np.asarray(tail))
+            return state, np.ones((1, 3))
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(trial.jax, "default_backend", return_value="gpu"),
+            patch.object(trial, "verified"),
+            patch.object(
+                trial, "data", return_value=((boards, jnp.asarray(rows)), held)
+            ),
+            patch.object(trial.trial, "restore", return_value=teacher),
+            patch.object(trial.trial, "init", side_effect=lambda name, seed: name),
+            patch.object(trial.trial, "save"),
+            patch.object(
+                trial.scale_trial,
+                "initial",
+                side_effect=lambda name: student if name == "lines" else teacher,
+            ),
+            patch.object(trial.scale_trial, "block", side_effect=update),
+            patch.object(trial.attention, "mixed", side_effect=lambda x: x),
+            patch.object(
+                trial, "frozen_prior", return_value=jnp.full((2, 4), 0.25)
+            ) as prior,
+            patch.object(
+                trial,
+                "measure",
+                side_effect=lambda *args: (games, {"mean_score": 0, "reached": []}),
+            ),
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "distill_trial",
+                    "fit",
+                    d,
+                    str(Path(d) / "out"),
+                    "--scratch-lines",
+                    "--methods",
+                    "visits",
+                    "correct",
+                    "--steps",
+                    "1000",
+                    "--games",
+                    "2",
+                ],
+            ),
+        ):
+            trial.main()
+            self.assertEqual(prior.call_args.args[0], "frozen")
+            np.testing.assert_array_equal(seen[1], rows)
+            self.assertGreater(seen[2][0, 10], seen[1][0, 10])
+
     def test_normalization_support_and_clipped_correction(self):
         p = jnp.array([[0.625, 0.25, 0.125, 0], [0, 0, 0, 1]])
         prior = jnp.array([[0.125, 0.25, 0.625, 0], [0.5, 0.5, 0, 0]])

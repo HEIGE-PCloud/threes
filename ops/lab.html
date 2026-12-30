@@ -222,7 +222,8 @@ function results(job){
   rows.map(([n,v])=>{
    const [model,step]=n.split("-"),d=v.vs_control||v.vs_visits;
    const delta=interval(d);
-   return [v.mean_score===peak,label(model),step?fmt(+step):"–",gauge(v.mean_score,peak,fmt(v.mean_score)),delta,fmt(v.median_score),arch?fmt(v.params):ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games),fmt(v.wins),fmt(v.loss?.total,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"];
+   const title=model==="initial"&&job.report?.settings?.scratch_lines?"Untrained":label(model);
+   return [v.mean_score===peak,title,step?fmt(+step):"–",gauge(v.mean_score,peak,fmt(v.mean_score)),delta,fmt(v.median_score),arch?fmt(v.params):ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games),fmt(v.wins),fmt(v.loss?.total,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"];
   }));
 }
 function progress(p){
@@ -237,7 +238,7 @@ function card(j,i){
  const opened=expanded.get(j.id)??(running||i===0);
  const stamp=done?j.modified:p.started;
  const latest=Object.entries(rows).at(-1);
- const last=latest&&latest[1].mean_score!=null?`Latest · ${label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
+ const last=latest&&latest[1].mean_score!=null?`Latest · ${latest[0]==="initial"&&j.report.settings?.scratch_lines?"Untrained":label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
  const outcome=j.conclusion||j.report?.conclusion;
  const headline=done&&outcome?esc(outcome):running&&last?last:esc(j.question);
  const status=running&&!online?"Last seen running":stateLabel[j.state]||"Unknown";

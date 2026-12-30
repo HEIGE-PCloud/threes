@@ -2,5 +2,6 @@
   {"id": "05", "args": ["--steps", "12000", "48000", "--methods", "visits", "correct", "--seed", "10702", "--game-seed", "737000000", "--games", "8192"]},
   {"id": "06", "args": []},
   {"id": "07", "args": ["--seed", "11402", "--game-seed", "739000000"]},
-  {"id": "08", "args": ["--models", "standard", "lines", "--steps", "24000", "48000", "96000", "--seed", "11404", "--game-seed", "740000000"]}
+  {"id": "08", "args": ["--models", "standard", "lines", "--steps", "24000", "48000", "96000", "--seed", "11404", "--game-seed", "740000000"]},
+  {"id": "09", "args": ["--scratch-lines", "--steps", "24000", "48000", "96000", "--methods", "visits", "correct", "--seed", "11406", "--game-seed", "741000000"]}
 ]
