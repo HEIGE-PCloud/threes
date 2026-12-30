@@ -21,7 +21,7 @@ A subsequent generation consists of the following stages.
    Mix precision only for network compute. Retain FP32 weights, Adam moments,
    EMA and loss reductions. Apply one random board symmetry per minibatch.
    The online learning rate is 0.000016 / sqrt(1 + online_updates / 4800000).
-5. Evaluate the EMA on 2,048 fixed deals beginning with ID 30000000.
+5. Evaluate the EMA without search on 2,048 fixed deals beginning with ID 30000000.
    The first 512 IDs match the previous 134K CNN validation panel.
    Loss uses 131,072 sampled positions each for fixed CNN Gen 398–399,
    train and rolling probes. The rolling probe samples with replacement while
@@ -45,10 +45,23 @@ simulations at validation. Compare its validation series with care.
 The search diagnostic uses 1,595 selected positions without root exploration.
 Its risk count measures an increase of at least ten percentage points in
 four-move loss probability. The CNN and online target series compare with
-previously recorded search policies. They can include exploration. Full-game
-scaling tests play 256 fixed deals at 0, 32, 128, 256 and 512 simulations.
-The initial scaling sweep runs separately. Later sweeps at generations
-50, 100 and 200 run between online cycles.
+previously recorded search policies. They can include exploration.
+
+## Manual search benchmarks
+
+The trainer never schedules full-game search benchmarks. To compare selected
+budgets on 256 matched deals, run the evaluator separately on a saved EMA.
+For example, from the service directory on the GPU host, use
+
+```sh
+g=0050
+XLA_PYTHON_CLIENT_MEM_FRACTION=.25 ../.venv/bin/python -Bu -m scripts.jax_zero.v1_eval \
+  "run/gen-$g/model.npz" "run/scaling/$g" --budgets 32 128
+```
+
+This shares GPU time with any active training. Choose only the budgets needed.
+The evaluator skips completed budgets in that directory. Interrupted budgets
+start over. The dashboard shows active progress and retains completed results.
 
 ## Operate the run
 
@@ -74,7 +87,7 @@ staging directory is renamed for inspection. Check disk usage before deleting
 any such directory. Numerical failures, checksum errors and a low-disk guard
 stop the job for diagnosis. There is no score-based stop rule.
 
-The trainer records its original Git revision in `trainer.revision` and
+The trainer records its deployed Git revision in `trainer.revision` and
 checks its settings on restart. Keep the existing JAX version, the source
 replay under `../scale-399/data`, and the sibling GPU Python environment.
 A fresh launch requires the exact optimizer checkpoint in `train-v1.sh`.

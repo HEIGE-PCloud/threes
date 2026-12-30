@@ -651,7 +651,7 @@
         age = data.now - l.time;
       const recent = data.history.filter((r) => r.generation >= 5).slice(-5);
       const expected = recent.length ? mean(recent.map((r) => r.cycle_seconds)) : null;
-      const stale = age > 180 && !["Search benchmarks", "Failed", "Stopped"].includes(l.phase),
+      const stale = age > 180 && !["Failed", "Stopped"].includes(l.phase),
         eta = l.done > 0 && l.seconds && l.phase === "Training" ? sec((l.total - l.done) / l.rate) : "";
       const cycleEta = expected && l.phase === "Self-play" ? Math.max(0, expected - l.seconds) : 0;
       $("status").className = stale || ["Failed", "Stopped"].includes(l.phase) ? "bad" : "";
@@ -700,7 +700,7 @@
         num(age) +
         "s since heartbeat</small></div>" +
         (data.benchmark?.done < data.benchmark?.games
-          ? "<small>Search benchmark · " +
+          ? "<small>Manual search benchmark · Gen " + data.benchmark.generation + " · " +
             data.benchmark.simulations +
             " simulations · " +
             data.benchmark.done +
@@ -795,7 +795,7 @@
               ["Median", "median_score"],
             ],
             num,
-            data.scaling.slice().sort((a, b) => a.simulations - b.simulations),
+            data.scaling.filter((x) => x.generation === 0).sort((a, b) => a.simulations - b.simulations),
             (x) => x.simulations,
             "Simulations per move · 256 fixed deals",
           );
@@ -1183,7 +1183,7 @@
         card("Cycle time", fix(1)(d.x.hours) + " h", "Accumulated wall time");
         if (v1)
           $("details").innerHTML =
-            '<div class="panel"><h3>Run milestones</h3>Gen 0 · 432k updates on CNN replay &nbsp; / &nbsp; Gen 1–5 · pilot &nbsp; / &nbsp; Gen 20 · all-Transformer replay &nbsp; / &nbsp; Gen 50, 100, 200 · search evaluation</div>';
+            '<div class="panel"><h3>Run milestones</h3>Gen 0 · 432k updates on CNN replay &nbsp; / &nbsp; Gen 1–5 · pilot &nbsp; / &nbsp; Gen 20 · all-Transformer replay &nbsp; / &nbsp; Search benchmarks run on demand</div>';
         table(
           "Generation history · " + selected,
           [

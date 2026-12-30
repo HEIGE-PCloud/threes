@@ -1,3 +1,4 @@
+import fcntl
 import json
 import tempfile
 import unittest
@@ -7,6 +8,21 @@ from . import v1_monitor as monitor
 
 
 class MonitorTest(unittest.TestCase):
+    def test_manual_benchmark_only_active_while_locked(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            out = root / "scaling/0050"
+            out.mkdir(parents=True)
+            (out / "search-32.json").write_text('{"simulations":32}')
+            (out / "live.json").write_text('{"done":12,"games":256}')
+            with (out / "benchmark.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                active = monitor.snapshot(root, [])["benchmark"]
+                self.assertEqual(active, {"generation": 50, "done": 12, "games": 256})
+            snapshot = monitor.snapshot(root, [])
+            self.assertIsNone(snapshot["benchmark"])
+            self.assertEqual(snapshot["scaling"], [{"generation": 50, "simulations": 32}])
+
     def test_immutable_generation_history(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

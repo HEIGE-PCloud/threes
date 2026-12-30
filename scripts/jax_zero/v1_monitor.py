@@ -127,8 +127,7 @@ def recent(root, g):
     }
 
 
-def running(root):
-    path = root / "trainer.lock"
+def locked(path):
     if not path.exists():
         return None
     with path.open("rb") as f:
@@ -144,13 +143,20 @@ def snapshot(root, history):
     fail = read(root / "failure.json", {})
     if fail.get("time", 0) > live.get("time", 0):
         live.update(phase="Failed", error=fail["error"][:200])
-    active = running(root)
+    active = locked(root / "trainer.lock")
     if active is False and live.get("phase") != "Failed":
         live["phase"] = "Stopped"
     progress = read(root / "progress.json", {})
     scales = []
     for path in sorted((root / "scaling").glob("*/search-*.json")):
         scales.append(read(path) | {"generation": int(path.parent.name)})
+    benchmark = None
+    for lock in (root / "scaling").glob("*/benchmark.lock"):
+        if locked(lock):
+            benchmark = read(lock.parent / "live.json", {}) | {
+                "generation": int(lock.parent.name)
+            }
+            break
     return {
         "settings": read(root / "settings.json", {}),
         "progress": progress,
@@ -162,11 +168,7 @@ def snapshot(root, history):
         "hardware": list(history),
         "now": time.time(),
         "scaling": scales,
-        "benchmark": read(
-            root / "scaling" / f"{live.get('generation', 0):04}" / "live.json"
-        )
-        if live.get("phase") == "Search benchmarks"
-        else read(root / "scaling/0000/live.json"),
+        "benchmark": benchmark,
     }
 
 

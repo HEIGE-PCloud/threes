@@ -364,14 +364,6 @@ def run(args):
             break
         if shutil.disk_usage(root).free < 2 * 1024**3:
             raise OSError("less than 2 GiB free")
-        if g in (50, 100, 200):
-            live(root, g, "Search benchmarks")
-            ev.run(
-                folder(root, g) / "model.npz",
-                root / "scaling" / f"{g:04}",
-                [0, 256, 32, 128, 512],
-                256,
-            )
         g += 1
         out = stage(root)
         row = {"generation": g, "started": time.time(), "updates": UPDATES}

@@ -56,8 +56,9 @@ def send(last, previous, force):
             shutil.copyfileobj(src, sys.stdout.buffer, 2**20)
 
     line([latest, full])
+    # A scheduling-only trainer upgrade can change the restore revision.
+    transfer(root / "settings.json", "settings.json")
     if last < 0:
-        transfer(root / "settings.json", "settings.json")
         base = Path("../scale-399")
         for name in [
             "data.sha256",

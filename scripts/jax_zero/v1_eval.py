@@ -1,6 +1,7 @@
 """Paired full-game benchmarks for fixed Transformer checkpoints."""
 
 import argparse
+import fcntl
 import json
 import time
 from pathlib import Path
@@ -111,4 +112,8 @@ if __name__ == "__main__":
     p.add_argument("--budgets", type=int, nargs="+", default=[0, 256, 32, 128, 512])
     p.add_argument("--count", type=int, default=256)
     a = p.parse_args()
-    run(a.model, a.out, a.budgets, a.count)
+    a.out.mkdir(parents=True, exist_ok=True)
+    with (a.out / "benchmark.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        (a.out / "live.json").unlink(missing_ok=True)
+        run(a.model, a.out, a.budgets, a.count)

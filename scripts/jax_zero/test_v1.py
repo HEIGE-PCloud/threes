@@ -1,14 +1,40 @@
 import io
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import jax
 import numpy as np
 
 from . import architecture_trial as trial
-from . import attention, scale_trial, v1_stream
+from . import attention, scale_trial, v1, v1_stream
 
 
 class ResumeTest(unittest.TestCase):
+    def test_milestones_go_directly_to_self_play(self):
+        for g in (50, 100, 200):
+            with (
+                self.subTest(g=g),
+                tempfile.TemporaryDirectory() as tmp,
+                patch.object(jax, "default_backend", return_value="gpu"),
+                patch.object(v1, "restore", return_value=({"latest": g}, [None] * 4, None)),
+                patch.object(v1, "replay", return_value=([], [])),
+                patch.object(v1.metrics, "fixed"),
+                patch.object(v1.metrics, "audit"),
+                patch.object(v1.shutil, "disk_usage", return_value=SimpleNamespace(free=2**34)),
+                patch.object(attention, "mixed"),
+                patch.object(v1.ev, "run") as benchmark,
+                patch.object(v1, "collect", side_effect=StopIteration) as collect,
+            ):
+                root = Path(tmp)
+                args = SimpleNamespace(run=root, source=root, initial=None, commit="test")
+                with self.assertRaises(StopIteration):
+                    v1.run(args)
+                benchmark.assert_not_called()
+                self.assertEqual(collect.call_args.args[1], g + 1)
+
     def test_stream_and_optimizer_resume(self):
         state = scale_trial.initial(trial.init("transformer-268k", 4))[:-1] + (
             np.int32(432000),
@@ -55,9 +81,6 @@ class ResumeTest(unittest.TestCase):
             )[0]
 
         both = fit(fit(state, 2), 2)
-        import tempfile
-        from pathlib import Path
-
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "state.npz"
             trial.save(p, fit(state, 2))
@@ -71,8 +94,6 @@ class ResumeTest(unittest.TestCase):
 
     def test_compressed(self):
         import shutil
-        import tempfile
-        from pathlib import Path
 
         if not shutil.which("zstd"):
             self.skipTest("GPU host uses zstd")
