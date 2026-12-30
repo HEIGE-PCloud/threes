@@ -11,6 +11,39 @@ from . import line_search_trial as probe
 
 
 class SearchProbeTest(unittest.TestCase):
+    def test_choose_new_deals_by_search_mean(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "weight-search"
+            path.mkdir()
+            a = SimpleNamespace(
+                study="full-search", games=3, game_seed=101, output=Path(d) / "next"
+            )
+            (path / "live.json").write_text('{"phase":"Completed"}')
+            (path / "screen.json").write_text(
+                json.dumps(
+                    {
+                        "settings": {
+                            "study": "weight-search",
+                            "games": 3,
+                            "game_seed": 98,
+                        },
+                        "results": {
+                            "wideq0-32": {"mean_score": 400},
+                            "half0-32": {"mean_score": 100},
+                            "eighth0-32": {"mean_score": 200},
+                            "sixteenth0-32": {"mean_score": 150},
+                            "sixteenth0-0": {"mean_score": 500},
+                        },
+                    }
+                )
+            )
+            budget, groups = probe.plan(a)
+            self.assertEqual(budget, 256)
+            self.assertEqual([arm for _, arm in groups[0][1]], ["wideq", "eighth"])
+            a.game_seed = 100
+            with self.assertRaisesRegex(ValueError, "overlapping"):
+                probe.plan(a)
+
     def test_same_seed_reference_and_search_effect(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

@@ -23,11 +23,16 @@ ARM_NAMES = {
     "smallq": "3 gen · ¼",
     "wide": "20 gen · 1×",
     "wideq": "20 gen · ¼",
+    "half": "20 gen · ½",
+    "eighth": "20 gen · ⅛",
+    "sixteenth": "20 gen · 1/16",
     "frozen": "Fixed replay",
     "rolling": "New replay",
     "faster": "New replay · 4× LR",
 }
+MULTIPLIERS = {"wideq": 0.25, "half": 0.5, "eighth": 0.125, "sixteenth": 0.0625}
 STUDIES = {
+    "weights": (tuple(MULTIPLIERS), (24000, 48000, 96000)),
     "window": (("short", "smallq", "wide", "wideq"), (24000, 48000, 96000)),
     "rotation": (("frozen", "rolling", "faster"), (48000, 96000, 144000, 192000)),
 }
@@ -35,7 +40,10 @@ STUDIES = {
 
 def window(arm, step):
     """Inclusive generation range for a one-based additional optimizer step."""
-    arm = {"smallq": "short", "wideq": "wide"}.get(arm, arm)
+    if arm in MULTIPLIERS:
+        arm = "wide"
+    if arm == "smallq":
+        arm = "short"
     if step < 1 or step > (96000 if arm in ("short", "wide") else 4 * PER_GENERATION):
         raise ValueError(step)
     if arm not in ARM_NAMES:
@@ -49,6 +57,8 @@ def window(arm, step):
 
 
 def score_weight(arm):
+    if arm in MULTIPLIERS:
+        return MULTIPLIERS[arm]
     return 1.0 if arm in ("short", "wide") else 0.25
 
 
@@ -109,6 +119,20 @@ def pair_text(delta):
 
 
 def findings(study, rows, step):
+    if study == "weights":
+        base = rows[f"wideq-{step}"]
+        challenger = max(
+            (rows[f"{name}-{step}"] for name in MULTIPLIERS if name != "wideq"),
+            key=lambda row: row["mean_score"],
+        )
+        return (
+            (
+                f"At {step:,} updates the highest alternative to quarter weight was {challenger['score_weight']:g}× "
+                f"at {challenger['mean_score']:,.0f} versus {base['mean_score']:,.0f} for quarter. "
+                f"Difference {pair_text(challenger['vs_control'])}."
+            ),
+            "Exploratory screen of three alternatives on the same deals. Test again with search and a fresh panel before choosing the training weight.",
+        )
     if study == "window":
         result = rows[f"wideq-{step}"]
         delta = result["vs_full_weight"]
@@ -132,7 +156,7 @@ def findings(study, rows, step):
 
 def start_state(study, seed, output):
     fresh = scale_trial.initial(trial.init("lines", seed))
-    if study == "window":
+    if study in ("window", "weights"):
         return fresh
     source = output.parent / "window"
     settings = json.loads((source / "screen.json").read_text())["settings"]
@@ -254,10 +278,10 @@ def run(a):
                 continue
             games, row = dt.measure(state[3], valid, a.game_seed, a.games)
             refs[arm, step] = games
-            if arm in ("smallq", "wideq"):
+            if a.study == "window" and arm in ("smallq", "wideq"):
                 full = "short" if arm == "smallq" else "wide"
                 row["vs_full_weight"] = efficiency_trial.paired(games, refs[full, step])
-            if arm in ("wide", "wideq"):
+            if a.study == "window" and arm in ("wide", "wideq"):
                 small = "short" if arm == "wide" else "smallq"
                 row["vs_short"] = efficiency_trial.paired(games, refs[small, step])
             if not i:

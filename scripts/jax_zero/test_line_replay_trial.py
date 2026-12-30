@@ -14,6 +14,24 @@ from .test_line_model import examples
 
 
 class ReplayTests(unittest.TestCase):
+    def test_weight_grid_uses_full_window(self):
+        names, steps = replay.STUDIES["weights"]
+        self.assertEqual(
+            [replay.score_weight(x) for x in names], [0.25, 0.5, 0.125, 0.0625]
+        )
+        for name in names:
+            for step in steps:
+                self.assertEqual(replay.window(name, step), (25, 44))
+        rows = {
+            f"{name}-96000": {
+                "mean_score": 100 + i,
+                "score_weight": replay.score_weight(name),
+                "vs_control": [i, -1, i + 1],
+            }
+            for i, name in enumerate(names)
+        }
+        self.assertIn("0.0625", replay.findings("weights", rows, 96000)[0])
+
     def test_no_future_training_rows(self):
         for step in (1, 48000, 96000):
             self.assertEqual(replay.window("short", step), (42, 44))

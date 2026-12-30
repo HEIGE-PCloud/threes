@@ -139,7 +139,16 @@ def main():
     p.add_argument("output", type=Path)
     p.add_argument(
         "--study",
-        choices=("architecture", "policy-search", "window", "rotation", "balance"),
+        choices=(
+            "architecture",
+            "policy-search",
+            "window",
+            "rotation",
+            "balance",
+            "weights",
+            "weight-search",
+            "full-search",
+        ),
         default="architecture",
     )
     p.add_argument("--models", choices=MODELS, nargs="+", default=list(MODELS))
@@ -156,7 +165,7 @@ def main():
         p.error("requires GPU")
     if a.study == "architecture":
         fit(a)
-    elif a.study == "policy-search":
+    elif a.study in ("policy-search", "weight-search", "full-search"):
         from . import line_search_trial
 
         line_search_trial.run(a)

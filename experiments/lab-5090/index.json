@@ -25,6 +25,30 @@
       "label": "Historical replay"
     },
     {
+      "id": "15", "kind": "arch", "file": "weights/screen.json", "live": "live.json",
+      "process": "arch:results/weights", "waiting": "queued", "study": "weights",
+      "title": "Is a quarter the right weight for predicting score?",
+      "question": "How far can we reduce the emphasis on predicting score before gameplay or value estimates get worse?",
+      "method": "Start four identical swipe-line models on 20 generations with a new training seed. Multiply the discounted and final score losses by ¼, ½, ⅛ or 1/16. Keep the same policy targets, auxiliary losses and samples. Compare 4,096 paired deals at 96k updates without search. Use quarter as the control.",
+      "label": "Loss weights"
+    },
+    {
+      "id": "16", "kind": "arch", "file": "weight-search/screen.json", "live": "live.json",
+      "process": "arch:results/weight-search", "waiting": "queued", "study": "weight-search",
+      "title": "Which weight gives search the most useful model?",
+      "question": "Does better play without search translate into better play at 32 simulations?",
+      "method": "Run all four 96k models from experiment 15 on 1,024 fresh paired deals at zero and 32 simulations. Quarter weight is the control. Select the strongest alternative by mean score with 32 simulations for a separate full-budget comparison.",
+      "label": "Search screen"
+    },
+    {
+      "id": "17", "kind": "arch", "file": "full-search/screen.json", "live": "live.json",
+      "process": "arch:results/full-search", "waiting": "queued", "study": "full-search",
+      "title": "Does quarter weight win at 256 simulations?",
+      "question": "How does quarter compare with its strongest challenger when search gets the training budget?",
+      "method": "Use the same two frozen models on 1,024 new paired deals with zero and 256 simulations. Compare mean score at 256. No root exploration, no updates. This isolates playing strength at the target search budget. Only one training seed.",
+      "label": "Full search"
+    },
+    {
       "id": "11", "kind": "arch", "file": "line-search/screen.json", "live": "live.json",
       "process": "arch:results/line-search", "waiting": "queued", "study": "policy-search",
       "title": "Do the training changes help once search is on?",
