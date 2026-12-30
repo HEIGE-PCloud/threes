@@ -23,7 +23,7 @@ project, let P★ be the supremum over policies of the probability of creating
 [A limit of this method](barrier.md) shows why extending the geometry
 calculation only to k ≥ 14 cannot get the ceiling below 99%. It uses
 three explicit layouts checked against the project's real swipe code.
-[Tracking 3072 and 6144 from the normal deal](anchors.md) still permits
+[Tracking 1536, 3072 and 6144 from the normal deal](anchors.md) still permits
 99.43% in a relaxation that can reconfigure smaller tiles at k ≤ 13.
 
 The [Rust rules](https://github.com/HEIGE-PCloud/threes/tree/5e5a5aaafbf2d907aa3e314e0c1724bb74e1095a/src/game) are from commit `5e5a5aa`, especially `state.rs`, `board.rs`, `block.rs` and `deck.rs`. This is a statement about the ideal
