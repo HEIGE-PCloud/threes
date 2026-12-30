@@ -1,0 +1,52 @@
+# Threes experiment lab
+
+The 5090 runs an isolated, finite sequence of offline experiments. The trainer and the training dashboard on the 4090 have no dependency on this queue. Only aggregate measurements belong in Git.
+
+## Findings
+
+* [01, inference](experiment-01.json) and [02, search](experiment-02.json). On the Gen 40 panel the exact implementation increased inference throughput by 17.2% and full 256-simulation search throughput by 14.3%. Policy, value and root visit counts matched on the tested inputs. The fastest fused inference path changed 124 of 8,192 greedy actions.
+* Adaptive search used 64 simulations everywhere and continued a quarter of the positions to 256. With the optimized network this delivered 2.30× baseline throughput and changed 233 decisions. Of the 8,192 visit distributions, 6,783 changed. The control selecting boards at random changed 319 decisions. Measure full games before inferring anything about strength.
+* [03, target screen](experiment-03.json). Restore the Gen 40 optimizer, weights and EMA for each fit. Sample the same 7,967,820 training positions from Gen 41–43, with paired augmentations, and evaluate the EMA with zero search. All variants retain the same outcome targets. For normalized visits p and frozen Gen 40 probabilities q, correction renormalizes p × clip(p / max(q, 1e-6), 0.5, 2). This amplifies actions whose visit share exceeds the prior. The correction gave the best 12k result and required 7.3 extra seconds to compute frozen probabilities including compilation, plus 0.2 seconds to prepare targets. Training alone took about 29 seconds per arm.
+* [04, independent games](experiment-04.json). On 16,384 disjoint game seeds, the corrected model averaged 72,264 and the control averaged 68,304. The paired difference was +3,960 with a 95% interval of +2,623 to +5,298. The gains from simply raising visits to 1.5 or 2 were inconclusive. Control and correction had nearly identical held-out loss against the original visits (3.1215 and 3.1221). A stronger greedy policy may or may not yield better self-play with search.
+
+Paired intervals use the mean of per-game score differences ± 1.96 sample standard errors. They measure variation over games conditional on two fixed policies. Screening several methods can select a lucky result. A separate set of deals tests that effect, while another fit tests sensitivity to training randomness. All of these trials share the same source replay.
+
+## Queue and decision criteria
+
+[05–07](queue.json) run in order. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
+
+| Architecture | Parameters | Rationale |
+| --- | ---: | --- |
+| Standard Transformer | 268,126 | Four pre-LayerNorm blocks, width 96, four heads, relative offsets and 17 tokens |
+| Swipe lines | 268,251 | Shared row and column MLPs exchange information through cells in three passes |
+| [SwiGLU](https://arxiv.org/abs/2002.05202) | 265,214 | Use a learned multiplicative gate and reduce hidden width from 136 to 88 |
+| [RMSNorm](https://arxiv.org/abs/1910.07467) | 267,262 | Remove centering and the learned offset from normalization |
+| Both changes | 264,350 | Test interaction of gating and normalization |
+
+The line network reads four cells in swipe order. Reversing or rotating the board just permutes the shared views. It has no simulated moves or handcrafted merge rules. The aim is to use [symmetry and weight sharing](https://proceedings.mlr.press/v48/cohenc16.html) to learn from fewer examples. The architecture comparison measures early learning. A win here still needs longer training and evaluation with search.
+
+Promising follow-ups in order of the uncertainty they resolve:
+
+1. Test corrected and unmodified checkpoints under paired search, then run a short self-play comparison to check whether the gain survives the changing replay distribution.
+2. Measure full-game strength of adaptive search against the standard budget. Include the cost of collecting each new target.
+3. If the line model learns quickly, separate the contributions of the directional readout and the shared line layers. If the Transformer wins, try its attention with a shared directional readout.
+4. Compare replay sampling by uncertainty with uniform replay under equal wall time. Keep a uniform evaluation sample to catch distribution shifts.
+
+## Running the lab
+
+The worker expects a private Linux workspace with the repository's Python modules, JAX CUDA 0.6.2 and NumPy, an isolated virtual environment, and verified snapshots under `data/gen-0040` through `data/gen-0043`. Copy [index.json](index.json) to `results/index.json`. The following commands reproduce the first four experiments in a fresh workspace.
+
+```sh
+python -m scripts.jax_zero.efficiency data/gen-0040 results/forward.json --variants global lookup fused exact fused_bf16 all_fused --rounds 12 --calls 16
+python -m scripts.jax_zero.efficiency data/gen-0040 results/search.json --mode search --variants exact exact/adaptive baseline/adaptive baseline/random exact/endgame --rounds 6
+python -m scripts.jax_zero.distill_trial fit data results/targets
+python -m scripts.jax_zero.distill_trial confirm results/targets --models visits-12000 square-12000 mild-12000 correct-12000
+```
+
+Run `python -m scripts.jax_zero.lab_queue` once, or use [the Supervisor program](threes-lab.conf) for sessions independent of SSH. The queue takes a process lock, checks for active experiments and executes a single child at a time. It skips already completed jobs and preserves incomplete output for inspection. Review `results/worker.log` and `results/job-ID.log` for failures. Use a new output directory and ID for a retry. To add an experiment, publish the registry first, then atomically replace the plan. Start the worker if it already exited. Queue completion does not stop a rental.
+
+## Read-only dashboard
+
+On the Mac, `python3 ops/install_lab.py HOST --ssh-port PORT --key KEY` installs a user LaunchAgent on port 8768. Verify the host key first. The optional `--lan` argument also allows clients on one trusted private IPv4 subnet to read the unauthenticated HTTP page and metrics. Keep this off public networks. The monitor uses SSH to run a sampler every five seconds and opens no new listener on the GPU host. Reload the monitor after updating the feed code. An updated registry is read at the next sample.
+
+The Mac keeps an hour of sampled history and a copy of each completed aggregate report under `~/Threes-Backups/lab-5090/`. Raw replay, weights and per-game arrays are separate from this dashboard cache. If the SSH feed is unavailable, the page labels the cached snapshot. The TLDR links findings to their reports. The live cards show progress and the latest completed evaluation, which may refer to a different model from the one currently training.

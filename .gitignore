@@ -2,3 +2,4 @@
 /.direnv
 /scripts/__pycache__/
 /scripts/jax_zero/__pycache__/
+/ops/__pycache__/

@@ -1,0 +1,76 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from . import lab_feed
+
+
+class LabFeedTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+
+    def test_activity_matches_lab_working_directory_and_job(self):
+        commands = [
+            ("efficiency", "dataset", "results/search.json", "--mode", "search"),
+            ("distill_trial", "fit", "dataset", "results/run"),
+            ("distill_trial", "confirm", "results/run", "--models", "model"),
+            ("other", "dataset", "results/unrelated"),
+            ("efficiency", "dataset", "results/other-run"),
+        ]
+        files = []
+        for i, (name, *args) in enumerate(commands):
+            proc = self.root / str(i)
+            proc.mkdir()
+            (proc / "cwd").symlink_to(proc if i == 4 else self.root)
+            file = proc / "cmdline"
+            argv = ["python", "-m", f"scripts.jax_zero.{name}", *args, ""]
+            file.write_bytes("\0".join(argv).encode())
+            files.append(file)
+        with (
+            patch.object(Path, "cwd", return_value=self.root),
+            patch.object(Path, "glob", return_value=files),
+        ):
+            self.assertEqual(
+                lab_feed.activity(),
+                {"results/search.json", "fit:results/run", "confirm:results/run"},
+            )
+
+    def test_states_and_partial_results(self):
+        index = self.root / "index.json"
+        self.assertEqual(lab_feed.snapshot(self.root, set(), 1)["jobs"], [])
+        jobs = [
+            {"file": "screen.json", "live": "live.json", "process": "fit:run"},
+            {"file": "confirm.json", "after": "screen.json"},
+            {"file": "search.json"},
+            {"file": "extra.json", "waiting": "manual"},
+        ]
+        index.write_text(json.dumps({"jobs": jobs}))
+        (self.root / "unlisted.json").write_text('{"private":true}')
+
+        def states(*running):
+            snapshot = lab_feed.snapshot(self.root, set(running), 42)
+            self.assertEqual(snapshot["now"], 42)
+            self.assertEqual(
+                [x["file"] for x in snapshot["jobs"]], [x["file"] for x in jobs]
+            )
+            return [x["state"] for x in snapshot["jobs"]]
+
+        self.assertEqual(states(), ["pending", "queued", "pending", "manual"])
+        live = self.root / "live.json"
+        live.write_text('{"phase":"Training","done":10}')
+        (self.root / "screen.json").write_text('{"results":{"visits":1}}')
+        self.assertEqual(
+            states("fit:run", str(self.root / "search.json")),
+            ["running", "pending", "running", "manual"],
+        )
+        partial = lab_feed.snapshot(self.root, set(), 43)["jobs"][0]
+        self.assertEqual(partial["state"], "interrupted")
+        self.assertEqual(partial["progress"]["done"], 10)
+        self.assertEqual(partial["report"]["results"]["visits"], 1)
+        live.write_text('{"phase":"Completed"}')
+        (self.root / "search.json").write_text('{"results":[]}')
+        self.assertEqual(states(), ["complete", "pending", "complete", "manual"])

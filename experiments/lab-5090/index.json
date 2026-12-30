@@ -1,0 +1,66 @@
+{
+  "jobs": [
+    {
+      "id": "05", "kind": "fit", "file": "repeat/screen.json", "live": "live.json",
+      "process": "fit:results/repeat", "waiting": "queued",
+      "title": "Does prior correction survive a second training seed?",
+      "question": "If search moves away from the original policy, should we teach a larger version of that change?",
+      "method": "Repeat the Gen 40 fit with a different minibatch order and augmentations. Evaluate control and bounded correction after 12,000 and 48,000 updates on the same 8,192 new games.",
+      "label": "Replication"
+    },
+    {
+      "id": "06", "kind": "arch", "file": "architecture/screen.json", "live": "live.json",
+      "process": "arch:results/architecture", "waiting": "queued",
+      "title": "Can a network learn the board through swipe lines?",
+      "question": "How much do the rules of the board help compared with a Transformer or two common language-model changes?",
+      "method": "Five models from scratch, each within 2% of 268k parameters. Compare a standard Transformer, a symmetry-preserving row and column network, SwiGLU, RMSNorm and their combination. Same replay, batches, 4,096 deals and no search. Compare at 6k, 12k and 24k updates and near the baseline’s 12k training time.",
+      "label": "Architecture"
+    },
+    {
+      "id": "07", "kind": "arch", "file": "replicate/screen.json", "live": "live.json",
+      "process": "arch:results/replicate", "waiting": "queued",
+      "title": "Does the architecture ranking repeat?",
+      "question": "Are the differences robust to changing initialization, minibatches and evaluation deals?",
+      "method": "Second scratch fit for all five models on the same replay. Measure 6k, 12k and 24k checkpoints on 4,096 different deals. This controls for training randomness but shares the replay source.",
+      "label": "Replication"
+    },
+    {
+      "id": "04", "kind": "confirm", "file": "targets/confirm-736000000.json",
+      "process": "confirm:results/targets", "waiting": "queued",
+      "title": "Do sharper policy targets generalize?",
+      "conclusion": "Prior correction raised mean score 5.8% on 16,384 fresh deals, from 68,304 to 72,264. The other two changes were inconclusive.",
+      "note": "The estimated gain was 3,960 points with a paired 95% interval of +2,623 to +5,298. The corrected model reached 6,144 in 43 games versus 16. Neither policy reached 12,288. This tests fixed policies without search.",
+      "question": "Do the 12,000-update policies still score better on a new set of deals?",
+      "method": "Compare all four saved checkpoints without search on 16,384 new deals. The paired 95% intervals measure uncertainty over deals for these fixed weights.",
+      "label": "Independent check"
+    },
+    {
+      "id": "03", "kind": "fit", "file": "targets/screen.json",
+      "live": "live.json", "process": "fit:results/targets", "after": "search.json",
+      "title": "Learning from search",
+      "conclusion": "Prior correction led the screen at 73,122 versus 65,939 for standard visits after 12k updates. That is a 10.9% gain on these deals.",
+      "note": "Prior correction increases weight on moves that search favored more than the frozen Gen 40 model did. We cap that multiplier between 0.5 and 2. The gain here needs confirmation on new deals and a second training seed.",
+      "question": "Can a stronger preference for the best move teach the network to play better on its own?",
+      "method": "Start from Gen 40, including Adam and EMA. Train four copies on the same Gen 41–43 replay. Only the policy targets differ. Compare each checkpoint on the same 4,096 fresh deals with no search.",
+      "label": "Offline training"
+    },
+    {
+      "id": "02", "kind": "search", "file": "search.json",
+      "title": "Where to spend 256 simulations",
+      "conclusion": "Adaptive search ran 2.30× as fast and matched 97.16% of moves. The full-budget optimization ran 1.14× as fast with identical visits.",
+      "note": "Choosing close decisions changed 233 moves, compared with 319 for random selection. Visit distributions changed on 6,783 boards. Full games will tell us how costly these differences are.",
+      "question": "Can we give hard decisions more search while keeping the same moves?",
+      "method": "Each method gets the same 8,192 held-out positions and random keys. Mixed budgets run 64 simulations first, then continue a quarter of positions to 256. Adaptive selection prioritizes close votes. Endgame selection protects boards with a 6,144 tile first.",
+      "label": "Search"
+    },
+    {
+      "id": "01", "kind": "forward", "file": "forward.json",
+      "title": "Faster Transformer inference",
+      "conclusion": "The exact implementation ran 1.17× as fast with identical predictions. The fastest version ran 1.74× as fast and changed 124 choices.",
+      "note": "All fused changed just one move at 1.63× speed. This measures neural inference alone. The next experiment measures the speedup inside search.",
+      "question": "Which GPU optimizations preserve the policy and value predictions?",
+      "method": "Gen 40, BF16, 8,192 held-out positions. Twelve rounds alternate the order of seven implementations, with 16 calls per round. A changed move means a different highest-probability action on this panel.",
+      "label": "Inference"
+    }
+  ]
+}

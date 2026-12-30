@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f8fa">
+<title>Threes · Experiment lab</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--paper:#f6f8fa;--ink:#152338;--small:#58687d;--line:#e0e6ec;--blue:#2061c6;--teal:#007e68;--card:white;--accent:#eef5ff;--good:#e5f7ef;--warn:#9c5211;--amber:#fff1d9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main,nav{width:min(1140px,92%);margin:auto}
+nav,.row,.tags,header,.kpi,.top,.tools,.brand,.cap,summary{display:flex;align-items:center}
+.row,nav,.kpi,.top,.cap{justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);background:var(--card);min-height:64px}
+.brand{font-size:17px;letter-spacing:-.4px;font-weight:720;gap:11px}
+.tiles{display:flex;gap:2px}
+.tiles i{display:grid;place-items:center;width:19px;height:25px;border-radius:5px;font:bold 15px/1 ui-rounded,system-ui;background:#337fc4;color:white;box-shadow:inset 0 -3px #0002}
+.tiles i:nth-child(2){background:#d84d59}
+.tiles i:nth-child(3){background:#f2ede3;color:#233750}
+nav a{font-weight:550;color:var(--small);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:13px}
+nav a:hover,button:hover{color:var(--blue)}
+main{padding:29px 0 50px}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;line-height:1.2;letter-spacing:-1px;font-weight:700}
+h2{font-size:20px;letter-spacing:-.5px;font-weight:680}
+h3{font-size:18px;font-weight:660;letter-spacing:-.35px;line-height:1.28}
+.sub,.subline,.meta,.time,footer,.tag{color:var(--small);font-size:13px}
+.subline{margin-top:5px}
+.tools,.tags{gap:8px;flex-wrap:wrap}
+.time{white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:4px 8px;background:var(--paper);font:600 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--small)}
+.pill:before{content:"";display:block;width:6px;height:6px;background:currentColor;border-radius:50%}
+.live,.running{color:var(--teal);background:var(--good)}
+.running:before,.live:before{box-shadow:0 0 0 3px #00ae8820}
+.complete{color:var(--blue);background:var(--accent)}
+.stale,.interrupted,.failed{background:var(--amber);color:var(--warn)}
+.bar{display:flex;align-items:center;padding:3px;background:#e8edf3;border-radius:9px;gap:2px}
+button{border:0;background:none;color:var(--small);cursor:pointer;padding:5px 11px;font:600 12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;white-space:nowrap}
+button.active{color:var(--ink);background:var(--card);border-radius:6px;box-shadow:0 1px 3px #2639531c}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.box,article{border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 2px 3px #20354e04}
+.box{margin-top:22px;overflow:hidden}
+.cap{padding:14px 19px;border-bottom:1px solid var(--line)}
+.cap strong{font-size:14px}
+.host{display:grid;grid-template-columns:repeat(5,1fr)}
+.stat{padding:16px 19px 12px;border-left:1px solid var(--line);min-width:0}
+.stat:first-child{border-left:none}
+.stat .label{font-size:12px;font-weight:560;color:var(--small)}
+.stat b{font-size:26px;letter-spacing:-.9px;font-weight:630}
+.stat em{font-style:normal;font-size:14px;margin-left:3px;letter-spacing:0}
+.stat small{font-size:12px;color:var(--small);display:block}
+.stat svg{width:100%;height:46px;display:block;margin-top:10px;overflow:visible}
+h2 span{margin-left:7px;font-size:13px;letter-spacing:0;color:var(--small);font-weight:500}
+.top{margin:27px 0 14px}
+article{margin-bottom:12px;overflow:hidden}
+article.running-card{border-color:#9cd5c7}
+summary{cursor:pointer;list-style:none;flex-wrap:wrap;padding:19px 21px 18px;gap:7px 15px}
+summary::-webkit-details-marker{display:none}
+summary .lead{flex:1;min-width:0}
+.meta{display:flex;gap:9px;align-items:center;font-size:12px;margin-bottom:7px;flex-wrap:wrap}
+.num{font:600 11px ui-monospace,SFMono-Regular,monospace;letter-spacing:.5px}
+summary .headline{flex-basis:100%;color:var(--small);max-width:95%;line-height:1.55}
+summary .headline strong{color:var(--ink);font-weight:630}
+.expand{width:12px;height:12px;border-right:1.6px solid var(--small);border-bottom:1.6px solid var(--small);transform:rotate(45deg);margin:0 4px 5px 0}
+details[open] .expand{transform:rotate(225deg);margin:6px 4px 0 0}
+.details{padding:0 21px 20px}
+.track{height:7px;background:var(--line);border-radius:30px;overflow:hidden}
+.track div{height:100%;background:var(--teal);border-radius:30px;transition:width .5s}
+.progress{padding:13px 16px;background:var(--paper);border-radius:10px;margin-bottom:16px}
+.progress .row{font-size:13px;flex-wrap:wrap;gap:4px 10px}
+.progress .track{margin:9px 0}
+.progress small{font-size:12px;color:var(--small)}
+.sub{line-height:1.55}
+.note{font-size:13px;line-height:1.55;background:var(--accent);border-left:3px solid var(--blue);padding:11px 14px;margin:14px 0 0;border-radius:0 8px 8px 0}
+.method{margin-top:14px;font-size:12.5px;color:var(--small);max-width:950px}
+.tableBox{width:100%;overflow:auto}
+table{border-spacing:0;width:100%;font-size:13px;white-space:nowrap;text-align:right}
+td,th{padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--small);font-weight:570;background:var(--paper)}
+th:first-child{border-radius:7px 0 0 0}
+th:last-child{border-radius:0 7px 0 0}
+td:first-child,th:first-child{text-align:left}
+td:first-child{font-weight:550}
+tr:last-child td{border-bottom:0}
+.gauge{display:flex;align-items:center;justify-content:flex-end;gap:9px}
+.gauge i{width:clamp(50px,12vw,176px);height:7px;border-radius:5px;background:var(--line)}
+.gauge u{display:block;height:100%;border-radius:5px;background:#4c8fe6}
+.gauge span{min-width:61px}
+tr.best .gauge u{background:#009982}
+tr.best .gauge span{font-weight:700;color:var(--teal)}
+.subtitle{margin:0 0 8px;font-size:13px;font-weight:650}
+footer{margin-top:20px;text-align:center;font-size:12px}
+.empty{padding:36px;text-align:center;color:var(--small)}
+#warning{padding:12px 16px;margin-top:16px;background:var(--amber);color:var(--warn);border-radius:9px}
+#brief summary{padding:13px 19px}
+#brief h2{flex:1;font-size:16px;letter-spacing:-.25px}
+.finding{margin:0 19px;display:grid;align-items:baseline;grid-template-columns:175px 1fr auto;gap:18px;border-top:1px solid var(--line);padding:11px 0;font-size:13px}
+.finding strong{font-weight:630}
+.finding p{color:var(--small)}
+.refs{display:flex;gap:5px}
+.refs button{font-size:11px;border-radius:5px;color:var(--blue);background:var(--accent);padding:4px 7px}
+.refs button:hover{text-decoration:underline}
+article{scroll-margin-top:12px}
+@media(max-width:850px){
+ .finding{grid-template-columns:1fr auto;gap:4px;margin:0 14px}
+ .finding p{grid-row:2;grid-column:1/-1;font-size:12.5px}
+ #brief summary{padding:11px 14px}
+ .host{grid-template-columns:repeat(6,1fr)}.stat{grid-column:span 2;padding:13px 16px}
+ .stat:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}.stat:nth-child(4){border-left:none}
+ .stat svg{height:36px}.gauge i{width:75px}
+}
+@media(max-width:600px){
+ main,nav{width:93%}header{min-height:54px}.brand{font-size:15px}.tiles i{width:16px;height:21px;font-size:13px}nav a{font-size:12px;padding:6px 9px}
+ main{padding:20px 0 30px}h1{font-size:25px}h2{font-size:18px}h3{font-size:16px}
+ .time{font-size:11px}.top{margin-top:20px;flex-wrap:wrap}.subline{font-size:12px}.box{margin-top:16px}
+ .cap{padding:10px 11px}.cap strong{font-size:13px}.cap .sub{display:none}
+ .stat{padding:11px 10px 9px}.stat b{font-size:21px}.stat em{font-size:12px}
+ .stat .label,.stat small{font-size:11px}.stat svg{margin-top:6px;height:27px}
+ button{padding:5px 8px}.bar button{font-size:11px}
+ summary{padding:15px 14px;font-size:13px;gap:7px 9px}.meta{font-size:11px;gap:6px}
+ .details{padding:0 13px 14px}.note,.method{font-size:12px}.progress{padding:10px}
+ .gauge i{display:none}.gauge span{min-width:0}td,th{padding:8px 6px;font-size:12px}
+ .tableBox td:first-child,.tableBox th:first-child{position:sticky;left:0;background:var(--card);box-shadow:1px 0 var(--line);max-width:128px;white-space:normal}
+ .tableBox th:first-child{background:var(--paper)}
+ #stamp{display:none}.pill{font-size:11px}.top h2 span{display:none}
+}
+@media(prefers-color-scheme:dark){
+ :root{--paper:#101722;--card:#172332;--line:#2c3b4c;--ink:#edf3fa;--small:#a8bad0;--accent:#193651;--blue:#91bbff;--good:#103e39;--teal:#50d9bb;--amber:#42341e;--warn:#ffca88}
+ .bar{background:#263548}.stat svg{filter:brightness(1.23)}
+}
+</style>
+<header><nav><div class="brand"><span class="tiles" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span>Threes</div><a id="training" href="/">Training dashboard ↗</a></nav></header>
+<main>
+<div class="row"><h1>Experiment lab</h1><div class="tools"><span class="time" id="stamp"></span><span class="pill" id="connection">Connecting</span></div></div>
+<p class="subline" id="summary">Waiting for the first sample</p>
+<div id="warning" hidden></div>
+<details class="box" id="brief" open hidden>
+<summary><h2>TLDR</h2><span class="sub" id="evidence"></span><span aria-hidden="true" class="expand"></span></summary>
+<div id="findings"></div>
+</details>
+<section class="box" aria-label="Host telemetry">
+<div class="cap"><div class="tools"><strong>RTX 5090</strong><span class="sub" id="spec"></span></div><div class="bar" id="range"><button data-id="300" class="active">5m</button><button data-id="900">15m</button><button data-id="3600">1h</button></div></div>
+<div class="host" id="host"></div>
+</section>
+<div class="top"><h2>Experiments<span id="count"></span></h2><div class="bar" id="filter"><button data-id="all" class="active">All</button><button data-id="running">Running</button><button data-id="queued">Queued</button><button data-id="complete">Completed</button></div></div>
+<div id="jobs"></div>
+<footer>Read-only · Updates every 5 seconds · <span id="timestamp"></span></footer>
+</main>
+<script>
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
+const fmt=(n,k=0)=>Number.isFinite(n)?n.toLocaleString("en-US",{minimumFractionDigits:k,maximumFractionDigits:k}):"–";
+const signed=n=>(n>0?"+":"")+fmt(n);
+const ratio=n=>fmt(100*n,2)+"%";
+const when=t=>new Date(t*1000).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
+const names={baseline:"Standard",global:"Global token",lookup:"Lookup",fused:"Fused",exact:"Exact",fused_bf16:"Fused BF16",all_fused:"All fused","exact/adaptive":"Exact + adaptive","baseline/adaptive":"Adaptive","baseline/random":"Random","exact/endgame":"Exact + endgame",initial:"Gen 40",visits:"Visits",mild:"Visits¹·⁵",square:"Visits²",correct:"Prior correction",standard:"Transformer",gated:"SwiGLU",rms:"RMSNorm",lines:"Swipe lines",both:"SwiGLU + RMSNorm",direction:"Direction readout"};
+const label=n=>esc(Object.hasOwn(names,n)?names[n]:n);
+const stateLabel={complete:"Completed",running:"Running",queued:"Queued",interrupted:"Interrupted",pending:"Planned",failed:"Failed"};
+let data=null,filter="all",range=300,online=false,expanded=new Map();
+$("training").href="http://"+location.hostname+(['localhost','127.0.0.1'].includes(location.hostname)?":8766/":":8767/");
+function host(){
+ const h=data.history||[], v=h.at(-1);
+ if(!v)return;
+ const t=h.filter(x=>x.time>=v.time-range);
+ $("spec").textContent=fmt(v.total,1)+" GiB VRAM · "+fmt(v.cores,1)+" CPU cores · "+fmt(v.ram_total,1)+" GiB RAM";
+ function stat(name,key,unit,cap,desc,color){
+   let parts=[],cur=[],last;
+   for(const row of t){
+     if(!Number.isFinite(row[key])||row.time-last>20){if(cur.length)parts.push(cur);cur=[];}
+     last=row.time;
+     if(Number.isFinite(row[key])&&cap>0)cur.push([(200-200*(v.time-row.time)/range).toFixed(1),(42-39*row[key]/cap).toFixed(1)]);
+   }
+   if(cur.length)parts.push(cur);
+   const paths=parts.map(p=>`<path fill="url(#${key})" d="M${p.join(" L")} L${p.at(-1)[0]},44 L${p[0][0]},44Z"/><path stroke="${color}" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke" d="M${p.join(" L")}"/>`).join("");
+   return `<div class="stat"><div class="label">${name}</div><b>${fmt(v[key],unit==="%"?0:1)}<em>${unit}</em></b><small>${desc}</small>
+   <svg viewBox="0 0 200 44" aria-hidden="true" preserveAspectRatio="none"><defs><linearGradient id="${key}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity=".02"/></linearGradient></defs>${paths}</svg></div>`;
+ }
+ $("host").innerHTML=[
+   stat("GPU load","gpu","%",100,fmt(v.power)+" W · "+fmt(v.temp)+" °C","#028878"),
+   stat("GPU memory","used","GiB",v.total,"of "+fmt(v.total,1)+" GiB","#3278d8"),
+   stat("CPU load","cpu","%",100,fmt(v.cores,1)+" cores available","#8860cc"),
+   stat("Host memory","ram","GiB",v.ram_total,"of "+fmt(v.ram_total,1)+" GiB","#3278d8"),
+   stat("Free disk","disk","GiB",v.disk_total,"of "+fmt(v.disk_total,1)+" GiB",v.disk<5?"#d47226":"#028878")
+ ].join("");
+}
+function gauge(v,peak,text){
+ return `<div class="gauge"><i><u style="width:${Math.max(0,100*v/(peak||1))}%"></u></i><span>${text}</span></div>`;
+}
+function table(head,body){
+ return `<div class="tableBox"><table><thead><tr>${head.map(x=>"<th>"+x+"</th>").join("")}</tr></thead><tbody>${body.map(([best,...cells])=>`<tr class="${best?'best':''}">${cells.map(x=>"<td>"+x+"</td>").join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function results(job){
+ const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
+ if(!rows.length)return "";
+ if(s||job.kind==="forward"){
+  const peak=Math.max(...rows.map(([,v])=>v.speedup));
+  return table(["Variant",s?"Moves / s":"Positions / s","Speedup","Moves changed",s?"Visits changed":"Max policy Δ"],
+    rows.map(([n,v])=>[v.speedup===peak,label(n),fmt(v.positions_per_second),gauge(v.speedup,peak,fmt(v.speedup,2)+"×"),fmt(v.action_changes),s?fmt(v.visit_changes):fmt(v.max_policy_delta,5)]));
+ }
+ const peak=Math.max(...rows.map(([,v])=>v.mean_score));
+ return table([arch?"Architecture":"Policy target","Updates","Mean score","vs control · 95% CI","Median",arch?"Parameters":"3,072+","6,144+","Held-out loss","Train time"],
+  rows.map(([n,v])=>{
+   const [model,step]=n.split("-"),d=v.vs_control||v.vs_visits;
+   const delta=d&&d.some(x=>x!==0)?`${signed(d[0])} [${signed(d[1])}, ${signed(d[2])}]`:"–";
+   return [v.mean_score===peak,label(model),step?fmt(+step):"–",gauge(v.mean_score,peak,fmt(v.mean_score)),delta,fmt(v.median_score),arch?fmt(v.params):ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games),fmt(v.loss?.total,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"];
+  }));
+}
+function progress(p){
+ if(!p.total)return "";
+ const extra=[p.method&&label(p.method),p.step&&fmt(p.step)+" updates",p.rate&&fmt(p.rate)+" updates/s",p.loss&&"Loss "+fmt(p.loss,4)].filter(Boolean);
+ return `<div class="progress"><div class="row"><strong>${esc(p.phase)}</strong><span>${fmt(p.done)} / ${fmt(p.total)} updates · ${fmt(p.done/p.total*100)}%</span></div><div class="track"><div style="width:${100*p.done/p.total}%"></div></div><small>${extra.join(" · ")}</small></div>`;
+}
+
+
+function card(j,i){
+ const p=j.progress||{}, done=j.state==="complete",running=j.state==="running", rows=j.report?.results||{};
+ const opened=expanded.get(j.id)??(running||i===0);
+ const stamp=done?j.modified:p.started;
+ const latest=Object.entries(rows).at(-1);
+ const last=latest&&latest[1].mean_score!=null?`Latest · ${label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
+ const outcome=j.conclusion||j.report?.conclusion;
+ const headline=done&&outcome?esc(outcome):running&&last?last:esc(j.question);
+ const status=running&&!online?"Last seen running":stateLabel[j.state]||"Unknown";
+ return `<article class="${running?'running-card':''}"><details data-id="${esc(j.id)}" ${opened?'open':''}>
+ <summary><div class="lead"><div class="meta"><span class="num">EXP ${esc(j.id)}</span>· ${esc(j.label)}${stamp?" · "+when(stamp):""}</div><h3>${esc(j.title)}</h3></div>
+ <span class="pill ${esc(j.state)}">${status}</span><span aria-hidden="true" class="expand"></span>
+ <p class="headline">${headline}</p></summary>
+ <div class="details">${!done?progress(p):""}
+ ${headline!==esc(j.question)?`<p class="subtitle">${esc(j.question)}</p>`:""}
+ ${results(j)}
+ ${j.note?`<div class="note">${esc(j.note)}</div>`:""}
+ <p class="method">${esc(j.method)}</p></div></details></article>`;
+}
+let lastRender,lastFindings;
+function brief(){
+ const items=data?.findings||[],key=JSON.stringify(items);
+ if(key===lastFindings)return;
+ lastFindings=key;
+ $("brief").hidden=!items.length;
+ $("evidence").textContent="Based on "+items.reduce((n,x)=>n+x.ids.length,0)+" completed experiments";
+ $("findings").innerHTML=items.map(x=>'<div class="finding"><strong>'+esc(x.title)+'</strong><p>'+esc(x.text)+'</p><div class="refs">'+x.ids.map(id=>'<button data-ref="'+esc(id)+'" aria-label="Open experiment '+esc(id)+'">#'+esc(id)+'</button>').join("")+'</div></div>').join("");
+}
+$("findings").onclick=e=>{
+ const id=e.target.closest("button")?.dataset.ref;
+ if(!id)return;
+ expanded.set(id,true);
+ $("filter").querySelector('[data-id="all"]').click();
+ const node=Array.from($("jobs").querySelectorAll("details")).find(x=>x.dataset.id===id);
+ if(node){node.open=true;node.querySelector("summary").focus({preventScroll:true});node.parentElement.scrollIntoView({block:"start"})}
+};
+function render(){
+ const jobs=data?.jobs||[],count=s=>jobs.filter(x=>x.state===s).length;
+ $("summary").textContent=`${count('running')} running · ${count('queued')} queued · ${count('complete')} completed · Dedicated 5090`;
+ $("count").textContent=jobs.length;
+ const order={running:0,interrupted:1,failed:1,queued:2,complete:3,pending:4};
+ const shown=jobs.filter(j=>filter==="all"||filter===j.state).sort((a,b)=>order[a.state]-order[b.state]||(a.state==="complete"?b.modified-a.modified:Number(a.id)-Number(b.id)));
+ const key=JSON.stringify([shown,online,filter]);
+ if(key===lastRender)return;
+ lastRender=key;
+ const focus=document.activeElement.closest("details")?.dataset.id;
+ const offsets=new Map(Array.from($("jobs").querySelectorAll(".tableBox"),t=>[t.closest("details").dataset.id,t.scrollLeft]));
+ $("jobs").innerHTML=shown.map(card).join("")||'<div class="box empty">No experiments in this view.</div>';
+ for(const node of $("jobs").querySelectorAll("details")){
+   const id=node.dataset.id, table=node.querySelector(".tableBox");
+   if(table)table.scrollLeft=offsets.get(id)||0;
+   if(focus===id)node.querySelector("summary").focus({preventScroll:true});
+   node.ontoggle=()=>{if(node.isConnected)expanded.set(id,node.open)};
+ }
+}
+for(const id of ["filter","range"]){
+ $(id).onclick=e=>{
+   const which=e.target.closest("button");
+   if(!which)return;
+   for(const b of $(id).querySelectorAll("button")){b.classList.toggle("active",b===which);b.setAttribute("aria-pressed",b===which)}
+   if(id==="filter"){filter=which.dataset.id;render()}else{range=+which.dataset.id;if(data)host()}
+ };
+}
+async function refresh(){
+ let success=false;
+ try{
+   const res=await fetch("/metrics",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+   if(!res.ok)throw Error(res.status);
+   data=await res.json();success=true;
+ }catch{}
+ const age=data?.received?Math.max(0,data.served-data.received):Infinity;
+ online=success&&age<25;
+ $("connection").className="pill "+(online?"live":"stale");
+ $("connection").textContent=online?"Live":data?.received?"Cached":"Offline";
+ $("warning").hidden=online;
+ $("warning").textContent=data?.received?"Feed disconnected. Showing the last snapshot from "+when(data.received)+". Job states may have changed.":"Waiting for the first host sample. Retrying automatically.";
+ if(data?.received){
+  $("stamp").textContent=new Date(data.received*1000).toLocaleTimeString();
+  $("timestamp").textContent="Last sample "+when(data.received);
+  host();brief();render();
+ }
+}
+async function tick(){try{await refresh()}finally{setTimeout(tick,5000)}}
+tick();
+</script>
+</html>
