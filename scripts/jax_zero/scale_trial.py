@@ -69,6 +69,8 @@ def block(
     online=False,
     valid_rows=None,
     score_weight=None,
+    row_start=None,
+    lr_scale=None,
 ):
     perms = jnp.asarray(learn.permutations())
 
@@ -85,6 +87,9 @@ def block(
         idx = random.randint(
             draw, (batch,), 0, len(boards) if valid_rows is None else valid_rows
         )
+        if row_start is not None:
+            # Select a contiguous replay window without repacking the GPU array.
+            idx = idx + row_start
         rows = jnp.concatenate([boards[idx].astype(jnp.float32), other[idx]], axis=1)
         rows = rows[:, perms[random.randint(aug, (), 0, 8)]]
         cost, grad = jax.value_and_grad(objective)(weights, rows)
@@ -93,6 +98,8 @@ def block(
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
         v = jax.tree.map(lambda a, g: 0.999 * a + 0.001 * g * g, v, grad)
         lr = online_rate(t) if online else rate(t)
+        if lr_scale is not None:
+            lr = lr * lr_scale
         scale = lr * jnp.sqrt(1 - 0.999**t) / (1 - 0.9**t)
         weights = jax.tree.map(
             lambda w, x, y: w - scale * x / (jnp.sqrt(y) + 1e-8), weights, m, v

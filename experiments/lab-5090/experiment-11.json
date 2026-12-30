@@ -1,0 +1,537 @@
+{
+  "settings": {
+    "study": "policy-search",
+    "games": 1024,
+    "game_seed": 743000000,
+    "simulations": [
+      0,
+      32
+    ],
+    "discount": 0.995,
+    "explore": false
+  },
+  "results": {
+    "visits0-0": {
+      "games": 1024,
+      "mean_score": 37241.9677734375,
+      "median_score": 27660.0,
+      "max_score": 258471,
+      "mean_moves": 505.8515625,
+      "positions": 517992,
+      "reached": [
+        289,
+        17,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 59,
+      "percentiles": [
+        7791.9,
+        10983.0,
+        61949.25,
+        81813.3
+      ],
+      "histogram": [
+        192,
+        260,
+        283,
+        265,
+        17,
+        7,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        14,
+        51,
+        216,
+        453,
+        272,
+        17,
+        0,
+        0
+      ],
+      "label": "Control A",
+      "simulations": 0,
+      "elapsed": 13.862231512088329,
+      "source": "lines-targets",
+      "training_seed": 11406,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "visits0-32": {
+      "games": 1024,
+      "mean_score": 57152.37890625,
+      "median_score": 59736.0,
+      "max_score": 265329,
+      "mean_moves": 627.3828125,
+      "positions": 642440,
+      "reached": [
+        514,
+        62,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 27,
+      "percentiles": [
+        10203.9,
+        24506.25,
+        80840.25,
+        88779.3
+      ],
+      "histogram": [
+        90,
+        175,
+        245,
+        446,
+        36,
+        32,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        9,
+        29,
+        112,
+        359,
+        452,
+        62,
+        0,
+        0
+      ],
+      "label": "Control A",
+      "simulations": 32,
+      "elapsed": 37.84849084401503,
+      "source": "lines-targets",
+      "training_seed": 11406,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        19910.4111328125,
+        16396.783469706617,
+        23424.038795918383
+      ]
+    },
+    "correct0-0": {
+      "games": 1024,
+      "mean_score": 37521.5888671875,
+      "median_score": 27667.5,
+      "max_score": 217464,
+      "mean_moves": 507.171875,
+      "positions": 519344,
+      "reached": [
+        291,
+        19,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 54,
+      "percentiles": [
+        8197.800000000001,
+        13233.0,
+        62653.5,
+        80352.6
+      ],
+      "histogram": [
+        187,
+        261,
+        285,
+        271,
+        12,
+        8,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        20,
+        41,
+        200,
+        470,
+        272,
+        19,
+        0,
+        0
+      ],
+      "label": "Prior correction",
+      "simulations": 0,
+      "elapsed": 0.3030693910550326,
+      "source": "lines-targets",
+      "training_seed": 11406,
+      "vs_control": [
+        279.62109375,
+        -2707.393731517816,
+        3266.635919017816
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "correct0-32": {
+      "games": 1024,
+      "mean_score": 64283.2587890625,
+      "median_score": 63390.0,
+      "max_score": 260649,
+      "mean_moves": 655.638671875,
+      "positions": 671374,
+      "reached": [
+        551,
+        97,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 25,
+      "percentiles": [
+        10240.800000000001,
+        27759.75,
+        84168.75,
+        101150.10000000006
+      ],
+      "histogram": [
+        81,
+        135,
+        257,
+        447,
+        58,
+        46,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        25,
+        100,
+        342,
+        454,
+        97,
+        0,
+        0
+      ],
+      "label": "Prior correction",
+      "simulations": 32,
+      "elapsed": 18.12876833905466,
+      "source": "lines-targets",
+      "training_seed": 11406,
+      "vs_control": [
+        7130.8798828125,
+        2858.1466991194957,
+        11403.613066505504
+      ],
+      "vs_greedy": [
+        26761.669921875,
+        22817.773408582387,
+        30705.566435167613
+      ]
+    },
+    "visits1-0": {
+      "games": 1024,
+      "mean_score": 32159.6279296875,
+      "median_score": 24492.0,
+      "max_score": 212490,
+      "mean_moves": 474.431640625,
+      "positions": 485818,
+      "reached": [
+        240,
+        10,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 66,
+      "percentiles": [
+        7588.500000000001,
+        10194.0,
+        35049.75,
+        69812.70000000001
+      ],
+      "histogram": [
+        233,
+        286,
+        265,
+        228,
+        11,
+        1,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        19,
+        70,
+        255,
+        437,
+        230,
+        10,
+        0,
+        0
+      ],
+      "label": "Control B",
+      "simulations": 0,
+      "elapsed": 0.2849679740611464,
+      "source": "score-weight",
+      "training_seed": 11408,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "visits1-32": {
+      "games": 1024,
+      "mean_score": 50416.4853515625,
+      "median_score": 30021.0,
+      "max_score": 265509,
+      "mean_moves": 587.8720703125,
+      "positions": 601981,
+      "reached": [
+        422,
+        51,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 34,
+      "percentiles": [
+        9666.0,
+        22999.5,
+        71093.25,
+        87832.8
+      ],
+      "histogram": [
+        130,
+        187,
+        285,
+        365,
+        28,
+        29,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        4,
+        46,
+        164,
+        386,
+        371,
+        51,
+        0,
+        0
+      ],
+      "label": "Control B",
+      "simulations": 32,
+      "elapsed": 16.747148951049894,
+      "source": "score-weight",
+      "training_seed": 11408,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        18256.857421875,
+        15004.328352606657,
+        21509.386491143345
+      ]
+    },
+    "quarter1-0": {
+      "games": 1024,
+      "mean_score": 68564.033203125,
+      "median_score": 65694.0,
+      "max_score": 299046,
+      "mean_moves": 675.044921875,
+      "positions": 691246,
+      "reached": [
+        583,
+        110,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 19,
+      "percentiles": [
+        11524.500000000002,
+        27870.0,
+        86341.5,
+        180717.0
+      ],
+      "histogram": [
+        74,
+        128,
+        239,
+        460,
+        53,
+        70,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        19,
+        88,
+        331,
+        473,
+        110,
+        0,
+        0
+      ],
+      "label": "\u00bc score weight",
+      "simulations": 0,
+      "elapsed": 0.3689711638726294,
+      "source": "score-weight",
+      "training_seed": 11408,
+      "vs_control": [
+        36404.4052734375,
+        32518.13537760908,
+        40290.67516926592
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "quarter1-32": {
+      "games": 1024,
+      "mean_score": 116465.5458984375,
+      "median_score": 85003.5,
+      "max_score": 733218,
+      "mean_moves": 843.0830078125,
+      "positions": 863317,
+      "reached": [
+        739,
+        320,
+        16,
+        0
+      ],
+      "wins": 0,
+      "early": 9,
+      "percentiles": [
+        22839.9,
+        30214.5,
+        201288.75,
+        248196.0
+      ],
+      "histogram": [
+        53,
+        91,
+        141,
+        412,
+        62,
+        249,
+        16,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        12,
+        66,
+        206,
+        419,
+        304,
+        16,
+        0
+      ],
+      "label": "\u00bc score weight",
+      "simulations": 32,
+      "elapsed": 25.368096488062292,
+      "source": "score-weight",
+      "training_seed": 11408,
+      "vs_control": [
+        66049.060546875,
+        59146.45630334365,
+        72951.66479040634
+      ],
+      "vs_greedy": [
+        47901.5126953125,
+        40742.68954788542,
+        55060.33584273958
+      ]
+    }
+  },
+  "conclusion": "At 32 simulations against each seed\u2019s own control, Prior correction +7,131 points (+2,858 to +11,404, ahead) and \u00bc score weight +66,049 points (+59,146 to +72,952, ahead).",
+  "note": "Paired 95% intervals measure variation over deals. The search column compares each model to its own greedy policy. Full 256-simulation self-play can produce a different ranking."
+}

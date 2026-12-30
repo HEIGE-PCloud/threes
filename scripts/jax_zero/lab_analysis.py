@@ -109,9 +109,12 @@ def overview(jobs):
                     "interim": True,
                 }
             )
+    for key in sorted(complete, reverse=True):
+        if key >= "10" and complete[key].get("conclusion"):
+            add(complete[key]["title"], complete[key]["conclusion"], key)
     if "04" in complete:
         add(
-            "Better moves without search",
+            "Transformer moves without search",
             "Giving extra weight to moves that search preferred over the model raised mean score 5.8% on 16,384 fresh deals. Simply sharpening all targets was inconclusive. Held-out loss barely distinguished the strongest policy from the control.",
             "03",
             "04",
@@ -136,7 +139,7 @@ def overview(jobs):
             lead
             + "At equal updates, the gains were "
             + " and ".join(checks)
-            + " on 8,192 new deals. The next test is self-play.",
+            + " on 8,192 new deals with the Transformer.",
             "05",
         )
     if {"06", "07"} <= complete.keys():

@@ -19,7 +19,7 @@ Paired intervals use the mean of per-game score differences ± 1.96 sample stand
 
 ## Queue and decision criteria
 
-[Experiments 05–10](queue.json) run in order. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. If a model finishes all updates short of the target, include the last checkpoint when it is within 5% of the time budget. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
+The [queue](queue.json) runs one experiment at a time. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. If a model finishes all updates short of the target, include the last checkpoint when it is within 5% of the time budget. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
 
 | Architecture | Parameters | Rationale |
 | --- | ---: | --- |
@@ -57,12 +57,27 @@ Experiment 09 tests whether correction transfers from a mature Transformer to sw
 
 Experiment 10 isolates the role of score supervision in the late slowdown. Train two matched swipe-line students with unmodified visits. The challenger scales the two score losses by 0.25 while leaving policy, survival and tile losses unchanged. Measure mean score at 96k on 4,096 new paired games. Report the original held-out loss weights for both arms. Better greedy play could come at the cost of a weaker value function, so a gain would need a separate search comparison.
 
-Promising follow-ups in order of the uncertainty they resolve:
+In [09](experiment-09.json) the estimated gain from correction on swipe lines was +557 (95% interval −839 to +1,954). In [10](experiment-10.json) the quarter-weight model averaged 71,799 versus 31,849 in nearly identical training time (114.7 s versus 114.4 s). The paired gain was +39,950 (+37,846 to +42,054).
 
-1. Test corrected and unmodified checkpoints under paired search, then run a short self-play comparison to check whether the gain survives the changing replay distribution.
-2. Measure full-game strength of adaptive search against the standard budget. Include the cost of collecting each new target.
-3. If the line model learns quickly, separate the contributions of the directional readout and the shared line layers. If the Transformer wins, try its attention with a shared directional readout.
-4. Compare replay sampling by uncertainty with uniform replay under equal wall time. Keep a uniform evaluation sample to catch distribution shifts.
+| Loss coefficient | Full | Quarter |
+| --- | ---: | ---: |
+| Search visits | 1 | 1 |
+| Discounted score gain | 1 | 0.25 |
+| Final score | 0.5 | 0.125 |
+| Survival and tile outcomes | 0.25 | 0.25 |
+
+Both score losses improved on held-out games even with less emphasis during training. For example, discounted gain loss rose from 1.280 to 1.335 between 24k and 96k in the control, while the quarter model went from 1.263 to 1.264. Agreement with the most visited action at 96k increased from 74.8% to 78.9%. This pattern is consistent with fitting the idiosyncrasies of individual games. These measurements cannot establish the mechanism or identify the optimal coefficient.
+
+[11](experiment-11.json) retested the same weights on 1,024 new paired deals without exploration. With 32 simulations the quarter model averaged 116,466 versus 50,416 (+66,049, 95% interval +59,146 to +72,952). The median rose from 30,021 to 85,004. Games ending before 200 moves fell from 34 to 9 and games reaching 3,072 rose from 51 to 320. Correction beat its own control by +7,131 (+2,858 to +11,404). These are two separate training seeds, each with its own matched control.
+
+### Scaling to changing replay
+
+Experiments 12 and 13 require the saved training and holdout games from Gen 25–48. Reserve 65,536 evaluation positions from the 84 holdout games in Gen 45–48. All training windows exclude all holdout games. Each study uses a different set of 4,096 paired deals with zero search.
+
+* 12 crosses full and quarter weights with 3 versus 20 generations from a common initialization. Compare 96k updates. The broader sample includes older games, so the change combines diversity with a change in teacher quality.
+* 13 restores the same 96k quarter-weight checkpoint, Adam moments and EMA in all three arms. Keep the initial 20 generations fixed or replace one generation after every 48k updates, starting with Gen 45 before the first update. Also test a fourfold learning-rate increase on the changing data. Compare the endpoint after 192k more updates with the common start and the fixed-data control. Inspect intermediate evaluations for regressions.
+
+These are recorded Transformer games. Improvements on this sequence show adaptation to changing data. Only self-play by the new model can test whether its own searches produce increasingly useful training targets.
 
 ## Running the lab
 

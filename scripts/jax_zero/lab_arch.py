@@ -138,7 +138,9 @@ def main():
     p.add_argument("root", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument(
-        "--study", choices=("architecture", "policy-search"), default="architecture"
+        "--study",
+        choices=("architecture", "policy-search", "window", "rotation"),
+        default="architecture",
     )
     p.add_argument("--models", choices=MODELS, nargs="+", default=list(MODELS))
     p.add_argument("--seed", type=int, default=11400)
@@ -154,10 +156,14 @@ def main():
         p.error("requires GPU")
     if a.study == "architecture":
         fit(a)
-    else:
+    elif a.study == "policy-search":
         from . import line_search_trial
 
         line_search_trial.run(a)
+    else:
+        from . import line_replay_trial
+
+        line_replay_trial.run(a)
 
 
 if __name__ == "__main__":

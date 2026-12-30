@@ -1,0 +1,298 @@
+"""Measure data breadth and adaptation to recorded, chronological replay.
+
+All labels come from past self-play. Nothing here can measure how the student's
+own moves change its future training data. Use the original holdout split and
+preserve the complete Adam and EMA state across simulated boundaries.
+"""
+
+import json
+import time
+
+import jax
+import numpy as np
+
+from . import architecture_trial as trial
+from . import distill_trial as dt
+from . import efficiency_trial, scale_trial, v1_metrics, v1_stream
+from . import v1_eval as ev
+
+FIRST, BASE, LAST = 25, 44, 48
+PER_GENERATION = 48000
+ARM_NAMES = {
+    "short": "3 gen · 1×",
+    "smallq": "3 gen · ¼",
+    "wide": "20 gen · 1×",
+    "wideq": "20 gen · ¼",
+    "frozen": "Fixed replay",
+    "rolling": "New replay",
+    "faster": "New replay · 4× LR",
+}
+STUDIES = {
+    "window": (("short", "smallq", "wide", "wideq"), (24000, 48000, 96000)),
+    "rotation": (("frozen", "rolling", "faster"), (48000, 96000, 144000, 192000)),
+}
+
+
+def window(arm, step):
+    """Inclusive generation range for a one-based additional optimizer step."""
+    arm = {"smallq": "short", "wideq": "wide"}.get(arm, arm)
+    if step < 1 or step > (96000 if arm in ("short", "wide") else 4 * PER_GENERATION):
+        raise ValueError(step)
+    if arm not in ARM_NAMES:
+        raise ValueError(arm)
+    end = (
+        BASE
+        if arm in ("short", "wide", "frozen")
+        else BASE + 1 + (step - 1) // PER_GENERATION
+    )
+    return (end - (2 if arm == "short" else 19), end)
+
+
+def score_weight(arm):
+    return 1.0 if arm in ("short", "wide") else 0.25
+
+
+def load(root, game_seed, games, progress):
+    seen = set()
+    meta = {}
+    edges = {FIRST: 0}
+    for g in range(FIRST, LAST + 1):
+        folder = root / f"gen-{g:04d}"
+        dt.verified(folder, ["episodes.npy"])
+        ep = np.load(folder / "episodes.npy", allow_pickle=False)
+        ids = set(ep[:, 0].tolist())
+        if (
+            len(ids) != len(ep)
+            or seen.intersection(ids)
+            or ids.intersection(range(game_seed, game_seed + games))
+        ):
+            raise ValueError(f"duplicate game ids at {g}")
+        seen.update(ids)
+        if (
+            (ep[:, 6] == 0).sum() != 2048
+            or (ep[:, 6] == 1).sum() != 21
+            or len(ep) != 2069
+        ):
+            raise ValueError(f"incomplete generation {g}")
+        meta[g] = ep
+        edges[g + 1] = edges[g] + int(ep[ep[:, 6] == 0, 1].sum())
+    n = edges[LAST + 1]
+    boards = np.empty((n, 16), dtype=np.uint8)
+    other = np.empty((n, 18), dtype=np.float32)
+    held = []
+    for g, ep in meta.items():
+        progress(f"Packing Gen {g} of {LAST}")
+        folder = root / f"gen-{g:04d}"
+        dt.verified(folder, ["replay.zst"])
+        with v1_stream.compressed(folder / "replay.zst", False) as stream:
+            for group in (0, 1):
+                rows = v1_stream.get(stream)
+                lengths = ep[ep[:, 6] == group, 1]
+                if rows.shape != (int(lengths.sum()), 34) or not np.array_equal(
+                    np.flatnonzero(rows[:, 31] == 1) + 1, lengths.cumsum()
+                ):
+                    raise ValueError(f"episode boundaries at {g}")
+                if group == 0:
+                    sl = slice(edges[g], edges[g + 1])
+                    boards[sl] = rows[:, :16]
+                    other[sl] = rows[:, 16:]
+                elif g > BASE:
+                    held.append(rows)
+    # Future holdout games never enter the sample pool, even when rolling.
+    valid = v1_metrics.sample(np.concatenate(held), 65536, 828)
+    return jax.device_put((boards, other)), edges, valid
+
+
+def pair_text(delta):
+    mean, lo, hi = delta
+    return f"{mean:+,.0f} points (95% interval {lo:+,.0f} to {hi:+,.0f})"
+
+
+def findings(study, rows, step):
+    if study == "window":
+        result = rows[f"wideq-{step}"]
+        delta = result["vs_full_weight"]
+        return (
+            (
+                f"With 20 generations, quarter score weight averaged {result['mean_score']:,.0f} "
+                f"versus {rows[f'wide-{step}']['mean_score']:,.0f} at full weight. Difference {pair_text(delta)}."
+            ),
+            f"At quarter weight, expanding replay from 3 to 20 generations changed mean by {pair_text(result['vs_short'])}. The larger window also contains older policies.",
+        )
+    rolling = rows[f"rolling-{step}"]
+    faster = rows[f"faster-{step}"]
+    return (
+        (
+            f"After four replay updates, rotating the window changed the mean by {pair_text(rolling['vs_control'])} versus fixed data. "
+            f"On rotating data, 4× learning rate changed it by {pair_text(faster['vs_rolling'])}."
+        ),
+        "All arms restored the same 96k Adam and EMA checkpoint. The control keeps training on the initial 20 generations. The intervals cover paired deals for one fit. The student did not generate these games.",
+    )
+
+
+def start_state(study, seed, output):
+    fresh = scale_trial.initial(trial.init("lines", seed))
+    if study == "window":
+        return fresh
+    source = output.parent / "window"
+    settings = json.loads((source / "screen.json").read_text())["settings"]
+    if (
+        settings["study"] != "window"
+        or settings["seed"] != seed
+        or json.loads((source / "live.json").read_text())["phase"] != "Completed"
+    ):
+        raise ValueError("incompatible replay checkpoint")
+    state = trial.restore(source / "wideq-state-96000.npz", fresh)
+    if int(state[-1]) != 96000:
+        raise ValueError("wrong optimizer age")
+    return state
+
+
+def run(a):
+    arms, steps = STUDIES[a.study]
+    a.output.mkdir(parents=True)
+    started = time.time()
+    total = len(arms) * max(steps)
+
+    def progress(phase, done=0, **extra):
+        ev.save(
+            a.output / "live.json",
+            {
+                "started": started,
+                "time": time.time(),
+                "phase": phase,
+                "done": done,
+                "total": total,
+                **extra,
+            },
+        )
+
+    # A transfer is staged outside data/ until checksums have been verified.
+    for _ in range(60):
+        if (a.root / f"gen-{LAST:04d}" / "replay.zst").is_file():
+            break
+        progress("Waiting for verified replay")
+        time.sleep(10)
+    progress("Verifying replay")
+    initial = start_state(a.study, a.seed, a.output)
+    (boards, other), edges, valid = load(a.root, a.game_seed, a.games, progress)
+    info = {
+        "settings": {
+            "study": a.study,
+            "seed": a.seed,
+            "game_seed": a.game_seed,
+            "games": a.games,
+            "steps": steps,
+            "arms": arms,
+            "batch": scale_trial.BATCH,
+            "held": len(valid),
+            "age": int(initial[-1]),
+            "boundaries": edges,
+            "device": jax.devices()[0].device_kind,
+            "jax": jax.__version__,
+        },
+        "results": {},
+    }
+    print(info["settings"], flush=True)
+    online = a.study == "rotation"
+    key = jax.random.key(a.seed + 1)
+
+    def block(state, arm, step):
+        first, last = window(arm, step)
+        start = edges[first]
+        count = edges[last + 1] - start
+        if not 0 <= start < start + count <= len(boards):
+            raise ValueError("invalid window")
+        return jax.block_until_ready(
+            scale_trial.block(
+                state,
+                boards,
+                other,
+                key,
+                bf16=True,
+                online=online,
+                valid_rows=np.int32(count),
+                row_start=np.int32(start),
+                lr_scale=np.float32(4 if arm == "faster" else 1),
+                score_weight=np.float32(score_weight(arm)),
+            )
+        )
+
+    progress("Compiling training step")
+    block(initial, arms[0], 1)
+    refs = {}
+    if online:
+        progress("Evaluating shared starting policy")
+        base, row = dt.measure(initial[3], valid, a.game_seed, a.games)
+        row["label"] = "Starting policy"
+        info["results"]["start-0"] = row
+        np.save(a.output / "start-0.npy", base)
+        ev.save(a.output / "screen.json", info)
+    for i, arm in enumerate(arms):
+        state = initial
+        sec = 0.0
+        for step in range(1000, max(steps) + 1, 1000):
+            start = time.monotonic()
+            state, stats = block(state, arm, step)
+            sec += time.monotonic() - start
+            stats = np.asarray(stats)
+            if not np.isfinite(stats).all() or int(state[-1]) != step + int(
+                initial[-1]
+            ):
+                raise FloatingPointError(arm)
+            first, last = window(arm, step)
+            progress(
+                ("Evaluating" if step in steps else "Training")
+                + f" · Gen {first}–{last}",
+                i * max(steps) + step,
+                method=ARM_NAMES[arm],
+                step=step,
+                rate=step / sec,
+                loss=float(stats[:, 0].mean()),
+            )
+            if step not in steps:
+                continue
+            games, row = dt.measure(state[3], valid, a.game_seed, a.games)
+            refs[arm, step] = games
+            if arm in ("smallq", "wideq"):
+                full = "short" if arm == "smallq" else "wide"
+                row["vs_full_weight"] = efficiency_trial.paired(games, refs[full, step])
+            if arm in ("wide", "wideq"):
+                small = "short" if arm == "wide" else "smallq"
+                row["vs_short"] = efficiency_trial.paired(games, refs[small, step])
+            if not i:
+                refs[step] = games
+            if arm == "faster":
+                row["vs_rolling"] = efficiency_trial.paired(
+                    games, refs["rolling", step]
+                )
+            if online:
+                row["vs_start"] = efficiency_trial.paired(games, base)
+            row.update(
+                label=ARM_NAMES[arm],
+                score_weight=score_weight(arm),
+                train_seconds=sec,
+                first=first,
+                last=last,
+                step=step,
+                positions=edges[last + 1] - edges[first],
+                lr=float(stats[-1, 2]),
+                vs_control=efficiency_trial.paired(games, refs[step]),
+            )
+            tag = f"{arm}-{step}"
+            info["results"][tag] = row
+            np.save(a.output / f"{tag}.npy", games)
+            trial.save(a.output / f"{tag}.npz", state[3])
+            if step == max(steps):
+                trial.save(a.output / f"{arm}-state-{step}.npz", state)
+            ev.save(a.output / "screen.json", info)
+            print(
+                tag,
+                round(row["mean_score"]),
+                row["vs_control"],
+                round(sec, 1),
+                flush=True,
+            )
+    info["conclusion"], info["note"] = findings(a.study, info["results"], max(steps))
+    ev.save(a.output / "screen.json", info)
+    progress("Completed", total)

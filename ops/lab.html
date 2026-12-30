@@ -212,6 +212,12 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="window"||job.study==="rotation"){
+  const peak=Math.max(...rows.map(([,v])=>v.mean_score)),rot=job.study==="rotation";
+  return table(["Replay",rot?"Extra updates":"Updates","Mean score","vs control · 95% CI",rot?"vs start":"Games","3,072+","Policy loss","Gain loss","Train time"],
+   rows.map(([,v])=>[v.mean_score===peak,esc(v.label),fmt(v.step||0),gauge(v.mean_score,peak,fmt(v.mean_score)),interval(v.vs_control),
+    rot?interval(v.vs_start):fmt((v.last-v.first+1)*2048),ratio(v.reached[1]/v.games),fmt(v.loss.policy,4),fmt(v.loss.gain,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"]));
+ }
  if(job.study==="policy-search"){
   const best=Math.max(...rows.map(([,v])=>v.mean_score));
   return table(["Policy","Sims","Mean score","vs control · 95% CI","Search gain · 95% CI","Median","3,072+","6,144+","Wins"],
@@ -243,7 +249,7 @@ function card(j,i){
  const opened=expanded.get(j.id)??(running||i===0);
  const stamp=done?j.modified:p.started;
  const latest=Object.entries(rows).at(-1);
- const last=latest&&latest[1].mean_score!=null?`Latest · ${latest[1].label?esc(latest[1].label)+" / "+fmt(latest[1].simulations)+" sims":latest[0]==="initial"&&j.report.settings?.scratch_lines?"Untrained":label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
+ const last=latest&&latest[1].mean_score!=null?`Latest · ${latest[1].label?esc(latest[1].label)+(j.study==="policy-search"?" / "+fmt(latest[1].simulations)+" sims":""):latest[0]==="initial"&&j.report.settings?.scratch_lines?"Untrained":label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
  const outcome=j.conclusion||j.report?.conclusion;
  const headline=done&&outcome?esc(outcome):running&&last?last:esc(j.question);
  const status=running&&!online?"Last seen running":stateLabel[j.state]||"Unknown";

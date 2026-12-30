@@ -5,5 +5,7 @@
   {"id": "08", "args": ["--models", "standard", "lines", "--steps", "24000", "48000", "96000", "--seed", "11404", "--game-seed", "740000000"]},
   {"id": "09", "args": ["--scratch-lines", "--steps", "24000", "48000", "96000", "--methods", "visits", "correct", "--seed", "11406", "--game-seed", "741000000"]},
   {"id": "10", "args": ["--scratch-lines", "--steps", "24000", "48000", "96000", "--methods", "visits", "quarter", "--seed", "11408", "--game-seed", "742000000"]},
-  {"id": "11", "args": ["--study", "policy-search", "--games", "1024", "--game-seed", "743000000"]}
+  {"id": "11", "args": ["--study", "policy-search", "--games", "1024", "--game-seed", "743000000"]},
+  {"id": "12", "args": ["--study", "window", "--seed", "11410", "--game-seed", "744000000"]},
+  {"id": "13", "args": ["--study", "rotation", "--seed", "11410", "--game-seed", "745000000"]}
 ]
