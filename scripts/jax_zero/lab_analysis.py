@@ -82,6 +82,25 @@ def short_answer(job):
     study = job.get("study")
     rows = job.get("report", {}).get("results", {})
     uncertain = "Too close to tell."
+    if study == "outcomes" and "multi-96000" in rows:
+        delta, lo, hi = rows["multi-96000"]["vs_control"]
+        if lo <= 0 <= hi:
+            return "Too close to tell without search."
+        change = percent(delta, rows["score-96000"]["mean_score"])
+        return ("Yes. Up " if lo > 0 else "No. Down ") + change + " without search."
+    if study in ("outcome-screen", "outcome-full") and "multi" in rows:
+        pair = rows["multi"]["paired"]
+        if pair["p"] >= 0.05:
+            return "No clear difference in wins."
+        baseline = rows["score"]["wins"]
+        diff = pair["only"] - pair["control_only"]
+        if not baseline:
+            return "Yes. Only the multi-task model won in this pair."
+        return (
+            ("Yes. Wins up " if diff > 0 else "No. Wins down ")
+            + percent(diff, baseline)
+            + "."
+        )
     if study in ("weights", "weight-search", "full-search"):
         suffix = {"weights": "-96000", "weight-search": "0-32", "full-search": "0-256"}[
             study

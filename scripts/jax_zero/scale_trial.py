@@ -56,7 +56,7 @@ def weighted_loss(w, rows, score_weight):
     ).mean()
 
 
-@partial(jax.jit, static_argnames=("batch", "steps", "bf16", "online"))
+@partial(jax.jit, static_argnames=("batch", "steps", "bf16", "online", "outcome"))
 def block(
     state,
     boards,
@@ -71,11 +71,16 @@ def block(
     score_weight=None,
     row_start=None,
     lr_scale=None,
+    outcome=None,
 ):
     perms = jnp.asarray(learn.permutations())
 
     def objective(w, rows):
         net = attention.mixed(w) if bf16 else w
+        if outcome is not None:
+            if score_weight is not None:
+                raise ValueError("outcome and score targets are mutually exclusive")
+            return learn.outcome_loss(net, rows, outcome)
         if score_weight is None:
             return learn.loss(net, rows)
         return weighted_loss(net, rows, score_weight)

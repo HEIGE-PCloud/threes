@@ -152,6 +152,9 @@ def main():
             "swap",
             "capacity",
             "speed",
+            "outcomes",
+            "outcome-screen",
+            "outcome-full",
         ),
         default="architecture",
     )
@@ -169,6 +172,10 @@ def main():
         p.error("requires GPU")
     if a.study == "architecture":
         fit(a)
+    elif a.study in ("outcomes", "outcome-screen", "outcome-full"):
+        from . import line_outcomes
+
+        line_outcomes.run(a)
     elif a.study in ("policy-search", "weight-search", "full-search"):
         from . import line_search_trial
 

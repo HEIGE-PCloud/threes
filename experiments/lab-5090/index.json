@@ -66,6 +66,9 @@
       "id": "17", "kind": "arch", "file": "full-search/screen.json", "live": "live.json",
       "process": "arch:results/full-search", "waiting": "queued", "study": "full-search",
       "title": "Does quarter weight win at 256 simulations?",
+      "tldr": "Too close to tell. The 16% lead for 1/16 was only clear without search.",
+      "conclusion": "Quarter won 15 of 1,024 games versus 9 for sixteenth. Sixteenth averaged 3.3% less with search, with a paired difference of −10,395 points (95% interval −34,115 to +13,325).",
+      "note": "Without search, sixteenth led quarter by 16.4% on these same deals. With search, quarter reached 6,144 in 274 games versus 265 for sixteenth. Neither the mean nor the rare wins settle which weight is best at 256 simulations.",
       "question": "How does quarter compare with its strongest challenger when search gets the training budget?",
       "method": "Use the same two frozen models on 1,024 new paired deals with zero and 256 simulations. Compare mean score at 256. No root exploration, no updates. This isolates playing strength at the target search budget. Only one training seed.",
       "label": "Full search"
@@ -77,6 +80,30 @@
       "question": "Can more passes between rows and columns improve results at equal updates and at similar training time?",
       "method": "Use 20 generations, quarter score weight and a new training seed. Compare 2, 3 and 6 passes through the board. The reference has 3. Compare 4,096 paired games at 96k updates without search and at the first 1k checkpoint reaching the reference’s 48k training time. Exclude compilation and evaluation.",
       "label": "Capacity"
+    },
+    {
+      "id": "22", "kind": "arch", "file": "outcomes/screen.json", "live": "live.json",
+      "process": "arch:results/outcomes", "waiting": "queued", "study": "outcomes",
+      "title": "Does dropping score prediction improve the multi-task policy?",
+      "question": "How much do the moves improve when we train on only wins or on wins plus milestones and survival?",
+      "method": "Train two swipe-line models for 96k updates from the same start and batches as the quarter-weight control in experiment 15. Use recorded Transformer visits from Gen 25–44. Test all three policies on 4,096 paired deals without search. Check probability error and policy loss on held-out Gen 45–48 positions.",
+      "label": "Value targets"
+    },
+    {
+      "id": "23", "kind": "arch", "file": "outcome-screen/screen.json", "live": "live.json",
+      "process": "arch:results/outcome-screen", "waiting": "queued", "study": "outcome-screen",
+      "title": "Does multi-task win search beat quarter at 32 simulations?",
+      "question": "Do win probabilities or rough measures of progress give search better guidance than score?",
+      "method": "Screen all four variants on 1,024 fresh paired deals with 32 simulations. Compare quarter score, win-only training, and the same multi-task model searching either for milestones or for wins. Milestones award increasing credit for 1,536 through 12,288. No exploration or further training.",
+      "label": "Outcome screen"
+    },
+    {
+      "id": "24", "kind": "arch", "file": "outcome-full/screen.json", "live": "live.json",
+      "process": "arch:results/outcome-full", "waiting": "queued", "study": "outcome-full",
+      "title": "Does multi-task win search beat quarter at 256 simulations?",
+      "question": "Can we win more often by aiming directly for 12,288 and learning from smaller achievements?",
+      "method": "Run all four variants on 2,048 new paired deals at 256 simulations regardless of screen results. Compare the multi-task win rate with quarter weight first. Count deals where just one of the pair wins and use a two-sided exact paired test. Also compare milestone search and win-only training. Fixed policies, no exploration.",
+      "label": "Outcome confirmation"
     },
     {
       "id": "20", "kind": "arch", "file": "speed/screen.json", "live": "live.json",

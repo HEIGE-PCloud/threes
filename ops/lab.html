@@ -218,6 +218,17 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="outcomes"){
+  return table(["Training target","Updates","Mean score","vs ¼ · 95% CI","6,144+","Wins","Win Brier loss","Policy loss","Train time"],
+   rows.map(([k,v])=>[false,esc(v.label),fmt(v.step),fmt(v.mean_score),k.startsWith("score-")?"–":interval(v.vs_control),
+    ratio(v.reached[2]/v.games),fmt(v.wins),fmt(v.win_brier,5),fmt(v.policy_loss,4),fmt(v.train_seconds,1)+" s"]));
+ }
+ if(["outcome-screen","outcome-full"].includes(job.study)){
+  return table(["Search target","Wins / games","Win rate","Only this one won","Only ¼ won","Paired p","6,144+","Median","Mean score","vs ¼ · 95% CI","Time"],
+   rows.map(([k,v])=>[false,esc(v.label),fmt(v.wins)+" / "+fmt(v.games),ratio(v.wins/v.games),
+    ...(k==="score"?["–","–","–"]:[fmt(v.paired.only),fmt(v.paired.control_only),esc(v.paired.p.toPrecision(3))]),
+    ratio(v.reached[2]/v.games),fmt(v.median_score),fmt(v.mean_score),k==="score"?"–":interval(v.vs_control),fmt(v.elapsed,1)+" s"]));
+ }
  if(job.study==="speed"){
   const peak=Math.max(...rows.map(([,v])=>v.positions_per_second));
   return table(["Model","Parameters","Search moves / s","vs Transformer","Range","Seconds / 1M moves"],

@@ -14,6 +14,9 @@
   {"id": "16", "args": ["--study", "weight-search", "--games", "1024", "--game-seed", "747000000"]},
   {"id": "17", "args": ["--study", "full-search", "--games", "1024", "--game-seed", "748000000"]},
   {"id": "19", "args": ["--study", "capacity", "--seed", "11416", "--game-seed", "749000000"]},
+  {"id": "22", "args": ["--study", "outcomes", "--seed", "11414", "--games", "4096", "--game-seed", "751000000"]},
+  {"id": "23", "args": ["--study", "outcome-screen", "--seed", "11414", "--games", "1024", "--game-seed", "752000000"]},
+  {"id": "24", "args": ["--study", "outcome-full", "--seed", "11414", "--games", "2048", "--game-seed", "753000000"]},
   {"id": "20", "args": ["--study", "speed", "--seed", "11418"]},
   {"id": "21", "args": ["--study", "rates", "--seed", "11414", "--game-seed", "750000000"]}
 ]

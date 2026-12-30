@@ -152,6 +152,25 @@ Experiment 16 uses the same saved models with 0 and 32 simulations on 1,024 sepa
 
 The sixteenth model again led quarter without search (+13.2%). Its lead at 32 simulations was only 1.1%. On each deal, subtracting the no-search advantage from the 32-simulation advantage gave a mean change of −8,829 (−21,790 to +4,132). This leaves open whether search really narrows the gap. Sixteenth also had an inconclusive lead over eighth at 32 (+4,714, interval −6,320 to +15,748). Sixteenth qualified for experiment 17 by the prespecified ranking. The two evaluations share the same trained checkpoints and cannot establish robustness to training randomness.
 
+[17, full search](experiment-17.json) retested the two models on 1,024 new deals. Without search, sixteenth gained 16.4% over quarter (+12,465 points, paired 95% interval +6,433 to +18,497). With 256 simulations, sixteenth averaged 309,107 versus 319,502 for quarter (−10,395, interval −34,115 to +13,325). The two models won 9 and 15 games respectively. Neither the mean nor the win count establishes a winner at full search.
+
+### Can search work without predicting score?
+
+Experiment 22 reuses the quarter control from 15. Fit two new swipe-line models with the same seed, initialization, 20 generations of replay, BF16, Adam, batch order, augmentation and schedule. Both use the original move targets plus 0.25 times a binary loss. The win-only model learns a single event, reaching 12,288. The multi-task model averages eight binary losses for reaching 192 through 12,288 and surviving another 50 moves or winning. Neither uses the two score labels. Their policy labels still come from score-guided Transformer search. These are offline tests of fixed students. Fresh self-play learning remains untested.
+
+At 24k, 48k and 96k updates, compare each greedy policy on the same 4,096 deals. Compare the multi-task mean with quarter weight at 96k first. Report policy cross entropy and win Brier loss on 65,536 held-out positions. Positions in a game are correlated and long games contribute more observations.
+
+Experiments 23 and 24 use the 96k checkpoints with no exploration. Each runs the same four variants regardless of the earlier ranking.
+
+| Variant | Training targets in addition to moves | Search value |
+| --- | --- | --- |
+| Quarter | Auxiliary outcomes and quarter-weight score losses | Discounted score gain, γ = 0.995 |
+| Win only | Win | Probability of reaching 12,288 |
+| Multi · milestones | Eight outcomes | Probabilities of reaching 1,536 through 12,288 weighted 1, 2, 4, 8 and divided by 15 |
+| Multi · win | Same checkpoint as Multi · milestones | Probability of reaching 12,288 |
+
+For outcome search, use the expected terminal utility directly in PUCT, with no intermediate points or discount. Credit achieved milestones with certainty. The exploration constant stays at 0.14, so differences in the scale of values can also affect behavior. Use 1,024 paired deals at 32 simulations to screen, then 2,048 separate paired deals at 256. The primary test compares Multi · win against quarter on wins at 256 using exact two-sided McNemar. Other comparisons are exploratory. Report the win counts unique to each model, paired score differences and the 6,144 rate. Sparse wins may leave the comparison inconclusive.
+
 ### Depth and throughput
 
 Experiment 19 uses quarter weight on the same 20 generations to compare two, three and six passes between rows and columns. Keep the input and head widths fixed. Compare 96k updates and also compare with the first whole 1k checkpoint at or above the three-pass model's 48k training time. At similar time the learning rates can differ because the schedule follows update count. Use 4,096 new deals with no search and compare the actual timing differences. The matched initialization seed does not imply identical weights at different depths.

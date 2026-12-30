@@ -6,6 +6,7 @@ these keys avoids a dense [games,nodes,4,4,3,12] chance table. Replaying
 transitions on descent also avoids storing a board and counter per node.
 """
 
+from functools import partial
 from typing import NamedTuple
 
 import jax
@@ -15,6 +16,30 @@ from jax import lax, random
 from . import game, network
 
 OUTCOMES = 4 * 3 * 12
+
+
+class OutcomeModel(NamedTuple):
+    """A terminal utility on [0,1]. No per-move score or discount."""
+
+    weights: dict
+    # Weights for the events of reaching 1,536, 3,072, 6,144 and 12,288.
+    utility: jax.Array
+
+
+def outcome_model(weights, *, milestones=False):
+    utility = (1, 2, 4, 8) if milestones else (0, 0, 0, 1)
+    return OutcomeModel(weights, jnp.asarray(utility, dtype=jnp.float32) / sum(utility))
+
+
+def outcome_value(board, utility, predictions=None):
+    reached = board.max(axis=-1, keepdims=True) >= jnp.arange(12, 16)
+    # Achieved milestones cannot be lost. On terminal boards no more can be earned.
+    probs = (
+        reached.astype(jnp.float32)
+        if predictions is None
+        else jnp.where(reached, 1.0, predictions)
+    )
+    return jnp.clip(probs @ utility, 0.0, 1.0)
 
 
 class Evaluation(NamedTuple):
@@ -43,12 +68,20 @@ class Result(NamedTuple):
 def evaluate(weights, states):
     legal, win, won_points = jax.vmap(game.actions)(states.board)
     obs = jax.vmap(game.observation)(states, legal)
-    p, v = network.predict(weights, obs)
+    if isinstance(weights, OutcomeModel):
+        logits, y = network.forward(weights.weights, obs)
+        p = jax.nn.softmax(logits)
+        v = outcome_value(states.board, weights.utility, jax.nn.sigmoid(y[:, 3:7]))
+        points = jnp.zeros_like(win)
+        forced_value = 1.0
+    else:
+        p, v = network.predict(weights, obs)
+        points = jax.vmap(game.score)(states.board)
+        forced_value = won_points - points
     p = jnp.where(legal, jnp.maximum(p, 1e-6), 0.0)
     # Terminal lanes have no legal moves and their predictions are discarded.
     p /= jnp.maximum(p.sum(1, keepdims=True), 1e-6)
-    points = jax.vmap(game.score)(states.board)
-    return obs, Evaluation(p, jnp.where(win >= 0, won_points - points, v), points, win)
+    return obs, Evaluation(p, jnp.where(win >= 0, forced_value, v), points, win)
 
 
 def last_max(x):
@@ -56,11 +89,11 @@ def last_max(x):
     return 3 - jnp.argmax(x[..., ::-1], axis=-1)
 
 
-def select(node, visits, total, root):
+def select(node, visits, total, root, *, probability=False):
     q = jnp.where(visits > 0, total / jnp.maximum(1, visits), node.value)
     prior = node.prior
     u = 0.14 * jnp.sqrt(visits.sum() + 1) * prior / (1 + visits)
-    puct = q / (q + 128.0 + node.points / 12.0) + u
+    puct = (q if probability else q / (q + 128.0 + node.points / 12.0)) + u
     uncovered = (prior > 0) & (visits == 0)
     coverage = jnp.where(uncovered, prior, -jnp.inf)
     return last_max(
@@ -70,13 +103,15 @@ def select(node, visits, total, root):
     )
 
 
-def descend(tree, root, key):
+def descend(tree, root, key, *, probability=False):
     """Vmap masks lanes as soon as they hit an unseen outcome or terminate."""
 
     def step(carry):
         idx, state, rng, _, _, _ = carry
         node = jax.tree.map(lambda x: x[idx], tree.nodes)
-        action = select(node, tree.visits[idx], tree.total[idx], idx == 0)
+        action = select(
+            node, tree.visits[idx], tree.total[idx], idx == 0, probability=probability
+        )
         forced = node.win >= 0
         action = jnp.where(forced, node.win, action)
         rng, sub = random.split(rng)
@@ -85,7 +120,11 @@ def descend(tree, root, key):
         match = tree.tag == tag
         done = forced | game.terminal(nxt.board)
         child = jnp.where(match.any() & ~done, jnp.argmax(match), -1)
-        gain = jnp.where(forced, node.value, game.score(nxt.board) - node.points)
+        gain = (
+            jnp.float32(0)
+            if probability
+            else jnp.where(forced, node.value, game.score(nxt.board) - node.points)
+        )
         return child, nxt, rng, tag, gain, done
 
     _, state, _, tag, gain, done = lax.while_loop(
@@ -146,10 +185,12 @@ def initialize(root, keys, simulations, explore):
 
 def grow(weights, states, keys, tree, start, stop, gamma):
     """Continue after start completed simulations until stop are complete."""
+    probability = isinstance(weights, OutcomeModel)
+    walk = jax.vmap(partial(descend, probability=probability))
 
     def simulate(i, tree):
         sub = jax.vmap(random.fold_in, in_axes=(0, None))(keys, i)
-        leaf, tag, gain, done = jax.vmap(descend)(tree, states, sub)
+        leaf, tag, gain, done = walk(tree, states, sub)
         _, node = evaluate(weights, leaf)
         # Terminal transitions get a backup but no searchable child.
         tree = tree._replace(
@@ -157,6 +198,9 @@ def grow(weights, states, keys, tree, start, stop, gamma):
             tag=tree.tag.at[:, i].set(jnp.where(done, -1, tag)),
             gain=tree.gain.at[:, i].set(gain),
         )
+        if probability:
+            terminal = outcome_value(leaf.board, weights.utility)
+            return backup(tree, tag, gain, jnp.where(done, terminal, node.value), 1.0)
         return backup(tree, tag, gain, jnp.where(done, 0.0, node.value), gamma)
 
     return lax.fori_loop(start + 1, stop + 1, simulate, tree)

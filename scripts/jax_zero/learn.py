@@ -37,6 +37,27 @@ def score_targets(points):
     return jnp.maximum(0.0, 1.0 - jnp.abs(gap) / jnp.where(gap < 0, left, right))
 
 
+def outcome_targets(rows):
+    """Seven tile milestones and 50-move survival, including early victories."""
+    ranks = rows[:, 30:31]
+    survive = (rows[:, 31:32] > 50) | (ranks == 15)
+    return jnp.concatenate([ranks >= jnp.arange(9, 16), survive], axis=1)
+
+
+def outcome_loss(w, rows, mode):
+    """Retain policy distillation. Neither score column contributes a gradient."""
+    logits, y = network.forward(w, rows[:, :26])
+    policy = -(nn.log_softmax(logits) * rows[:, 26:30]).sum(1)
+    if mode == "win":
+        logit = y[:, 6]
+        binary = nn.softplus(logit) - (rows[:, 30] == 15) * logit
+    elif mode == "multi":
+        binary = (nn.softplus(y[:, :8]) - outcome_targets(rows) * y[:, :8]).mean(1)
+    else:
+        raise ValueError(mode)
+    return (policy + 0.25 * binary).mean()
+
+
 def loss_terms(w, rows):
     logits, y = network.forward(w, rows)
 
@@ -46,9 +67,7 @@ def loss_terms(w, rows):
     policy = ce(logits, rows[:, 26:30])
     gain = ce(y[:, 8:33], score_targets(rows[:, 33]))
     final = ce(y[:, 33:], score_targets(rows[:, 32]))
-    ranks = rows[:, 30:31]
-    survive = (rows[:, 31:32] > 50) | (ranks == 15)
-    targets = jnp.concatenate([ranks >= jnp.arange(9, 16), survive], axis=1)
+    targets = outcome_targets(rows)
     aux = (nn.softplus(y[:, :8]) - targets * y[:, :8]).mean(1)
     return policy, gain, final, aux
 
