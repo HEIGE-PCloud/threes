@@ -179,6 +179,12 @@ For outcome search, use the expected terminal utility directly in PUCT, with no 
 
 **Training decisions use mean score.** After 23, before any arm of 24 completed, we chose the paired mean difference for milestones versus quarter at 256 simulations as the decision metric. Preserve the original win-rate test above in the aggregate report. Track the median, frequency of 6,144 and frequency of 12,288 alongside the mean. Score is an evaluation metric even when a model learns only from policy and outcome labels.
 
+[24, full-budget outcomes](experiment-24.json) reversed the small-budget ranking. Milestones averaged 277,997 versus 301,056 for quarter (−7.7%, paired difference −23,059, 95% interval −37,506 to −8,612). The median was 208,697 versus 246,350. The panels took 385 and 382 seconds respectively, including compilation. Against the same quarter control, searching directly for wins scored 48.6% less with the multi-task model and 44.7% less with the win-only model. The original multi-task win comparison gave 1 versus 16 wins (exact paired p = 0.000275).
+
+Of 2,048 paired deals, 523 reached 3,072 only with milestones and 268 only with quarter. At 6,144 the counts reversed to 299 and 415. Overall, milestones reached 3,072 in 80.0% versus 67.6% of games, reached 6,144 in 19.5% versus 25.1%, and won 5 games versus 16. This describes where the outcomes diverge. It does not identify where the decisions went wrong. The controls in 29 will help separate the search objective from the training objective.
+
+The change in the milestone advantage from 32 to 256 simulations was −68,263 points (approximate 95% interval −87,251 to −49,275). This exploratory comparison subtracts the two paired mean differences and combines their independent deal variances. Both panels used the same trained models, so uncertainty over training seeds remains. Keep quarter as the reference for full-budget play pending further tests.
+
 Experiment 26 tests whether the relative scale of values and the PUCT exploration bonus explains the results of 23. Hold the multi-task model fixed on 1,024 fresh paired deals at 32 simulations. The planned comparison is mean score using milestones with exploration constant 0.035 versus 0.14. Also test both objectives at 0.00875, 0.035, 0.14 and 0.56. Treat the parameter sweep as exploratory. The constant changes the search bonus for underexplored moves even with random root noise and random move selection disabled.
 
 ### Depth and throughput
@@ -190,6 +196,8 @@ Experiment 19 uses quarter weight on the same 20 generations to compare two, thr
 In an exploratory later comparison, six passes at 48k versus three at 96k gave +3,068 points (+74 to +6,063) in 102.0 versus 115.2 seconds. This small lead needs a fresh panel, especially given the extra comparisons, different learning rates and single training seed. Keep three passes as the reference until we know how depth affects search quality and cost.
 
 Experiment 20 times 256-simulation searches with exploration enabled on the same 8,192 held-out Gen 48 positions and random keys. Compare the three 96k models from 19 against the original Gen 40 Transformer. Run eight synchronized timing rounds after warmup, rotating and reversing the order to balance measurement position. Report search throughput separately from game scores. Estimate the cost per million moves without assuming equal game length across policies.
+
+[20, search throughput](experiment-20.json) measured 11,214 searches per second for the Transformer. Two, three and six swipe-line passes achieved 30,718, 24,709 and 15,945 respectively. Three passes took 40.5 seconds per million moves versus 89.2 for the Transformer, a median 2.20× throughput advantage (2.20× to 2.22× across rounds). Relative to three passes, six took 55% longer per search and two took 20% less time. The test covers warmed search only. Full training speed also depends on game lengths, data collection and gradient updates.
 
 Experiment 25 compares the frozen 96k checkpoints from 19 on 1,024 new paired deals. Test six versus three passes by mean score with 256 simulations. Also test two passes, the six-pass 48k checkpoint and greedy play for each. The paired intervals reflect deal variation. Equal simulation counts can consume different amounts of GPU time.
 

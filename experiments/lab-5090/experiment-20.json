@@ -1,0 +1,105 @@
+{
+  "settings": {
+    "study": "speed",
+    "batch": 8192,
+    "simulations": 256,
+    "explore": true,
+    "seed": 11418,
+    "rounds": 8,
+    "generation": 48,
+    "jax": "0.6.2",
+    "device": "NVIDIA GeForce RTX 5090"
+  },
+  "results": {
+    "transformer": {
+      "label": "Gen 40 Transformer",
+      "params": 268126,
+      "warmup_seconds": 12.928146971855313,
+      "seconds": [
+        0.7342761878389865,
+        0.7301856609992683,
+        0.7299176910892129,
+        0.7347978861071169,
+        0.730125199072063,
+        0.7305575450882316,
+        0.7304138329345733,
+        0.7307546220254153
+      ],
+      "positions_per_second": 11214.45652287396,
+      "seconds_per_million": 89.17061633439971,
+      "speedup": 1.0,
+      "speedup_range": [
+        1.0,
+        1.0
+      ]
+    },
+    "base": {
+      "label": "Swipe lines \u00b7 3 passes",
+      "params": 268251,
+      "warmup_seconds": 20.080418481957167,
+      "seconds": [
+        0.33236819109879434,
+        0.3311367779970169,
+        0.3309365180321038,
+        0.33165545016527176,
+        0.33120621903799474,
+        0.3316580408718437,
+        0.3314178960863501,
+        0.33177562011405826
+      ],
+      "positions_per_second": 24709.18201224549,
+      "seconds_per_million": 40.47078529367809,
+      "speedup": 2.2047653391048385,
+      "speedup_range": [
+        2.202556721238877,
+        2.2155459400439517
+      ]
+    },
+    "shallow": {
+      "label": "Swipe lines \u00b7 2 passes",
+      "params": 202075,
+      "warmup_seconds": 15.005710952915251,
+      "seconds": [
+        0.267942818114534,
+        0.26685659284703434,
+        0.26671215589158237,
+        0.26674802601337433,
+        0.2666488119866699,
+        0.2665933689568192,
+        0.2665054649114609,
+        0.26642159279435873
+      ],
+      "positions_per_second": 30718.408332684547,
+      "seconds_per_million": 32.55377001210036,
+      "speedup": 2.740382627521376,
+      "speedup_range": [
+        2.7362474099256007,
+        2.75465163543619
+      ]
+    },
+    "deep": {
+      "label": "Swipe lines \u00b7 6 passes",
+      "params": 466779,
+      "warmup_seconds": 16.70980552304536,
+      "seconds": [
+        0.5143765348475426,
+        0.5136331950780004,
+        0.5134315660689026,
+        0.5149735938757658,
+        0.513702386058867,
+        0.5138072639238089,
+        0.5130285359919071,
+        0.516331538092345
+      ],
+      "positions_per_second": 15945.349029350955,
+      "seconds_per_million": 62.714212035075434,
+      "speedup": 1.421748433640593,
+      "speedup_range": [
+        1.4152817872123107,
+        1.4275071627375469
+      ]
+    }
+  },
+  "conclusion": "At 256 simulations on 8,192 positions, relative to the original Gen 40 Transformer, search throughput was 3 passes 2.20\u00d7, 2 passes 2.74\u00d7, 6 passes 1.42\u00d7.",
+  "note": "Median paired speed ratios across eight rounds with identical positions and random keys, with exploration enabled. Ranges show observed variation across rounds. Excludes compilation, environment steps, replay and training. Speed alone cannot establish playing strength."
+}
