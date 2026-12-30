@@ -1,0 +1,425 @@
+"""Open-ended Transformer training, with generation-boundary recovery."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import shutil
+import time
+from pathlib import Path
+
+import jax
+import numpy as np
+
+from . import architecture_trial as trial
+from . import attention, budget, learn
+from . import scale_trial as scale
+from . import v1_eval as ev
+from . import v1_metrics as metrics
+from . import v1_stream as streams
+from .v1_eval import save
+
+AGE = 432000
+UPDATES = 48000
+GAMES = 2048
+HOLD = 21
+BATCH = 8192
+SEED = 801000000
+WINDOW = 20
+CHECKSUM = "c0b1230ca28a6e9050294745b5fce7429a1f809a8e470027be6572ea85b356d5"
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(2**20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def folder(root, g):
+    return root / f"gen-{g:04}"
+
+
+def live(root, g, phase, **extra):
+    save(
+        root / "live.json",
+        {"generation": g, "phase": phase, "time": time.time(), **extra},
+    )
+
+
+def replay(root, source, g):
+    pools = []
+    hold = []
+    for i in range(g - WINDOW + 1, g + 1):
+        if i <= 0:
+            rows = learn.read(source / f"gen-{396 + i:04}" / "self.bin")
+        else:
+            with streams.compressed(folder(root, i) / "replay.zst", False) as f:
+                rows = streams.get(f)
+                hold.append(streams.get(f))
+        if (rows[:, 31] == 1).sum() != GAMES:
+            raise ValueError("replay boundary")
+        pools.append(rows)
+    return pools, hold
+
+
+def collect(root, g, stream, model, out):
+    start = time.monotonic()
+    begin = stream.history.tick
+    while len(stream.ready) < GAMES + HOLD:
+        stream.advance(model, g - 1)
+        elapsed = time.monotonic() - start
+        decisions = BATCH * (stream.history.tick - begin)
+        live(
+            root,
+            g,
+            "Self-play",
+            done=len(stream.ready),
+            total=GAMES + HOLD,
+            seconds=elapsed,
+            decisions=decisions,
+            rate=decisions / elapsed,
+            tick=stream.history.tick,
+        )
+    episodes = [stream.ready.popleft() for _ in range(GAMES + HOLD)]
+    # Choose whole games across the entire completion interval.
+    held = set(
+        np.random.default_rng(SEED + g).choice(len(episodes), HOLD, replace=False)
+    )
+    games = np.array(
+        [
+            [
+                e.game_id,
+                len(e.rows),
+                e.rows[-1, 32],
+                e.rows[-1, 30],
+                e.first_version,
+                e.last_version,
+                int(i in held),
+            ]
+            for i, e in enumerate(episodes)
+        ],
+        dtype="int64",
+    )
+    if len(set(games[:, 0])) != len(games):
+        raise ValueError("duplicate episode")
+    np.save(out / "episodes.npy", games)
+    train = np.concatenate([e.rows for i, e in enumerate(episodes) if i not in held])
+    hold = np.concatenate([e.rows for i, e in enumerate(episodes) if i in held])
+    games = games[games[:, 6] == 0]
+    result = ev.summary(games[:, :4])
+    elapsed = time.monotonic() - start
+    result.update(
+        seconds=elapsed,
+        simulations=256,
+        discount=0.995,
+        decisions=BATCH * (stream.history.tick - begin),
+        first_version=int(games[:, 4].min()),
+        last_version=int(games[:, 5].max()),
+        version_counts={
+            str(v): int(sum(games[:, 4] == v)) for v in np.unique(games[:, 4])
+        },
+        mixed_games=int(sum(games[:, 4] != games[:, 5])),
+        pending=len(stream.ready),
+        held_out=HOLD,
+    )
+    result["decisions_per_second"] = result["decisions"] / elapsed
+    print(g, "self-play", result, flush=True)
+    live(root, g, "Saving replay")
+    with streams.compressed(out / "replay.zst", True) as f:
+        streams.put(f, train, hold)
+    return result, train, hold
+
+
+def packed(pools):
+    count = sum(map(len, pools))
+    size = max(50331648, ((count + 4194303) // 4194304) * 4194304)
+    boards, other = budget.pack(pools, size)
+    idx = np.random.default_rng(331).choice(count, metrics.SIZE, replace=False)
+    probe = np.concatenate([boards[idx], other[idx]], axis=1)
+    return count, probe, jax.device_put((boards, other))
+
+
+def fit(root, g, state, pools, held):
+    started = time.monotonic()
+    live(root, g, "Preparing replay")
+    count, probe, (boards, other) = packed(pools)
+    curve = []
+    for end in range(1000, UPDATES + 1, 1000):
+        state, stats = scale.block(
+            state,
+            boards,
+            other,
+            jax.random.key(SEED + 1),
+            bf16=True,
+            online=True,
+            valid_rows=count,
+        )
+        stats = np.asarray(stats)
+        if (
+            not np.isfinite(stats).all()
+            or int(state[-1]) != AGE + (g - 1) * UPDATES + end
+        ):
+            raise FloatingPointError("optimizer state")
+        row = {
+            "updates": end,
+            "loss": float(stats[:, 0].mean()),
+            "norm": float(stats[:, 1].mean()),
+            "clipped": float((stats[:, 1] > 1).mean()),
+            "lr": float(stats[-1, 2]),
+            "fixed": metrics.losses(state[3], held[:8192])["total"],
+        }
+        curve.append(row)
+        elapsed = time.monotonic() - started
+        live(
+            root,
+            g,
+            "Training",
+            done=end,
+            total=UPDATES,
+            seconds=elapsed,
+            rate=end / elapsed,
+            curve=curve,
+        )
+        if end % 6000 == 0:
+            print(g, end, row, flush=True)
+    return state, curve, probe, count, elapsed
+
+
+def validate(root, g, state, probe, held, recent, audit, out):
+    start = time.monotonic()
+    live(root, g, "Loss and search probes")
+    diag = metrics.evaluate(state, probe, held, recent, audit)
+    w = attention.mixed(state[3])
+
+    def report(_, turn, n, count):
+        live(
+            root,
+            g,
+            "Validation",
+            done=n,
+            total=count,
+            tick=turn,
+            seconds=time.monotonic() - start,
+        )
+
+    games = ev.play(w, 0, 2048, report)
+    np.save(out / "validation.npy", games)
+    info = ev.summary(games) | {
+        "seconds": time.monotonic() - start,
+        "simulations": 0,
+        "seed": ev.SEED,
+        "legacy_mean": float(games[:512, 2].mean()),
+    }
+    return diag, info
+
+
+def checkpoint(root, g, out, state, stream, row, progress):
+    start = time.monotonic()
+    live(root, g, "Saving checkpoint")
+    trial.save(out / "state.npz", state)
+    trial.save(out / "model.npz", state[3])
+    with streams.compressed(out / "stream.zst", True) as f:
+        stream.write(f)
+    row["checkpoint_seconds"] = time.monotonic() - start
+    row["cycle_seconds"] = time.time() - row["started"]
+    row["finished"] = time.time()
+    score = row["validation"]["mean_score"]
+    if score > progress.get("best_mean", -1):
+        progress.update(best=g, best_mean=score)
+    progress.update(
+        latest=g,
+        games=g * GAMES,
+        steps=int(state[-1]),
+        positions=progress.get("positions", 0)
+        + row.get("self_play", {}).get("positions", 0),
+    )
+    save(out / "metrics.json", row)
+    save(out / "progress.json", progress)
+    save(out / "hashes.json", {p.name: digest(p) for p in out.iterdir()})
+    out.rename(folder(root, g))
+    save(root / "progress.json", progress)
+    print("published", g, score, row["cycle_seconds"], flush=True)
+
+
+def prune(root, g):
+    # Keep the last two live snapshots, plus the most recent 25-generation
+    # snapshot, its entire replay and a grace interval for laptop transfer.
+    if g >= 2 and (g - 2) % 25:
+        (folder(root, g - 2) / "stream.zst").unlink(missing_ok=True)
+    if g >= 50:
+        (folder(root, g - 50) / "stream.zst").unlink(missing_ok=True)
+    if g > 70:
+        (folder(root, g - 70) / "replay.zst").unlink(missing_ok=True)
+    if g > 100 and (root / "backup.json").is_file():
+        backed = read(root / "backup.json")["generation"]
+        for old in range(max(1, g - 120), min(g - 99, backed + 1)):
+            if old % 25:
+                (folder(root, old) / "state.npz").unlink(missing_ok=True)
+
+
+def restore(root, initial):
+    if not folder(root, 0).exists():
+        if digest(initial) != CHECKSUM:
+            raise ValueError("wrong starting state")
+        state = trial.restore(initial, scale.initial(trial.init(ev.NAME, 402)))
+        if int(state[-1]) != AGE:
+            raise ValueError("age mismatch")
+        return {}, state, streams.Games(SEED, BATCH)
+    progress = (
+        read(root / "progress.json")
+        if (root / "progress.json").exists()
+        else {"latest": 0}
+    )
+    g = progress["latest"]
+    while folder(root, g + 1).exists():
+        g += 1
+    prev = folder(root, g)
+    for name, sha in read(prev / "hashes.json").items():
+        if digest(prev / name) != sha:
+            raise ValueError(f"corrupt checkpoint {g} {name}")
+    progress = read(prev / "progress.json")
+    if progress["latest"] != g:
+        raise ValueError("generation mismatch")
+    state = trial.restore(prev / "state.npz", scale.initial(trial.init(ev.NAME, 402)))
+    if int(state[-1]) != AGE + g * UPDATES:
+        raise ValueError("age mismatch")
+    with streams.compressed(prev / "stream.zst", False) as f:
+        stream = streams.Games.read(f)
+    save(root / "progress.json", progress)
+    return progress, state, stream
+
+
+def stage(root):
+    out = root / "staging"
+    if out.exists():
+        out.rename(root / f"incomplete-{time.time_ns()}")
+    out.mkdir()
+    return out
+
+
+def run(args):
+    root, src = args.run, args.source
+    if jax.default_backend() != "gpu":
+        raise RuntimeError("GPU required")
+    settings = {
+        "architecture": ev.NAME,
+        "parameters": 268126,
+        "discount": 0.995,
+        "simulations": 256,
+        "games": GAMES,
+        "extra": HOLD,
+        "steps": UPDATES,
+        "seed": SEED,
+        "batch": BATCH,
+        "train_batch": 2048,
+        "validation_games": 2048,
+        "validation_simulations": 0,
+        "validation_seed": ev.SEED,
+        "continuous": True,
+        "forever": True,
+        "window": WINDOW,
+        "precision": "BF16",
+        "ema": 0.999,
+        "initial_age": AGE,
+        "initial_sha256": CHECKSUM,
+        "commit": args.commit,
+        "jax": jax.__version__,
+    }
+    cfg = root / "settings.json"
+    if cfg.exists() and read(cfg) != settings:
+        raise ValueError("settings mismatch")
+    save(cfg, settings)
+    progress, state, stream = restore(root, args.initial)
+    g = progress.get("latest", 0)
+    live(root, g, "Restoring replay")
+    pools, hold = replay(root, src, g)
+    fixed = metrics.fixed(src)
+    audit = metrics.audit(src)
+    if not progress:
+        out = stage(root)
+        start = time.time()
+        count, probe, device = packed(pools)
+        del device
+        diag, validation = validate(root, 0, state, probe, fixed, None, audit, out)
+        row = {
+            "generation": 0,
+            "started": start,
+            "updates": 0,
+            "validation": validation,
+            "diagnostics": diag,
+            "learning_rate": float(scale.online_rate(AGE)),
+            "replay_rows": count,
+            "training_seconds": 0,
+        }
+        checkpoint(root, 0, out, state, stream, row, progress)
+    while True:
+        if (root / "STOP").exists():
+            live(root, g, "Stopped")
+            break
+        if shutil.disk_usage(root).free < 2 * 1024**3:
+            raise OSError("less than 2 GiB free")
+        if g in (50, 100, 200):
+            live(root, g, "Search benchmarks")
+            ev.run(
+                folder(root, g) / "model.npz",
+                root / "scaling" / f"{g:04}",
+                [0, 256, 32, 128, 512],
+                256,
+            )
+        g += 1
+        out = stage(root)
+        row = {"generation": g, "started": time.time(), "updates": UPDATES}
+        current, train, unseen = collect(
+            root, g, stream, attention.mixed(state[3]), out
+        )
+        pools = (pools + [train])[-WINDOW:]
+        hold = (hold + [unseen])[-WINDOW:]
+        state, curve, probe, count, elapsed = fit(root, g, state, pools, fixed)
+        recent = metrics.sample(np.concatenate(hold), metrics.SIZE, SEED + g)
+        diag, validation = validate(root, g, state, probe, fixed, recent, audit, out)
+        row.update(
+            self_play=current,
+            validation=validation,
+            diagnostics=diag,
+            curve=curve,
+            training_seconds=elapsed,
+            learning_rate=curve[-1]["lr"],
+            last_loss=curve[-1]["loss"],
+            replay_rows=count,
+            online_fraction=sum(map(len, pools[-min(WINDOW, g) :])) / count,
+        )
+        checkpoint(root, g, out, state, stream, row, progress)
+        prune(root, g)
+        if g <= 5:
+            save(
+                root / f"pilot-{g}.json",
+                {
+                    "generation": g,
+                    "finite": True,
+                    "optimizer_age": progress["steps"],
+                    "new_replay_fraction": row["online_fraction"],
+                    "validation": validation["mean_score"],
+                },
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    for field in ("run", "source", "initial"):
+        parser.add_argument(field, type=Path)
+    parser.add_argument("--commit", required=True)
+    args = parser.parse_args()
+    args.run.mkdir(parents=True, exist_ok=True)
+    with (args.run / "trainer.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            run(args)
+        except BaseException as exc:
+            save(args.run / "failure.json", {"error": str(exc), "time": time.time()})
+            raise

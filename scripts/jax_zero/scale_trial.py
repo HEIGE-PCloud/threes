@@ -44,8 +44,23 @@ def initial(weights):
     return weights, zeros, zeros, weights, jnp.int32(0)
 
 
-@partial(jax.jit, static_argnames=("batch", "steps", "bf16"))
-def block(state, boards, other, key, batch=BATCH, steps=INTERVAL, *, bf16=False):
+def online_rate(age):
+    return 1.6e-5 / jnp.sqrt(1 + jnp.maximum(0, age - 432000) / 4800000.0)
+
+
+@partial(jax.jit, static_argnames=("batch", "steps", "bf16", "online"))
+def block(
+    state,
+    boards,
+    other,
+    key,
+    batch=BATCH,
+    steps=INTERVAL,
+    *,
+    bf16=False,
+    online=False,
+    valid_rows=None,
+):
     perms = jnp.asarray(learn.permutations())
 
     def objective(w, rows):
@@ -55,7 +70,9 @@ def block(state, boards, other, key, batch=BATCH, steps=INTERVAL, *, bf16=False)
         weights, m, v, ema, age = carry
         t = age + 1
         draw, aug = random.split(random.fold_in(key, t))
-        idx = random.randint(draw, (batch,), 0, len(boards))
+        idx = random.randint(
+            draw, (batch,), 0, len(boards) if valid_rows is None else valid_rows
+        )
         rows = jnp.concatenate([boards[idx].astype(jnp.float32), other[idx]], axis=1)
         rows = rows[:, perms[random.randint(aug, (), 0, 8)]]
         cost, grad = jax.value_and_grad(objective)(weights, rows)
@@ -63,7 +80,7 @@ def block(state, boards, other, key, batch=BATCH, steps=INTERVAL, *, bf16=False)
         grad = jax.tree.map(lambda g: g / jnp.maximum(norm, 1.0), grad)
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
         v = jax.tree.map(lambda a, g: 0.999 * a + 0.001 * g * g, v, grad)
-        lr = rate(t)
+        lr = online_rate(t) if online else rate(t)
         scale = lr * jnp.sqrt(1 - 0.999**t) / (1 - 0.9**t)
         weights = jax.tree.map(
             lambda w, x, y: w - scale * x / (jnp.sqrt(y) + 1e-8), weights, m, v

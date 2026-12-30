@@ -116,9 +116,27 @@ def normalize(x, p):
     return x * lax.rsqrt((x * x).mean(-1, keepdims=True) + 1e-5) * p[0] + p[1]
 
 
+@jax.custom_jvp
+def lookup(table, ids):
+    """Gather in the forward pass, avoid unordered GPU scatter-add in backward."""
+    return table[ids]
+
+
+@lookup.defjvp
+def lookup_tangent(primals, tangents):
+    table, ids = primals
+    dt, _ = tangents
+    # Repeated tiles and relative offsets share embedding rows. Express the
+    # Jacobian via one-hot rows so its transpose is a dense reduction.
+    tangent = jnp.matmul(
+        nn.one_hot(ids, table.shape[0]), dt, precision=lax.Precision.HIGHEST
+    )
+    return lookup(table, ids), tangent
+
+
 def encode(stem, board):
     if "tile" in stem:
-        return stem["tile"][board]
+        return lookup(stem["tile"], board)
 
     def conv(x, i):
         w, b = stem["convs"][i]
@@ -156,7 +174,7 @@ def forward(w, rows):
         q, k, v = qkv.astype(dtype).transpose(2, 0, 3, 1, 4)
         logits = (q @ k.swapaxes(-1, -2)).astype(jnp.float32) * (
             width // HEADS
-        ) ** -0.5 + b["bias"][:, rel]
+        ) ** -0.5 + lookup(b["bias"].T, rel).transpose(2, 0, 1)
         attended = (
             (nn.softmax(logits).astype(dtype) @ v)
             .transpose(0, 2, 1, 3)
