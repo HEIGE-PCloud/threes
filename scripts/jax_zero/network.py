@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -129,6 +130,17 @@ def forward(w, x):
     return jnp.where(x[:, 22:26] > -1000, y[:, :4], -1e6), y[:, 4:]
 
 
+class SplitPrediction(NamedTuple):
+    """Use two frozen models in a search ablation, one per output."""
+
+    policy: dict
+    value: dict
+
+
 def predict(weights, obs):
+    if isinstance(weights, SplitPrediction):
+        p, _ = predict(weights.policy, obs)
+        _, v = predict(weights.value, obs)
+        return p, v
     logits, y = forward(weights, obs)
     return nn.softmax(logits), nn.softmax(y[:, 8:33]) @ jnp.asarray(SUPPORT)

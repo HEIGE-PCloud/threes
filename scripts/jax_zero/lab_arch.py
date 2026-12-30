@@ -148,6 +148,7 @@ def main():
             "weights",
             "weight-search",
             "full-search",
+            "swap",
         ),
         default="architecture",
     )
@@ -169,6 +170,10 @@ def main():
         from . import line_search_trial
 
         line_search_trial.run(a)
+    elif a.study == "swap":
+        from . import line_swap
+
+        line_swap.run(a)
     elif a.study == "balance":
         from . import line_balance
 

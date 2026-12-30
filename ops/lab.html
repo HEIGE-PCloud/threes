@@ -212,6 +212,12 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="swap"){
+  const peak=Math.max(...rows.map(([,v])=>v.mean_score));
+  return table(["Policy · value","Mean score","vs full · 95% CI","Median","Under 200 moves","1,536+","3,072+","6,144+"],
+   rows.map(([,v])=>[v.mean_score===peak,esc(v.label),gauge(v.mean_score,peak,fmt(v.mean_score)),interval(v.vs_control),
+    fmt(v.median_score),ratio(v.early/v.games),ratio(v.reached[0]/v.games),ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games)]));
+ }
  if(job.study==="balance"){
   return table(["Training data · score weight","Updates","Score loss · train","Held out","Gap","Policy gap","Score / other gradients","Cosine","Opposed"],
    rows.map(([,v])=>[false,esc(v.label),fmt(v.step),fmt(v.train.gain+0.5*v.train.final,4),fmt(v.held.gain+0.5*v.held.final,4),fmt(v.score_gap,4),

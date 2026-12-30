@@ -17,6 +17,14 @@
       "label": "Loss diagnostics"
     },
     {
+      "id": "18", "kind": "arch", "file": "swap/screen.json", "live": "live.json",
+      "process": "arch:results/swap", "waiting": "queued", "study": "swap",
+      "title": "Did quarter improve the moves, the score estimates, or both?",
+      "question": "If we change only the model that recommends moves or only the model that predicts future score, how much of the search improvement survives?",
+      "method": "Reuse the two original 32-simulation results from experiment 11. On those same 1,024 deals, run two more versions. At each node one network supplies move probabilities and the other predicts discounted gain. Swap their roles. Compare each combination with the full-weight model.",
+      "label": "Search diagnostics"
+    },
+    {
       "id": "13", "kind": "arch", "file": "rotation/screen.json", "live": "live.json",
       "process": "arch:results/rotation", "waiting": "queued", "study": "rotation",
       "title": "Will four rounds of fresh games keep improving the policy?",
