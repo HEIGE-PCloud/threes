@@ -20,5 +20,11 @@
   {"id": "20", "args": ["--study", "speed", "--seed", "11418"]},
   {"id": "21", "args": ["--study", "rates", "--seed", "11414", "--game-seed", "750000000"]},
   {"id": "25", "args": ["--study", "depth-search", "--games", "1024", "--game-seed", "754000000"]},
-  {"id": "26", "args": ["--study", "outcome-puct", "--seed", "11414", "--games", "1024", "--game-seed", "755000000"]}
+  {"id": "26", "args": ["--study", "outcome-puct", "--seed", "11414", "--games", "1024", "--game-seed", "755000000"]},
+  {"id": "27", "args": ["--study", "tile-weights", "--seed", "11414", "--games", "1024", "--game-seed", "756000000"]},
+  {"id": "28", "args": ["--study", "tile-confirm", "--seed", "11414", "--games", "1024", "--game-seed", "757000000"]},
+  {"id": "29", "args": ["--study", "tile-control", "--seed", "11414", "--games", "2048", "--game-seed", "758000000"]},
+  {"id": "30", "args": ["--study", "update-grid", "--seed", "11414", "--games", "4096", "--game-seed", "759000000"]},
+  {"id": "31", "args": ["--study", "play-budget", "--seed", "11414", "--games", "1024", "--game-seed", "760000000"]},
+  {"id": "32", "args": ["--study", "visit-budget", "--seed", "11414", "--games", "4096", "--game-seed", "761000000"]}
 ]

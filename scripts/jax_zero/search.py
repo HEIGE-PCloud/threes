@@ -6,6 +6,7 @@ these keys avoids a dense [games,nodes,4,4,3,12] chance table. Replaying
 transitions on descent also avoids storing a board and counter per node.
 """
 
+import math
 from functools import partial
 from typing import NamedTuple
 
@@ -23,13 +24,21 @@ class OutcomeModel(NamedTuple):
     """A terminal utility on [0,1]. No per-move score or discount."""
 
     weights: dict
-    # Weights for the events of reaching 1,536, 3,072, 6,144 and 12,288.
+    # Consecutive tile ranks ending at 12,288. The network covers 192 and up.
     utility: jax.Array
     exploration: jax.Array
 
 
-def outcome_model(weights, *, milestones=False, exploration=PUCT):
-    utility = (1, 2, 4, 8) if milestones else (0, 0, 0, 1)
+def outcome_model(weights, *, milestones=False, exploration=PUCT, utility=None):
+    if utility is None:
+        utility = (1, 2, 4, 8) if milestones else (0, 0, 0, 1)
+    elif (
+        milestones
+        or not 1 <= len(utility) <= 7
+        or not all(math.isfinite(v) and v >= 0 for v in utility)
+        or not sum(utility)
+    ):
+        raise ValueError("invalid tile weights")
     return OutcomeModel(
         weights,
         jnp.asarray(utility, dtype=jnp.float32) / sum(utility),
@@ -38,7 +47,7 @@ def outcome_model(weights, *, milestones=False, exploration=PUCT):
 
 
 def outcome_value(board, utility, predictions=None):
-    reached = board.max(axis=-1, keepdims=True) >= jnp.arange(12, 16)
+    reached = board.max(axis=-1, keepdims=True) >= jnp.arange(16 - len(utility), 16)
     # Achieved milestones cannot be lost. On terminal boards no more can be earned.
     probs = (
         reached.astype(jnp.float32)
@@ -77,7 +86,11 @@ def evaluate(weights, states):
     if isinstance(weights, OutcomeModel):
         logits, y = network.forward(weights.weights, obs)
         p = jax.nn.softmax(logits)
-        v = outcome_value(states.board, weights.utility, jax.nn.sigmoid(y[:, 3:7]))
+        v = outcome_value(
+            states.board,
+            weights.utility,
+            jax.nn.sigmoid(y[:, 7 - len(weights.utility) : 7]),
+        )
         points = jnp.zeros_like(win)
         forced_value = 1.0
     else:

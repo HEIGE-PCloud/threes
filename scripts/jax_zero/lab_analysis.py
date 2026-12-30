@@ -79,6 +79,8 @@ def short_answer(job):
     """Give each completed experiment one short answer, never the detailed report."""
     if job.get("tldr"):
         return job["tldr"]
+    if job.get("report", {}).get("short_answer"):
+        return job["report"]["short_answer"]
     study = job.get("study")
     rows = job.get("report", {}).get("results", {})
     uncertain = "Too close to tell."

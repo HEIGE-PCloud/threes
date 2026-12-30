@@ -48,6 +48,8 @@ def outcome_loss(w, rows, mode):
     """Retain policy distillation. Neither score column contributes a gradient."""
     logits, y = network.forward(w, rows[:, :26])
     policy = -(nn.log_softmax(logits) * rows[:, 26:30]).sum(1)
+    if mode == "policy":
+        return policy.mean()
     if mode == "win":
         logit = y[:, 6]
         binary = nn.softplus(logit) - (rows[:, 30] == 15) * logit

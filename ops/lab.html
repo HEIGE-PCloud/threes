@@ -164,7 +164,7 @@ const ratio=n=>fmt(100*n,2)+"%";
 const when=t=>new Date(t*1000).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
 const names={baseline:"Standard",global:"Global token",lookup:"Lookup",fused:"Fused",exact:"Exact",fused_bf16:"Fused BF16",all_fused:"All fused","exact/adaptive":"Exact + adaptive","baseline/adaptive":"Adaptive","baseline/random":"Random","exact/endgame":"Exact + endgame",initial:"Gen 40",visits:"Visits",mild:"Visits¹·⁵",square:"Visits²",correct:"Prior correction",quarter:"¼ score weight",standard:"Transformer",gated:"SwiGLU",rms:"RMSNorm",lines:"Swipe lines",both:"SwiGLU + RMSNorm",direction:"Direction readout"};
 const label=n=>esc(Object.hasOwn(names,n)?names[n]:n);
-const stateLabel={complete:"Completed",running:"Running",queued:"Queued",interrupted:"Interrupted",pending:"Planned",failed:"Failed"};
+const stateLabel={complete:"Completed",running:"Running",queued:"Queued",held:"Held for review",interrupted:"Interrupted",pending:"Planned",failed:"Failed"};
 let data=null,filter="all",range=300,online=false,expanded=new Map();
 $("training").href="http://"+location.hostname+(['localhost','127.0.0.1'].includes(location.hostname)?":8766/":":8767/");
 function host(){
@@ -218,6 +218,18 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(["tile-weights","tile-confirm","tile-control","play-budget","visit-budget","update-grid"].includes(job.study)){
+  const grid=job.study==="update-grid",student=job.study==="visit-budget",cost=job.study==="play-budget",cross=job.study==="tile-control";
+  const extra=grid?["Round","Sims"]:cross?["Sims"]:[],detail=grid?["Train time","Gain / min","Policy loss","Win Brier loss"]:
+    student?["Agreement","Held-out KL","Visit distance","Train time"]:cost?["Search moves / s","Speedup"]:cross?["vs quarter with milestones · 95% CI"]:["Weights"];
+  const best=Math.max(...rows.map(([,v])=>v.mean_score));
+  return table([grid?"Updates · rate":student||cost?"Simulations":"Model",...extra,"Mean score","vs control · 95% CI","Median","6,144+","Wins / games",...detail],
+   rows.map(([k,v])=>[!grid&&!cross&&v.mean_score===best,esc(v.label),...(grid?[fmt(v.round),fmt(v.simulations)]:cross?[fmt(v.simulations)]:[]),
+    fmt(v.mean_score),interval(v.vs_control),fmt(v.median_score),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),
+    ...(grid?[v.train_seconds?fmt(v.train_seconds,1)+" s":"–",v.gain_per_minute==null?"–":signed(v.gain_per_minute),v.policy_loss==null?"–":fmt(v.policy_loss,4),v.win_brier==null?"–":fmt(v.win_brier,5)]:
+      student?[ratio(v.imitation.agreement),fmt(v.imitation.kl,4),v.target_tv==null?"–":fmt(v.target_tv,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"]:
+      cost?[fmt(v.positions_per_second),fmt(v.speedup,2)+"×"]:cross?[interval(v.vs_swap)]:[esc(job.report.settings.weights[k].join(" · "))])]));
+ }
  if(job.study==="outcome-puct"){
   return table(["Objective","PUCT constant","Mean score","vs standard milestones · 95% CI","vs own default · 95% CI","vs milestones at same setting · 95% CI","6,144+","Wins"],
    rows.map(([k,v])=>[false,esc(v.label),fmt(v.bonus,5),fmt(v.mean_score),k==="milestone-base"?"–":interval(v.vs_control),
@@ -343,9 +355,9 @@ $("findings").onclick=e=>{
 };
 function render(){
  const jobs=data?.jobs||[],count=s=>jobs.filter(x=>x.state===s).length;
- $("summary").textContent=`${count('running')} running · ${count('queued')} queued · ${count('complete')} completed · Dedicated 5090`;
+ $("summary").textContent=`${count('running')} running · ${count('queued')} queued · ${count('complete')} completed`+(count("held")?" · "+count("held")+" held":"")+" · Dedicated 5090";
  $("count").textContent=jobs.length;
- const order={running:0,interrupted:1,failed:1,queued:2,complete:3,pending:4};
+ const order={running:0,interrupted:1,failed:1,queued:2,held:3,complete:4,pending:5};
  // The registry lists pending experiments in actual worker order. A diagnostic can run before an older experiment.
  const shown=jobs.filter(j=>filter==="all"||filter===j.state).sort((a,b)=>order[a.state]-order[b.state]||(a.state==="complete"?b.modified-a.modified:0));
  const key=JSON.stringify([shown,online,filter]);

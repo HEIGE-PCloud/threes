@@ -157,6 +157,12 @@ def main():
             "outcome-screen",
             "outcome-full",
             "outcome-puct",
+            "tile-weights",
+            "tile-confirm",
+            "tile-control",
+            "update-grid",
+            "play-budget",
+            "visit-budget",
         ),
         default="architecture",
     )
@@ -174,6 +180,17 @@ def main():
         p.error("requires GPU")
     if a.study == "architecture":
         fit(a)
+    elif a.study in (
+        "tile-weights",
+        "tile-confirm",
+        "tile-control",
+        "update-grid",
+        "play-budget",
+        "visit-budget",
+    ):
+        from . import line_prepare
+
+        line_prepare.run(a)
     elif a.study in ("outcomes", "outcome-screen", "outcome-full", "outcome-puct"):
         from . import line_outcomes
 

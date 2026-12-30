@@ -148,6 +148,62 @@
       "label": "Search calibration"
     },
     {
+      "id": "27", "kind": "arch", "file": "tile-weights/screen.json", "live": "live.json",
+      "process": "arch:results/tile-weights", "waiting": "queued", "study": "tile-weights",
+      "title": "Do different milestone weights beat the default?",
+      "question": "Is it better to reward smaller tiles, or put more weight on the largest tiles?",
+      "method": "Use the same model and 1,024 paired deals at 32 simulations. Compare doubling weights with equal, tripling and linear weights across 1,536–12,288. Also test doubling starting at 384. Pick the highest mean among the four alternatives.",
+      "label": "Milestone weights"
+    },
+    {
+      "id": "28", "kind": "arch", "file": "tile-confirm/screen.json", "live": "live.json",
+      "process": "arch:results/tile-confirm", "waiting": "queued", "study": "tile-confirm",
+      "title": "Does the alternative weighting still help at 256 simulations?",
+      "question": "Will the leading alternative from experiment 27 beat the default on independent deals?",
+      "method": "Freeze the choice using the 32-simulation screen. Evaluate that challenger and the default on 1,024 new paired deals with the same model at 256 simulations.",
+      "label": "Weight confirmation"
+    },
+    {
+      "id": "29", "kind": "arch", "file": "tile-control/screen.json", "live": "live.json",
+      "process": "arch:results/tile-control", "waiting": "queued", "study": "tile-control",
+      "title": "Does milestone search help a model trained to predict scores?",
+      "question": "How much of the gain comes from changing search, and how much from removing the score loss?",
+      "method": "Search with the quarter model’s existing milestone predictions. Compare with the original score search and the score-free milestone model on the exact deals from 23 and 24. Run only the missing combination at 32 and 256 simulations.",
+      "label": "Training and search"
+    },
+    {
+      "id": "30", "kind": "arch", "file": "update-grid/screen.json", "live": "live.json",
+      "process": "arch:results/update-grid", "waiting": "queued", "study": "update-grid",
+      "title": "Can another update schedule beat 48k at the 4× learning rate?",
+      "question": "How much playing strength do we gain per minute of training?",
+      "method": "Restore the same multi-task model with Adam and averaged weights. Run four rounds on recorded Transformer replay at 12k, 24k or 48k updates with learning rate 0.000064 or 0.000128. Check held-out losses and 4,096 paired games without search each round. Rank final checkpoints on 1,024 paired deals with 32 simulations.",
+      "label": "Update schedules"
+    },
+    {
+      "id": "31", "kind": "arch", "file": "play-budget/screen.json", "live": "live.json",
+      "process": "arch:results/play-budget", "waiting": "queued", "study": "play-budget",
+      "title": "Does adaptive search score higher than fixed 256?",
+      "question": "How much playing strength and speed do we gain or lose by spending fewer simulations on easy moves?",
+      "method": "Compare 64, 128, 256 and adaptive 64–256 on 1,024 paired games with the same milestone model. Time eight warm rounds on identical 8,192-board batches with training exploration. Adaptive search expands the closest quarter of votes to 256.",
+      "label": "Search cost"
+    },
+    {
+      "id": "32", "kind": "arch", "file": "visit-budget/screen.json", "live": "live.json",
+      "process": "arch:results/visit-budget", "waiting": "queued", "study": "visit-budget",
+      "title": "Does learning from adaptive search beat learning from 256 visits?",
+      "question": "Do cheaper searches teach equally good moves when the students receive identical boards?",
+      "method": "Relabel 1,048,576 recorded positions with a fixed milestone model. Train four identical students on 64, 128, 256 or adaptive visits for 4,000 policy updates. Compare 4,096 paired games without search and agreement with independent 256-simulation targets on 32,768 held-out positions.",
+      "label": "Learning from search"
+    },
+    {
+      "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",
+      "waiting": "held", "study": "pilot",
+      "title": "Can swipe lines improve through their own self-play?",
+      "question": "Held for your review after the offline experiments. This pilot cannot start automatically.",
+      "method": "Proposed 10-generation pilot. Compare fixed checkpoints at the start, halfway and end with 256 simulations. Track mean score without search every generation, search improvement and gain per GPU hour. Choose the configuration after reviewing the offline results.",
+      "label": "Online pilot"
+    },
+    {
       "id": "11", "kind": "arch", "file": "line-search/screen.json", "live": "live.json",
       "process": "arch:results/line-search", "waiting": "queued", "study": "policy-search",
       "title": "Do the training changes help once search is on?",

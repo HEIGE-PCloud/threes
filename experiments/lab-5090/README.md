@@ -193,6 +193,23 @@ Experiment 20 times 256-simulation searches with exploration enabled on the same
 
 Experiment 25 compares the frozen 96k checkpoints from 19 on 1,024 new paired deals. Test six versus three passes by mean score with 256 simulations. Also test two passes, the six-pass 48k checkpoint and greedy play for each. The paired intervals reflect deal variation. Equal simulation counts can consume different amounts of GPU time.
 
+### Experiments before the online pilot
+
+Use paired mean game score to choose configurations. Also report median, the rate of reaching 6,144 and wins. Each new panel uses consecutive deal IDs with its own starting ID in the [worker plan](queue.json). The deliberate reuse in 29 is described below. All six studies use three passes, BF16 and the 96k multi-task checkpoint from 22 or its restored optimizer state. The search budget and optimization comparisons keep the original milestone weights fixed so a preliminary winner cannot silently change later controls.
+
+| Experiment | Comparison | Decision |
+| --- | --- | --- |
+| 27 | Default 1, 2, 4, 8 against equal, 1, 3, 9, 27 and 1, 2, 3, 4 for 1,536 through 12,288. Also start at 384 with 1, 2, 4, 8, 16, 32. Normalize each set to sum to one. | Select the best alternative by mean on 1,024 deals at 32 simulations, even if the default leads. |
+| 28 | Default versus the selected alternative on 1,024 independent paired deals at 256 simulations | Test the effect of changing only milestone weights. The model remains fixed. |
+| 29 | Apply the default milestone objective to the existing quarter model. Reuse the archived score and multi-task results from 23 and 24 with exactly their deal IDs. | Estimate the change from switching search alone, then the change from removing score supervision with the search objective held fixed. Prioritize 256 simulations. |
+| 30 | Four rounds on rotating 20-generation windows ending at Gen 45, 46, 47 and 48. Cross 12k, 24k and 48k updates with 0.000064 and 0.000128. Preserve Adam and EMA from the same start in each arm. | Compare mean gains per training minute and held-out policy loss and win Brier loss. Check 4,096 paired greedy games each round. Screen final models on the first 1,024 of those deals with 32 simulations against 48k at 0.000064. |
+| 31 | Fixed 64, 128, 256 or adaptive 64–256 simulations on 1,024 paired deals. Adaptive extends the quarter of the batch with the narrowest vote margins. | Compare adaptive against 256 first. Measure throughput separately using eight alternating, warmed rounds on the same 8,192 held-out positions with training exploration. Adaptive decisions depend on batch composition. |
+| 32 | Recompute visits for 1,048,576 training positions from Gen 45–48 with the four budgets and a frozen swipe-line teacher. Use the actual adaptive implementation because BF16 results can change with batch size. | Compare learning from adaptive and fixed 256 visits first. Train each student for 4,000 policy-only updates from the same state at 0.000064. Play 4,096 paired deals without search. Check agreement and KL against 256 visits without noise on 32,768 held-out positions. |
+
+The paired intervals measure variability over the sampled deals for fixed models. Screening multiple alternatives can overstate the winning margin. Check point estimates alongside uncertainty and elapsed training or search time. Neither a similar mean nor a high action agreement establishes equivalence. Experiment 32 uses identical board samples, search keys and training batches. Its teacher provides moves on recorded positions. The students do not generate their own data.
+
+**Experiment 33 is held for review.** The dashboard lists a proposed ten-generation online pilot separately from the executable queue. The worker has no pilot command. Wait for the user's review and explicit approval before starting self-play. The proposal measures mean score without search each generation, fixed-checkpoint performance at 256 simulations at generations 0, 5 and 10, the benefit of search and improvement per GPU hour. The pilot configuration depends on the offline results.
+
 ## Running the lab
 
 The worker expects a private Linux workspace with the repository's Python modules, JAX CUDA 0.6.2 and NumPy, an isolated virtual environment, and verified snapshots under `data/gen-0040` through `data/gen-0043`. Copy [index.json](index.json) to `results/index.json`. The following commands reproduce the first four experiments in a fresh workspace.

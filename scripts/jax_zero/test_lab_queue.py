@@ -20,9 +20,19 @@ class QueueTest(unittest.TestCase):
         # Older completed entries are sorted by result time. Only compare the
         # new studies, which may run out of numerical order.
         self.assertEqual(
-            [key for key in ids if int(key) >= 12],
+            [
+                j["id"]
+                for j in registry
+                if int(j["id"]) >= 12 and j["waiting"] != "held"
+            ],
             [key for key in plan if int(key) >= 12],
         )
+        for job in registry:
+            if job.get("waiting") == "held":
+                self.assertNotIn(job["id"], plan)
+                self.assertNotIn("process", job)
+                with self.assertRaises(KeyError):
+                    lab_queue.command(job, [])
 
     def test_latest_questions_first(self):
         jobs = [
