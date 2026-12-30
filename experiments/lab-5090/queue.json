@@ -21,6 +21,7 @@
   {"id": "21", "args": ["--study", "rates", "--seed", "11414", "--game-seed", "750000000"]},
   {"id": "25", "args": ["--study", "depth-search", "--games", "1024", "--game-seed", "754000000"]},
   {"id": "34", "args": ["--study", "auxiliary", "--seed", "11414", "--games", "2048", "--game-seed", "753000000"]},
+  {"id": "35", "args": ["--study", "actor-batch", "--seed", "11420"]},
   {"id": "26", "args": ["--study", "outcome-puct", "--seed", "11414", "--games", "1024", "--game-seed", "755000000"]},
   {"id": "27", "args": ["--study", "tile-weights", "--seed", "11414", "--games", "1024", "--game-seed", "756000000"]},
   {"id": "28", "args": ["--study", "tile-confirm", "--seed", "11414", "--games", "1024", "--game-seed", "757000000"]},

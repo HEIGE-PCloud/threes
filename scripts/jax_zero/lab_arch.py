@@ -153,6 +153,7 @@ def main():
             "swap",
             "capacity",
             "speed",
+            "actor-batch",
             "outcomes",
             "outcome-screen",
             "outcome-full",
@@ -208,6 +209,10 @@ def main():
         from . import line_speed
 
         line_speed.run(a)
+    elif a.study == "actor-batch":
+        from . import line_batch
+
+        line_batch.run(a)
     elif a.study == "swap":
         from . import line_swap
 

@@ -1,0 +1,107 @@
+{
+  "first_generation": 41,
+  "last_generation": 60,
+  "lanes": 8192,
+  "games_per_fit": 2048,
+  "holdout_per_fit": 21,
+  "window": 20,
+  "all_games": {
+    "games": 40960,
+    "mixed_fraction": 0.9803955078125,
+    "median_versions_spanned": 5.0,
+    "admission": {
+      "positions": 53582084,
+      "mean": 2.339846748028688,
+      "current_fraction": 0.12360842478616546,
+      "positions_by_age": [
+        6623197,
+        12803588,
+        11570424,
+        9484928,
+        6898233,
+        4101717,
+        1832495,
+        261861,
+        5638,
+        3
+      ]
+    }
+  },
+  "reached_6144": {
+    "games": 14382,
+    "mixed_fraction": 1.0,
+    "median_versions_spanned": 7.0,
+    "admission": {
+      "positions": 27325933,
+      "mean": 2.9210715696331393,
+      "current_fraction": 0.08605250550822913,
+      "positions_by_age": [
+        2351465,
+        4746949,
+        4747296,
+        4746363,
+        4701931,
+        3932068,
+        1832359,
+        261861,
+        5638,
+        3
+      ]
+    }
+  },
+  "replay": {
+    "positions": 53582084,
+    "mean": 11.796691371690581,
+    "current_fraction": 0.0063437062283729015,
+    "positions_by_age": [
+      339909,
+      999492,
+      1551050,
+      2013416,
+      2413958,
+      2628456,
+      2650978,
+      2854159,
+      2594696,
+      2657971,
+      2594784,
+      2789065,
+      2724076,
+      2658394,
+      2592893,
+      2591985,
+      2658872,
+      2723654,
+      2659998,
+      2661246,
+      2277945,
+      1747440,
+      1127742,
+      647912,
+      293085,
+      110148,
+      18206,
+      554
+    ]
+  },
+  "sample_half_from_last_five": {
+    "mean": 9.329946748933697,
+    "newest_five_position_fraction": 0.25294296130773863
+  },
+  "newest_pool_fraction": 0.050868327555158174,
+  "expected_draws_per_position": 1.8346430870437962,
+  "estimated_refreshes_at_fixed_cadence": {
+    "2048": {
+      "admission": 0.5826087336320269,
+      "replay": 10.082608733632027
+    },
+    "4096": {
+      "admission": 1.1652174672640538,
+      "replay": 10.665217467264053
+    },
+    "8192": {
+      "admission": 2.3304349345281077,
+      "replay": 11.830434934528107
+    }
+  }
+}

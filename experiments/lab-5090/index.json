@@ -162,6 +162,15 @@
       "label": "Auxiliary losses"
     },
     {
+      "id": "35", "kind": "arch", "file": "actor-batch/screen.json", "live": "live.json",
+      "process": "arch:results/actor-batch", "waiting": "queued", "study": "actor-batch",
+      "title": "How much search speed do we keep with fewer parallel games?",
+      "question": "How fast are three and six passes with 2,048 or 4,096 live games versus 8,192? Fewer games in flight could cut the wait for completed games to enter replay.",
+      "method": "Split the same 8,192 held-out boards and random keys into one, two or four batches at 256 simulations with exploration. Alternate the order across 12 warmed rounds. The Gen 60 Transformer replay audit found 2.34 model changes before a move entered replay and 11.80 by training time. At fixed update frequency, halving concurrency projects to 1.17 and 10.67 respectively. The effect on playing strength remains open.",
+      "followup": {"question":"Would halving parallel games halve the average age of training data?", "answer":"No. About 10% younger with the same replay window."},
+      "label": "Parallel games"
+    },
+    {
       "id": "26", "kind": "arch", "file": "outcome-puct/screen.json", "live": "live.json",
       "process": "arch:results/outcome-puct", "waiting": "queued", "study": "outcome-puct",
       "title": "Does a smaller exploration bonus help milestone search?",

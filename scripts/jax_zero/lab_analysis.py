@@ -38,9 +38,14 @@ def compare(rows, control, step):
     )
 
 
+def checkpoints(report):
+    """Only multi-checkpoint reports list steps. Other jobs use a total."""
+    steps = report.get("settings", {}).get("steps")
+    return steps if isinstance(steps, (list, tuple)) else ()
+
+
 def summarize(kind, report):
-    settings = report.get("settings", {})
-    steps = settings.get("steps", [])
+    steps = checkpoints(report)
     if kind not in ("arch", "fit") or not steps:
         return {}
     rows = report["results"]
@@ -196,7 +201,7 @@ def overview(jobs):
             rows = report.get("results", {})
             steps = [
                 s
-                for s in report.get("settings", {}).get("steps", [])
+                for s in checkpoints(report)
                 if f"lines-{s}" in rows and f"standard-{s}" in rows
             ]
             if not steps:

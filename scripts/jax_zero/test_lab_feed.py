@@ -75,6 +75,27 @@ class LabFeedTest(unittest.TestCase):
         (self.root / "search.json").write_text('{"results":[]}')
         self.assertEqual(states(), ["complete", "pending", "complete", "manual"])
 
+    def test_single_step_count_does_not_interrupt_dashboard(self):
+        job = {
+            "id": "34",
+            "kind": "arch",
+            "file": "screen.json",
+            "live": "live.json",
+            "process": "arch:run",
+        }
+        (self.root / "index.json").write_text(json.dumps({"jobs": [job]}))
+        (self.root / "screen.json").write_text(
+            '{"settings":{"steps":96000},"results":{}}'
+        )
+        (self.root / "live.json").write_text('{"phase":"Playing"}')
+        data = lab_feed.snapshot(self.root, {"arch:run"}, 1)
+        self.assertEqual(data["jobs"][0]["state"], "running")
+        self.assertEqual(data["findings"], [])
+        (self.root / "live.json").write_text('{"phase":"Completed"}')
+        self.assertEqual(
+            lab_feed.snapshot(self.root, set(), 2)["jobs"][0]["state"], "complete"
+        )
+
     def test_outcome_decision_keeps_win_test(self):
         job = {
             "id": "24",

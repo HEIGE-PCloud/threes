@@ -218,6 +218,11 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="actor-batch"){
+  return table(["Passes","Parallel games","Search moves / s","vs 8,192","Range","Changed moves"],
+   rows.map(([,v])=>[false,fmt(v.passes),fmt(v.lanes),fmt(v.positions_per_second),ratio(v.relative_rate),
+    v.rate_range.map(x=>ratio(x)).join(" – "),fmt(v.action_changes)+" / "+fmt(job.report.settings.positions)]));
+ }
  if(job.study==="auxiliary"){
   return table(["Extra targets","Sims","Mean score","vs all eight · 95% CI","vs no survival · 95% CI","Median","Under 200 moves","6,144+","Wins / games","Train time"],
    rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),fmt(v.mean_score),interval(v.vs_control),interval(v.vs_tiles),fmt(v.median_score),
