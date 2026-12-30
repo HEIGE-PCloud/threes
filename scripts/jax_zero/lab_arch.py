@@ -144,6 +144,7 @@ def main():
             "policy-search",
             "window",
             "rotation",
+            "rates",
             "balance",
             "weights",
             "weight-search",

@@ -31,13 +31,21 @@ ARM_NAMES = {
     "frozen": "Fixed replay",
     "rolling": "New replay",
     "faster": "New replay · 4× LR",
+    "fixed4": "Fixed replay · 4× LR",
+    "rolling8": "New replay · 8× LR",
 }
+RATE_SCALES = {"faster": 4, "fixed4": 4, "rolling8": 8}
+SOURCES = {"rotation": "window", "rates": "weights"}
 MULTIPLIERS = {"wideq": 0.25, "half": 0.5, "eighth": 0.125, "sixteenth": 0.0625}
 STUDIES = {
     "capacity": (tuple(DEPTH), (24000, 48000, 96000)),
     "weights": (tuple(MULTIPLIERS), (24000, 48000, 96000)),
     "window": (("short", "smallq", "wide", "wideq"), (24000, 48000, 96000)),
     "rotation": (("frozen", "rolling", "faster"), (48000, 96000, 144000, 192000)),
+    "rates": (
+        ("rolling", "faster", "fixed4", "rolling8"),
+        (48000, 96000, 144000, 192000),
+    ),
 }
 
 
@@ -53,7 +61,7 @@ def window(arm, step):
         raise ValueError(arm)
     end = (
         BASE
-        if arm in ("short", "wide", "frozen")
+        if arm in ("short", "wide", "frozen", "fixed4")
         else BASE + 1 + (step - 1) // PER_GENERATION
     )
     return (end - (2 if arm == "short" else 19), end)
@@ -162,6 +170,19 @@ def findings(study, rows, step):
         )
     rolling = rows[f"rolling-{step}"]
     faster = rows[f"faster-{step}"]
+    if study == "rates":
+        higher = rows[f"rolling8-{step}"]
+        fixed = rows[f"fixed4-{step}"]
+        return (
+            (
+                f"On a second training seed, raising the learning rate from 1× to 4× on changing replay changed the mean by {pair_text(faster['vs_rolling'])}. "
+                f"Going from 4× to 8× changed it by {pair_text(higher['vs_faster'])}."
+            ),
+            (
+                f"At 4×, keeping the original replay instead of rotating it changed the mean by {pair_text(fixed['vs_faster'])}. "
+                "The control uses 1× with changing replay. The intervals measure deal variation on fixed models. Replay comes from the Transformer."
+            ),
+        )
     return (
         (
             f"After four replay updates, rotating the window changed the mean by {pair_text(rolling['vs_control'])} versus fixed data. "
@@ -175,10 +196,10 @@ def start_state(study, seed, output):
     fresh = scale_trial.initial(trial.init("lines", seed))
     if study in ("window", "weights", "capacity"):
         return fresh
-    source = output.parent / "window"
+    source = output.parent / SOURCES[study]
     settings = json.loads((source / "screen.json").read_text())["settings"]
     if (
-        settings["study"] != "window"
+        settings["study"] != SOURCES[study]
         or settings["seed"] != seed
         or json.loads((source / "live.json").read_text())["phase"] != "Completed"
     ):
@@ -235,7 +256,7 @@ def run(a):
         "results": {},
     }
     print(info["settings"], flush=True)
-    online = a.study == "rotation"
+    online = a.study in SOURCES
     key = jax.random.key(a.seed + 1)
 
     def block(state, arm, step):
@@ -254,7 +275,7 @@ def run(a):
                 online=online,
                 valid_rows=np.int32(count),
                 row_start=np.int32(start),
-                lr_scale=np.float32(4 if arm == "faster" else 1),
+                lr_scale=np.float32(RATE_SCALES.get(arm, 1)),
                 score_weight=np.float32(score_weight(arm)),
             )
         )
@@ -327,6 +348,8 @@ def run(a):
                 row["vs_rolling"] = efficiency_trial.paired(
                     games, refs["rolling", step]
                 )
+            if arm in ("rolling8", "fixed4"):
+                row["vs_faster"] = efficiency_trial.paired(games, refs["faster", step])
             if online:
                 row["vs_start"] = efficiency_trial.paired(games, base)
             if step in refs:

@@ -92,6 +92,20 @@ These are recorded Transformer games. Improvements on this sequence show adaptat
 
 The [paired interaction](contrasts-12.json) shows that quarter weight added 41,486 points on the small window and 20,026 on the larger one. Its advantage shrank by 21,460 points (paired 95% interval 18,182 to 24,738). Expanding replay helped both, especially the full-weight model. At 20 generations the quarter model agreed more often with the search move, while its held-out score losses were slightly higher. The effect on game scores and the effect on prediction losses can diverge. The aggregate intervals only cover variation over deals for this set of fits. Reproduce with `python -m scripts.jax_zero.lab_contrasts results/window --window`.
 
+[13, changing replay](experiment-13.json) started each fit at a mean of 77,182. The table shows mean scores on the same 4,096 fresh deals without search after each round of extra updates. The four rounds together took 230.7–231.1 seconds of training per fit.
+
+| Training data | Learning rate | +48k | +96k | +144k | +192k | Final median | Reached 3,072 | Reached 6,144 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 0.000016 | 78,869 | 81,880 | 87,404 | 85,491 | 70,356 | 705 | 20 |
+| Rotating | 0.000016 | 79,184 | 82,955 | 86,664 | 85,770 | 71,354 | 722 | 12 |
+| Rotating | 0.000064 | 85,833 | 90,566 | 96,388 | 103,870 | 82,060 | 1,039 | 37 |
+
+On rotating replay the fourfold learning rate increase added 18,100 points after 192k updates (+21.1%, paired 95% interval +14,609 to +21,591). The higher rate led on 2,312 of 4,096 deals. Even after capping scores at 177,147 its advantage was +11,451 (+9,090 to +13,812). The uncapped difference between the last two higher-rate checkpoints was +7,482 (+3,817 to +11,148). The cap and last-round comparisons are exploratory. No policy reached 12,288.
+
+At the lower rate rotating replay changed the mean by +279 (−2,919 to +3,476). This experiment did not test fixed replay at the higher rate. Only four of twenty generations changed, and all data came from an earlier Transformer. The result supports testing faster updates during the next run. It leaves long-term stability, search strength, and learning from the student's own games open.
+
+Experiment 21 restores the 96k quarter-weight checkpoint from 15 to repeat the 4× versus 1× comparison on a different training seed and 4,096 new deals. Use the same original data and rotation schedule as 13. The primary endpoint is mean score after 192k further updates on rotating replay. Two secondary comparisons test 8× versus 4× on rotating data and fixed versus rotating data at 4×. This checks whether the earlier result depends on the original initialization and whether replay refresh helps at the higher rate.
+
 Experiment 14 runs between 12 and 13. On the saved averaged weights from 10 and 12, compare equal samples of 65,536 training and 65,536 held-out positions from the same generations. Report the difference in discounted gain plus half the final score loss, always using the original coefficients for measurement. A larger gap as training continues is evidence of poorer generalization. Compare the two components of the shared gradient on 32 training minibatches. The score component uses the actual training weight. The other component includes policy and auxiliary terms. A high ratio indicates large relative gradients. A negative cosine indicates opposing directions. Neither statistic reflects Adam preconditioning or establishes causation.
 
 [14, gradient diagnostics](experiment-14.json) measured the following at 96k updates. The ratio divides the RMS norm of the weighted score gradient by the RMS norm of the policy plus auxiliary gradient. The gap uses the same original score coefficients for every model.

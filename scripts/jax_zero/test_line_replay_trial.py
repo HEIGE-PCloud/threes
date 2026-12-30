@@ -42,11 +42,12 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual(replay.score_weight(b), 0.25)
         for cycle in range(4):
             for step in (cycle * 48000 + 1, (cycle + 1) * 48000):
-                for name in ("rolling", "faster"):
+                for name in ("rolling", "faster", "rolling8"):
                     self.assertEqual(
                         replay.window(name, step), (26 + cycle, 45 + cycle)
                     )
                 self.assertEqual(replay.window("frozen", step), (25, 44))
+                self.assertEqual(replay.window("fixed4", step), (25, 44))
         with self.assertRaises(ValueError):
             replay.window("rolling", 192001)
 
@@ -80,13 +81,52 @@ class ReplayTests(unittest.TestCase):
         np.testing.assert_allclose(higher[:, 2], stats[:, 2] * 4)
 
     def test_historical_lane_checkpoints(self):
+        report, calls = self.historical("rotation")
+        self.assertEqual(len(report["results"]), 13)
+        self.assertEqual(report["results"]["faster-192000"]["vs_rolling"], [0, 0, 0])
+        self.assertEqual(calls[1], (96000, 0, 1.0))
+        self.assertEqual(calls[193], (96000, 1, 1.0))
+        self.assertEqual(calls[385], (96000, 1, 4.0))
+        self.assertEqual(calls[-1], (287000, 4, 4.0))
+
+    def test_rate_replication(self):
+        report, calls = self.historical("rates")
+        self.assertEqual(len(report["results"]), 17)
+        self.assertEqual(calls[1], (96000, 1, 1.0))
+        self.assertEqual(calls[193], (96000, 1, 4.0))
+        self.assertEqual(calls[385], (96000, 0, 4.0))
+        self.assertEqual(calls[576], (287000, 0, 4.0))
+        self.assertEqual(calls[-1], (287000, 4, 8.0))
+        for arm in ("fixed4", "rolling8"):
+            self.assertEqual(report["results"][f"{arm}-192000"]["vs_faster"], [0, 0, 0])
+
+    def test_rate_source(self):
         with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "rotation"
+            source = Path(d) / "weights"
+            source.mkdir()
+            (source / "screen.json").write_text(
+                '{"settings":{"study":"weights","seed":11414}}'
+            )
+            (source / "live.json").write_text('{"phase":"Completed"}')
+            out = Path(d) / "rates"
+            with patch.object(
+                replay.trial, "restore", return_value=(96000,)
+            ) as restore:
+                replay.start_state("rates", 11414, out)
+                self.assertEqual(
+                    restore.call_args.args[0], source / "wideq-state-96000.npz"
+                )
+                with self.assertRaises(ValueError):
+                    replay.start_state("rates", 11410, out)
+
+    def historical(self, study):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / study
             (Path(d) / "gen-0048").mkdir()
             (Path(d) / "gen-0048" / "replay.zst").touch()
             a = SimpleNamespace(
                 output=out,
-                study="rotation",
+                study=study,
                 root=Path(d),
                 seed=1,
                 games=3,
@@ -122,11 +162,4 @@ class ReplayTests(unittest.TestCase):
                 replay.run(a)
                 self.assertTrue(save.called)
             report = json.loads((out / "screen.json").read_text())
-            self.assertEqual(len(report["results"]), 13)
-            self.assertEqual(
-                report["results"]["faster-192000"]["vs_rolling"], [0, 0, 0]
-            )
-            self.assertEqual(calls[1], (96000, 0, 1.0))
-            self.assertEqual(calls[193], (96000, 1, 1.0))
-            self.assertEqual(calls[385], (96000, 1, 4.0))
-            self.assertEqual(calls[-1], (287000, 4, 4.0))
+            return report, calls
