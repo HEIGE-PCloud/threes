@@ -217,6 +217,20 @@ mod tests {
     }
 
     #[test]
+    fn matches_halfrost_score_table() {
+        // GetHeurWeightScore at e049f3f, first row enumerated, others empty.
+        // Weighting by index also catches permutations of the same scores.
+        let mut total = 0;
+        let mut weighted = 0;
+        for line in 0..=u16::MAX {
+            let score = TABLES.score(Packed(u64::from(line))) as i64;
+            total += score;
+            weighted += (i64::from(line) + 1) * score;
+        }
+        assert_eq!((total, weighted), (5_449_363_200, 177_162_105_190_720));
+    }
+
+    #[test]
     fn features_count_runs_gaps_and_adjacent_ones_and_twos() {
         assert_eq!(line_score([0; 4]), 12000);
         assert_eq!(line_score([1, 2, 1, 0]), 10000 + 500 + 1400 - 400 - 120);

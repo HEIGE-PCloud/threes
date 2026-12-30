@@ -191,3 +191,40 @@ fn a_positive_time_budget_enables_iterative_deepening() {
     assert!(report.contains("Iterative deepening true"));
     assert!(report.contains("Time per move 1000 ms"));
 }
+
+#[test]
+fn fast_expectimax_depth_modes_and_probability_bounds() {
+    for args in [
+        vec!["--depth", "3", "--depth-cap", "2"],
+        vec!["--depth", "0"],
+        vec!["--depth-cap", "0"],
+        vec!["--cutoff", "NaN"],
+        vec!["--cutoff", "1.01"],
+    ] {
+        let output = evaluate_cli()
+            .args(["fast-expectimax", "--games", "1"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+    }
+    // One extra swipe is the same horizon as fixed depth two.
+    let run = |option, n| {
+        let output = evaluate_cli()
+            .args([
+                "--games",
+                "3",
+                "fast-expectimax",
+                option,
+                n,
+                "--cutoff",
+                "0",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let report = String::from_utf8(output.stdout).unwrap();
+        report.split_once("Episodes").unwrap().1.to_owned()
+    };
+    assert_eq!(run("--depth-cap", "1"), run("--depth", "2"));
+}

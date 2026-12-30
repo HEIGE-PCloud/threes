@@ -2,6 +2,7 @@
 //! Inspired by halfrost/threes-ai (ai/ai.go, utils/utils.go at e049f3f).
 //! Keep our visible-hint information, bonus deck, and terminal rules.
 mod packed;
+
 use super::{Agent, CardCounter};
 use crate::game::{Block, Board, Direction, Hint};
 use packed::{Packed, Swipe, TABLES, Tables};
@@ -13,10 +14,10 @@ pub struct FastExpectimaxConfig {
     #[arg(long, conflicts_with = "depth_cap")]
     pub depth: Option<NonZeroUsize>,
     /// Adaptive cap in additional swipes after the root (Halfrost convention).
-    #[arg(long, default_value_t=Self::default().depth_cap)]
+    #[arg(long, default_value_t = Self::default().depth_cap)]
     pub depth_cap: NonZeroUsize,
     /// Evaluate branches below this cumulative chance probability. Zero disables.
-    #[arg(long,default_value_t=Self::default().cutoff,value_parser=parse_cutoff)]
+    #[arg(long, default_value_t = Self::default().cutoff, value_parser = parse_cutoff)]
     pub cutoff: f64,
 }
 
@@ -36,6 +37,10 @@ impl Default for FastExpectimaxConfig {
         }
     }
 }
+
+// Direct mapped, one per active game. Collisions replace entries, never
+// reuse values unless the complete key matches.
+const CACHE_BITS: u32 = 15;
 
 pub struct FastExpectimaxAgent {
     config: FastExpectimaxConfig,
@@ -60,12 +65,13 @@ struct Entry {
 
 impl Agent for FastExpectimaxAgent {
     type Config = FastExpectimaxConfig;
+
     fn new(_: u64, config: &Self::Config) -> Self {
         assert!((0.0..=1.0).contains(&config.cutoff));
         Self {
             config: *config,
             counter: None,
-            cache: vec![None; 1 << 15],
+            cache: vec![None; 1 << CACHE_BITS],
         }
     }
 
@@ -100,19 +106,16 @@ impl Agent for FastExpectimaxAgent {
 fn adaptive(board: Board) -> usize {
     let mut bits = 0u16;
     let (mut max, mut pos) = (0, 0);
-    let ranks: Vec<_> = board
-        .iter()
-        .enumerate()
-        .map(|(i, cell)| {
-            let r = cell.map_or(0, |b| b as i32 + 1);
-            if r > max {
-                max = r;
-                pos = i
-            }
-            bits |= 1 << r;
-            r
-        })
-        .collect();
+    let mut ranks = [0; 16];
+    for (i, cell) in board.iter().enumerate() {
+        let r = cell.map_or(0, |b| b as i32 + 1);
+        if r > max {
+            max = r;
+            pos = i;
+        }
+        bits |= 1 << r;
+        ranks[i] = r;
+    }
     let depth = ((bits >> 3).count_ones() as usize).saturating_sub(2).max(3);
     if max < 9 || pos / 4 == 2 || pos % 4 == 2 {
         return depth;
@@ -177,7 +180,7 @@ impl Search<'_> {
             }
             let value = sum / n;
             if value > best.1 {
-                best = (i, value)
+                best = (i, value);
             }
         }
         best
@@ -190,7 +193,7 @@ impl Search<'_> {
             remaining,
             probability: if self.cutoff == 0. { 1. } else { p },
         };
-        let index = (board.0.wrapping_mul(0x9e3779b97f4a7c15) >> 49) as usize;
+        let index = (board.0.wrapping_mul(0x9e3779b97f4a7c15) >> (64 - CACHE_BITS)) as usize;
         if let Some(e) = self.cache[index]
             && e.key == key
         {
@@ -269,7 +272,7 @@ mod tests {
         let game = Game::new(42, Start::Normal);
         let mut c = CardCounter::from_opening(game.board(), game.hint()).unwrap();
         let board = board![768,384,192,96;3,6,12,24;2,3,1,2;1,_,3,3];
-        let mut cache = vec![None; 1 << 15];
+        let mut cache = vec![None; 1 << CACHE_BITS];
         for step in 0..45 {
             let draw = c.next_hints(board).next().unwrap();
             if matches!(step, 0 | 20 | 21 | 22 | 40 | 41 | 42 | 44) {
