@@ -1,0 +1,990 @@
+{
+  "settings": {
+    "study": "routing-student",
+    "seed": 11440,
+    "games": 4096,
+    "game_seed": 763000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "teacher": "wideq-96000",
+    "milestones": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "rule": "direct768",
+    "routing_seed": 11438,
+    "time_ratio": 0.9373725396154494,
+    "primary": "Learned extension vs fixed 512",
+    "native_comparison": "Vote drift vs learned extension",
+    "plans": {
+      "adaptive": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [],
+          "deep_divisor": 8,
+          "direct": 3
+        },
+        "simulations": 384.0,
+        "budgets": [
+          256,
+          768
+        ],
+        "lanes": [
+          6144,
+          2048
+        ],
+        "policy_labels": "all"
+      },
+      "drift": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "drift",
+          "first": [],
+          "second": [],
+          "deep_divisor": 8,
+          "direct": 3
+        },
+        "simulations": 384.0,
+        "budgets": [
+          256,
+          768
+        ],
+        "lanes": [
+          6144,
+          2048
+        ],
+        "policy_labels": "all"
+      },
+      "policy": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "policy",
+          "first": [],
+          "second": [],
+          "deep_divisor": 8,
+          "direct": 3
+        },
+        "simulations": 384.0,
+        "budgets": [
+          256,
+          768
+        ],
+        "lanes": [
+          6144,
+          2048
+        ],
+        "policy_labels": "all"
+      }
+    },
+    "train_positions": 1048576,
+    "train_generations": [
+      45,
+      46,
+      47,
+      48
+    ],
+    "held": 32768,
+    "held_generations": [
+      41,
+      42,
+      43,
+      44
+    ],
+    "held_simulations": 2048,
+    "updates": [
+      1000,
+      4000
+    ],
+    "batch": 2048,
+    "lr": 6.4e-05,
+    "train_exploration": true,
+    "held_exploration": false,
+    "label_seconds_per_panel": {
+      "fixed": 0.6745630321092904,
+      "adaptive": 0.633072662865743,
+      "drift": 0.6255133859813213,
+      "policy": 0.6292392029426992,
+      "base": 0.3267106369603425
+    }
+  },
+  "results": {
+    "start": {
+      "games": 4096,
+      "mean_score": 80792.4814453125,
+      "median_score": 69145.5,
+      "max_score": 730152,
+      "mean_moves": 723.1767578125,
+      "positions": 2962132,
+      "reached": [
+        2530,
+        650,
+        13,
+        0
+      ],
+      "wins": 0,
+      "early": 56,
+      "percentiles": [
+        21405.0,
+        29341.5,
+        88605.0,
+        202327.5
+      ],
+      "histogram": [
+        242,
+        426,
+        897,
+        1840,
+        232,
+        446,
+        13,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        7,
+        58,
+        295,
+        1205,
+        1880,
+        637,
+        13,
+        0
+      ],
+      "label": "Starting policy",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "imitation": {
+        "agreement": 0.7271728515625,
+        "kl": 0.09101638942956924,
+        "policy_entropy": 1.0642127990722656,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4809868633747101
+      },
+      "step": 0
+    },
+    "fixed-1000": {
+      "games": 4096,
+      "mean_score": 89253.79174804688,
+      "median_score": 73357.5,
+      "max_score": 731496,
+      "mean_moves": 759.803955078125,
+      "positions": 3112157,
+      "reached": [
+        2791,
+        794,
+        15,
+        0
+      ],
+      "wins": 0,
+      "early": 28,
+      "percentiles": [
+        23290.5,
+        29859.0,
+        89332.5,
+        206470.5
+      ],
+      "histogram": [
+        160,
+        346,
+        798,
+        1967,
+        265,
+        545,
+        15,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        30,
+        220,
+        1049,
+        1997,
+        779,
+        15,
+        0
+      ],
+      "label": "Fixed 512",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 1.1454321881756186,
+      "step": 1000,
+      "imitation": {
+        "agreement": 0.732391357421875,
+        "kl": 0.08008599281311035,
+        "policy_entropy": 1.0402743816375732,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4958212971687317
+      },
+      "label_seconds": 0.6745630321092904,
+      "vs_start": [
+        8461.310302734375,
+        5335.054123667922,
+        11587.566481800828
+      ],
+      "vs_learned": null
+    },
+    "fixed-4000": {
+      "games": 4096,
+      "mean_score": 97084.8251953125,
+      "median_score": 81144.0,
+      "max_score": 735807,
+      "mean_moves": 787.81787109375,
+      "positions": 3226902,
+      "reached": [
+        2922,
+        911,
+        25,
+        0
+      ],
+      "wins": 0,
+      "early": 26,
+      "percentiles": [
+        23622.0,
+        30345.0,
+        91014.0,
+        211246.5
+      ],
+      "histogram": [
+        137,
+        349,
+        688,
+        1979,
+        268,
+        650,
+        25,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        36,
+        197,
+        940,
+        2011,
+        886,
+        25,
+        0
+      ],
+      "label": "Fixed 512",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 4.6173703412059695,
+      "step": 4000,
+      "imitation": {
+        "agreement": 0.739013671875,
+        "kl": 0.07444250583648682,
+        "policy_entropy": 1.0260621309280396,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.5041207075119019
+      },
+      "label_seconds": 0.6745630321092904,
+      "vs_start": [
+        16292.34375,
+        12985.756444657816,
+        19598.931055342182
+      ],
+      "vs_learned": null
+    },
+    "adaptive-1000": {
+      "games": 4096,
+      "mean_score": 87645.87377929688,
+      "median_score": 71787.0,
+      "max_score": 632160,
+      "mean_moves": 753.1484375,
+      "positions": 3084896,
+      "reached": [
+        2725,
+        744,
+        20,
+        0
+      ],
+      "wins": 0,
+      "early": 37,
+      "percentiles": [
+        23164.5,
+        29670.0,
+        88899.0,
+        206476.5
+      ],
+      "histogram": [
+        172,
+        362,
+        836,
+        1935,
+        256,
+        515,
+        20,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7,
+        36,
+        239,
+        1089,
+        1981,
+        724,
+        20,
+        0
+      ],
+      "label": "Learned",
+      "vs_control": [
+        -1607.91796875,
+        -4835.3374932692495,
+        1619.5015557692495
+      ],
+      "train_seconds": 1.1521549948956817,
+      "step": 1000,
+      "imitation": {
+        "agreement": 0.7325439453125,
+        "kl": 0.08215728402137756,
+        "policy_entropy": 1.0473368167877197,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4913303256034851
+      },
+      "label_seconds": 0.633072662865743,
+      "vs_start": [
+        6853.392333984375,
+        3678.553105954782,
+        10028.231562013967
+      ],
+      "vs_learned": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "adaptive-4000": {
+      "games": 4096,
+      "mean_score": 93498.13037109375,
+      "median_score": 79888.5,
+      "max_score": 724407,
+      "mean_moves": 776.373046875,
+      "positions": 3180024,
+      "reached": [
+        2868,
+        848,
+        23,
+        0
+      ],
+      "wins": 0,
+      "early": 26,
+      "percentiles": [
+        23778.0,
+        30278.25,
+        90066.75,
+        207324.0
+      ],
+      "histogram": [
+        135,
+        331,
+        762,
+        1991,
+        287,
+        567,
+        23,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        35,
+        189,
+        1002,
+        2020,
+        825,
+        23,
+        0
+      ],
+      "label": "Learned",
+      "vs_control": [
+        -3586.69482421875,
+        -7047.107051072633,
+        -126.28259736486689
+      ],
+      "train_seconds": 4.605705464957282,
+      "step": 4000,
+      "imitation": {
+        "agreement": 0.73944091796875,
+        "kl": 0.07745605707168579,
+        "policy_entropy": 1.0387744903564453,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4961285889148712
+      },
+      "label_seconds": 0.633072662865743,
+      "vs_start": [
+        12705.64892578125,
+        9458.90631537369,
+        15952.39153618881
+      ],
+      "vs_learned": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "drift-1000": {
+      "games": 4096,
+      "mean_score": 85510.74243164062,
+      "median_score": 71421.0,
+      "max_score": 626532,
+      "mean_moves": 749.59423828125,
+      "positions": 3070338,
+      "reached": [
+        2764,
+        700,
+        11,
+        0
+      ],
+      "wins": 0,
+      "early": 32,
+      "percentiles": [
+        23302.5,
+        29850.0,
+        88827.0,
+        203337.0
+      ],
+      "histogram": [
+        155,
+        339,
+        837,
+        2009,
+        286,
+        459,
+        11,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        33,
+        218,
+        1077,
+        2064,
+        689,
+        11,
+        0
+      ],
+      "label": "Vote drift",
+      "vs_control": [
+        -3743.04931640625,
+        -6818.22306671391,
+        -667.8755660985903
+      ],
+      "train_seconds": 1.1519783148542047,
+      "step": 1000,
+      "imitation": {
+        "agreement": 0.73162841796875,
+        "kl": 0.082021564245224,
+        "policy_entropy": 1.0465353727340698,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4920119047164917
+      },
+      "label_seconds": 0.6255133859813213,
+      "vs_start": [
+        4718.260986328125,
+        1638.4332039525157,
+        7798.088768703734
+      ],
+      "vs_learned": [
+        -2135.13134765625,
+        -5258.463879025938,
+        988.2011837134382
+      ]
+    },
+    "drift-4000": {
+      "games": 4096,
+      "mean_score": 94591.86401367188,
+      "median_score": 79932.0,
+      "max_score": 756420,
+      "mean_moves": 779.63671875,
+      "positions": 3193392,
+      "reached": [
+        2860,
+        861,
+        25,
+        0
+      ],
+      "wins": 0,
+      "early": 35,
+      "percentiles": [
+        23313.0,
+        30135.0,
+        90762.75,
+        208131.0
+      ],
+      "histogram": [
+        151,
+        357,
+        727,
+        1945,
+        293,
+        598,
+        25,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        37,
+        206,
+        988,
+        1999,
+        836,
+        25,
+        0
+      ],
+      "label": "Vote drift",
+      "vs_control": [
+        -2492.961181640625,
+        -5983.08184385085,
+        997.1594805696004
+      ],
+      "train_seconds": 4.610132206929848,
+      "step": 4000,
+      "imitation": {
+        "agreement": 0.7396240234375,
+        "kl": 0.07729708403348923,
+        "policy_entropy": 1.0374906063079834,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4971187710762024
+      },
+      "label_seconds": 0.6255133859813213,
+      "vs_start": [
+        13799.382568359375,
+        10513.952815938486,
+        17084.812320780264
+      ],
+      "vs_learned": [
+        1093.733642578125,
+        -2328.0074232281327,
+        4515.474708384383
+      ]
+    },
+    "policy-1000": {
+      "games": 4096,
+      "mean_score": 86096.46459960938,
+      "median_score": 71220.0,
+      "max_score": 779697,
+      "mean_moves": 749.63818359375,
+      "positions": 3070518,
+      "reached": [
+        2721,
+        713,
+        15,
+        0
+      ],
+      "wins": 0,
+      "early": 25,
+      "percentiles": [
+        23089.5,
+        29758.5,
+        88755.0,
+        204984.0
+      ],
+      "histogram": [
+        175,
+        357,
+        842,
+        1968,
+        262,
+        477,
+        15,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        31,
+        251,
+        1089,
+        2008,
+        698,
+        15,
+        0
+      ],
+      "label": "Policy uncertainty",
+      "vs_control": [
+        -3157.3271484375,
+        -6317.397737435921,
+        2.7434405609210444
+      ],
+      "train_seconds": 1.1566275861114264,
+      "step": 1000,
+      "imitation": {
+        "agreement": 0.732696533203125,
+        "kl": 0.08193813264369965,
+        "policy_entropy": 1.0463762283325195,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.49238353967666626
+      },
+      "label_seconds": 0.6292392029426992,
+      "vs_start": [
+        5303.983154296875,
+        2171.606104918656,
+        8436.360203675094
+      ],
+      "vs_learned": [
+        -1549.4091796875,
+        -4730.077320056344,
+        1631.2589606813444
+      ]
+    },
+    "policy-4000": {
+      "games": 4096,
+      "mean_score": 94908.05200195312,
+      "median_score": 79881.0,
+      "max_score": 750597,
+      "mean_moves": 779.01904296875,
+      "positions": 3190862,
+      "reached": [
+        2854,
+        877,
+        26,
+        0
+      ],
+      "wins": 0,
+      "early": 25,
+      "percentiles": [
+        23236.5,
+        30255.0,
+        90759.0,
+        208849.5
+      ],
+      "histogram": [
+        161,
+        342,
+        738,
+        1939,
+        275,
+        615,
+        26,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10,
+        25,
+        226,
+        981,
+        1977,
+        851,
+        26,
+        0
+      ],
+      "label": "Policy uncertainty",
+      "vs_control": [
+        -2176.773193359375,
+        -5662.653877131513,
+        1309.1074904127627
+      ],
+      "train_seconds": 4.649853642098606,
+      "step": 4000,
+      "imitation": {
+        "agreement": 0.7398681640625,
+        "kl": 0.07722191512584686,
+        "policy_entropy": 1.0372159481048584,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4978262484073639
+      },
+      "label_seconds": 0.6292392029426992,
+      "vs_start": [
+        14115.570556640625,
+        10809.60031803397,
+        17421.54079524728
+      ],
+      "vs_learned": [
+        1409.921630859375,
+        -2009.8415012541136,
+        4829.684762972864
+      ]
+    },
+    "base-1000": {
+      "games": 4096,
+      "mean_score": 88666.12646484375,
+      "median_score": 72615.0,
+      "max_score": 776145,
+      "mean_moves": 758.62939453125,
+      "positions": 3107346,
+      "reached": [
+        2800,
+        760,
+        18,
+        0
+      ],
+      "wins": 0,
+      "early": 40,
+      "percentiles": [
+        23235.0,
+        29856.0,
+        88995.75,
+        206059.5
+      ],
+      "histogram": [
+        159,
+        345,
+        789,
+        2003,
+        263,
+        519,
+        18,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        45,
+        215,
+        1034,
+        2040,
+        742,
+        18,
+        0
+      ],
+      "label": "Fixed 256",
+      "vs_control": [
+        -587.665283203125,
+        -3746.5410806185173,
+        2571.2105142122673
+      ],
+      "train_seconds": 1.1597845079377294,
+      "step": 1000,
+      "imitation": {
+        "agreement": 0.73175048828125,
+        "kl": 0.0828009843826294,
+        "policy_entropy": 1.0481619834899902,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.49112725257873535
+      },
+      "label_seconds": 0.3267106369603425,
+      "vs_start": [
+        7873.64501953125,
+        4747.136504576329,
+        11000.153534486171
+      ],
+      "vs_learned": [
+        1020.252685546875,
+        -2210.4261221794727,
+        4250.931493273223
+      ]
+    },
+    "base-4000": {
+      "games": 4096,
+      "mean_score": 93347.22583007812,
+      "median_score": 79911.0,
+      "max_score": 732507,
+      "mean_moves": 777.050048828125,
+      "positions": 3182797,
+      "reached": [
+        2883,
+        858,
+        18,
+        0
+      ],
+      "wins": 0,
+      "early": 32,
+      "percentiles": [
+        23319.0,
+        30282.0,
+        89828.25,
+        207561.0
+      ],
+      "histogram": [
+        147,
+        330,
+        736,
+        1989,
+        280,
+        596,
+        18,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        5,
+        34,
+        213,
+        960,
+        2025,
+        840,
+        18,
+        0
+      ],
+      "label": "Fixed 256",
+      "vs_control": [
+        -3737.599365234375,
+        -7155.771282571096,
+        -319.427447897654
+      ],
+      "train_seconds": 4.648252464830875,
+      "step": 4000,
+      "imitation": {
+        "agreement": 0.7384033203125,
+        "kl": 0.07837846875190735,
+        "policy_entropy": 1.0400644540786743,
+        "search_entropy": 0.9053648114204407,
+        "confidence": 0.4958406388759613
+      },
+      "label_seconds": 0.3267106369603425,
+      "vs_start": [
+        12554.744384765625,
+        9392.907792185797,
+        15716.580977345453
+      ],
+      "vs_learned": [
+        -150.904541015625,
+        -3477.862971930364,
+        3176.053889899114
+      ]
+    }
+  },
+  "short_answer": "No. Mean score fell 3.7%.",
+  "conclusion": "After 4,000 policy updates, learned versus fixed 512 labels changed greedy mean by -3,587 points (95% interval -7,047 to -126). Vote drift versus learned changed it by +1,094 points (95% interval -2,328 to +4,515).",
+  "note": "All students resumed the same Quarter Adam and EMA state. The first checkpoint is an early diagnostic. Agreement uses independent held-out games with 2,048 visits. Mean score uses new paired deals without search. This isolates policy learning on recorded positions and does not measure an online cycle."
+}

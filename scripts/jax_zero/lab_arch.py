@@ -158,6 +158,8 @@ def main():
             "routing-time",
             "routing-student",
             "routing-play",
+            "routing-confirm",
+            "routing-breadth",
             "recency",
             "outcomes",
             "outcome-screen",
@@ -224,7 +226,12 @@ def main():
         from . import line_adaptive
 
         line_adaptive.run(a)
-    elif a.study in ("routing-student", "routing-play"):
+    elif a.study in (
+        "routing-student",
+        "routing-play",
+        "routing-confirm",
+        "routing-breadth",
+    ):
         from . import line_routing_trial
 
         line_routing_trial.run(a)

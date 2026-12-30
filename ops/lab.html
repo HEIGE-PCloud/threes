@@ -229,11 +229,13 @@ function results(job){
    timing+(routed.length?table(["Allocation rule","Disagreements given extra search","Sent to 2,048","Corrected"],routed.map(([,v])=>[false,esc(v.label),ratio(v.promoted_fraction),ratio(v.deep_fraction),ratio(v.recovered_fraction)]))+
    '<p class="subtitle">Each percentage in the last table uses the same '+fmt(base.repeatable_changes)+' disagreements as its denominator. Extra search can still pick a different move from both references.</p>':"");
  }
- if(["routing-student","routing-play"].includes(job.study)){
-  const student=job.study==="routing-student";
-  return '<p class="subtitle">Every adaptive rule extends the top quarter from 256 to 768. Differences are paired by deal'+(student?' at the same update count. Agreement and KL use held-out 2,048-visit policies.':' with the same frozen model.')+'</p>'+
-   table(["Rule",student?"Updates":"Mean sims","Mean score","vs 512 · 95% CI","vs learned · 95% CI","Median","6,144+","Wins / games",...(student?["Agreement","KL ↓","Labels · ms / 8,192"]:[])],
-   rows.map(([k,v])=>[false,esc(v.label),fmt(student?v.step:v.simulations),fmt(v.mean_score),k==="start"?"–":interval(v.vs_control),interval(v.vs_learned),fmt(v.median_score),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),...(student?[ratio(v.imitation.agreement),fmt(v.imitation.kl,4),v.label_seconds?fmt(v.label_seconds*1000):"–"]:[])]));
+ if(["routing-student","routing-play","routing-confirm","routing-breadth"].includes(job.study)){
+  const wide=job.study==="routing-breadth",student=job.study==="routing-student"||wide;
+  const details=job.study==="routing-confirm"?"Replaying the unchanged 4k students without search on fresh paired deals.":
+   "Every adaptive rule extends the top quarter from 256 to 768. Differences are paired by deal"+(student?" at the same update count. Agreement and KL use held-out 2,048-visit policies.":" with the same frozen model.");
+  return '<p class="subtitle">'+details+'</p>'+
+   table(["Rule",student?"Updates":"Mean sims","Mean score","vs 512 · 95% CI","vs learned · 95% CI","Median","6,144+","Wins / games",...(student?["Agreement","KL ↓","Labels · ms / 8,192"]:[]),...(wide?["Positions","Est. labels + fit · s"]:[])],
+   rows.map(([k,v])=>[false,esc(v.label),fmt(student?v.step:v.simulations),fmt(v.mean_score),k==="start"?"–":interval(v.vs_control),interval(v.vs_learned),fmt(v.median_score),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),...(student?[ratio(v.imitation.agreement),fmt(v.imitation.kl,4),v.label_seconds?fmt(v.label_seconds*1000):"–"]:[]),...(wide?[fmt(v.positions_labeled),fmt(v.estimated_seconds,1)]:[])]));
  }
  if(job.study==="actor-batch"){
   return table(["Passes","Parallel games","Search moves / s","vs 8,192","Range","Changed moves"],

@@ -286,6 +286,8 @@
       "id": "40", "kind": "arch", "file": "routing-student/screen.json", "live": "live.json",
       "process": "arch:results/routing-student", "waiting": "queued", "study": "routing-student",
       "title": "Do students learn more from adaptive visits than fixed 512?",
+      "tldr": "The learned rule scored 3.7% lower after 4k updates. The early result was unclear.",
+      "followup": {"question":"Did either native rule beat the learned selector?", "answer":"Too close to tell. Both were within 2% on greedy mean score."},
       "question": "Can the network’s own uncertainty or a closing vote gap replace the trained selector?",
       "method": "One frozen Quarter teacher, 1,048,576 Gen 45–48 positions and the same exploration keys. Continue 25% of boards from 256 to 768 using the learned rule, vote drift or the network’s clean policy gap. Include fixed 512 and 256. Compare students without search at 1k and 4k policy updates on 4,096 new paired deals. The main result is mean score at 4k. Check imitation on separate Gen 41–44 games.",
       "label": "Learning from adaptive visits"
@@ -297,6 +299,22 @@
       "question": "How does the network’s own confidence compare with a trained selector and vote drift in play?",
       "method": "Play 1,024 new paired deals per arm with the same frozen Quarter model and milestone search. Compare fixed 512 and 256 to extending 25% of boards from 256 to 768 using learned disagreement, vote drift or the clean policy gap. No exploration or training. Allocation depends on the other active boards.",
       "label": "Adaptive gameplay"
+    },
+    {
+      "id": "42", "kind": "arch", "file": "routing-confirm/screen.json", "live": "live.json",
+      "process": "arch:results/routing-confirm", "waiting": "queued", "study": "routing-confirm",
+      "title": "Does the adaptive student beat fixed 512 on a larger set of deals?",
+      "question": "Was the 3.7% deficit in experiment 40 sensitive to the choice of deals?",
+      "method": "Verify and replay all five 4k student checkpoints from 40 on the same 16,384 fresh deals without search. The main comparison is learned versus fixed 512. This checks deal variation with unchanged weights.",
+      "label": "Independent student games"
+    },
+    {
+      "id": "43", "kind": "arch", "file": "routing-breadth/screen.json", "live": "live.json",
+      "process": "arch:results/routing-breadth", "waiting": "queued", "study": "routing-breadth",
+      "title": "Do twice as many boards at 256 teach more than fixed 512?",
+      "question": "At similar GPU cost, should we generate more positions or search each one longer?",
+      "method": "New sampling and training seed on Gen 45–48. Compare 2,097,152 boards labeled at 256 against the first half labeled at 512. Also check fixed 256 and learned allocation on the first half. Use the same teacher, optimizer start and 4k policy updates. Evaluate without search on 8,192 paired deals. Report warmed label and training time, excluding evaluation.",
+      "label": "Data volume versus search"
     },
     {
       "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",

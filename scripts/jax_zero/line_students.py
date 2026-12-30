@@ -249,9 +249,9 @@ def grid(s):
     )
 
 
-def positions(a, held, panels, first=45):
+def positions(a, held, panels, first=45, *, part=None):
     """Equal stratified samples of disjoint training or holdout games."""
-    if panels % 4:
+    if panels % 4 or part not in (None, 0, 1) or (held and part is not None):
         raise ValueError("need four strata")
     rng = np.random.default_rng(a.seed + int(held))
     snapshots = []
@@ -260,7 +260,12 @@ def positions(a, held, panels, first=45):
         if not held or first != 45:
             distill_trial.verified(path, ["replay.zst", "episodes.npy"])
         rows, turns = efficiency.replay(path, held=held)
-        idx = rng.choice(len(rows), panels * PANEL // 4, replace=False)
+        size = panels * PANEL // 4
+        # Both parts request exactly the same random permutation prefix, then
+        # take opposite halves within each generation. No position repeats.
+        idx = rng.choice(len(rows), size if part is None else 2 * size, replace=False)
+        if part is not None:
+            idx = idx[part * size : (part + 1) * size]
         snapshots.append((rows[idx], turns[idx]))
     rows = np.concatenate([x[0] for x in snapshots])
     turns = np.concatenate([x[1] for x in snapshots])
@@ -279,9 +284,9 @@ def kernels(held, *, arms=None, reference=256):
     }
 
 
-def relabel(s, teacher, held, *, arms=None, reference=256, first=45):
+def relabel(s, teacher, held, *, arms=None, reference=256, first=45, part=None):
     count = HELD_PANELS if held else TRAIN_PANELS
-    rows, turns = positions(s.a, held, count, first)
+    rows, turns = positions(s.a, held, count, first, part=part)
     methods = kernels(held, arms=arms, reference=reference)
     result = {}
     costs = {k: [] for k in methods}
@@ -289,8 +294,11 @@ def relabel(s, teacher, held, *, arms=None, reference=256, first=45):
         start = block * PANEL
         sl = slice(start, start + PANEL)
         states = efficiency.decode(rows[sl], turns[sl])
+        offset_key = (
+            TRAIN_PANELS + HELD_PANELS if part == 1 else int(held) * TRAIN_PANELS
+        )
         keys = jax.random.split(
-            jax.random.key(s.a.seed + 10000 + block + int(held) * TRAIN_PANELS), PANEL
+            jax.random.key(s.a.seed + 10000 + block + offset_key), PANEL
         )
         order = list(methods)
         if arms:
@@ -314,16 +322,18 @@ def relabel(s, teacher, held, *, arms=None, reference=256, first=45):
             if k not in result:
                 result[k] = np.empty((len(rows), 4), "f")
             result[k][sl] = p
+        batches = 2 if s.a.study == "routing-breadth" else 1
+        prior = batches if held else int(part == 1)
         s.progress(
             "Labeling held-out boards" if held else "Labeling training boards",
-            (block + 1 + (TRAIN_PANELS if held else 0)) * PANEL,
-            (TRAIN_PANELS + HELD_PANELS) * PANEL,
+            (block + 1 + prior * TRAIN_PANELS) * PANEL,
+            (batches * TRAIN_PANELS + HELD_PANELS) * PANEL,
             "boards",
         )
     if arms and count > 1:
-        s.settings["label_seconds_per_panel"] = {
-            k: float(np.median(times)) for k, times in costs.items()
-        }
+        s.settings.setdefault("label_seconds_per_panel", {}).update(
+            {k: float(np.median(times)) for k, times in costs.items()}
+        )
     return rows, result
 
 

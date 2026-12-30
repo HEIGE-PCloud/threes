@@ -360,6 +360,23 @@ Of the 4,096 promoted boards, 1,641 (40.1%) had both independent deep searches d
 * **40 measures learning.** Generate noisy labels from the same Quarter checkpoint on 1,048,576 Gen 45–48 training positions. Measure warm time to generate and fetch 8,192 labels, rotating method order. Restore the identical 96k Adam and EMA state per student and use the same sampled indices and augmentations at 0.000064. Only the policy loss contributes a gradient. Evaluate without search on 4,096 new paired deals after 1k updates and at the main endpoint of 4k. Check agreement and KL against clean 2,048-visit policies on 32,768 Gen 41–44 held-out positions. These games were excluded from fitting and screening the selector. This checks one short round of distillation on recorded Transformer boards.
 * **41 measures gameplay.** Use one frozen three-pass Quarter checkpoint with doubling milestone utility on 1,024 additional paired deals per method. Disable exploration. The 1,024 active lanes form a different mix from the 8,192-board timing batches. Assignments can depend on other games in the batch. Keep the deals out of training.
 
+[40, policy-only students](experiment-40.json) found a 3.7% lower mean after 4k updates for the learned extension versus fixed 512 (paired difference −3,587, 95% interval −7,047 to −126). The 1k difference was inconclusive (−1,608, −4,835 to +1,620). The 4k student with learned allocation led fixed 256 by just 151 (−3,176 to +3,478). The five students started at a greedy mean of 80,792. None reached 12,288 on this panel.
+
+| Teacher labels | Greedy mean at 1k | Mean at 4k | Median at 4k | 6,144+ at 4k | KL at 4k ↓ | Estimated seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed 512 | 89,254 | 97,085 | 81,144 | 25 | 0.0744 | 91.0 |
+| Learned | 87,646 | 93,498 | 79,889 | 23 | 0.0775 | 85.6 |
+| Vote drift | 85,511 | 94,592 | 79,932 | 25 | 0.0773 | 84.7 |
+| Policy uncertainty | 86,096 | 94,908 | 79,881 | 26 | 0.0772 | 85.2 |
+| Fixed 256 | 88,666 | 93,347 | 79,911 | 18 | 0.0784 | 46.5 |
+
+The native rules were too close to distinguish from the learned rule. The paired differences were +1,094 (−2,328 to +4,515) for drift and +1,410 (−2,010 to +4,830) for policy uncertainty. The learned student beat fixed 512 on 48.9% of deals, with a median paired difference of −349.5. Capping both scores at 177,147 narrowed the mean gap to −2,210. The top move matched the clean deep targets almost equally often (73.94% learned, 73.90% fixed 512), while the full distribution matched better with fixed 512. This is consistent with a benefit from cleaner visit targets but does not prove the cause.
+
+Estimated seconds use 128 warmed median label batches plus each fit. Compilation, evaluation, data preparation and real game transitions are excluded. Fixed 256 produced the largest initial gain per estimated second. Doubling data at that rate may have diminishing returns. The primary interval only just excludes zero and covers one training seed.
+
+* **42** verifies the saved 4k student weights and rechecks the learned versus fixed 512 contrast on 16,384 new paired deals. Keep all five fits unchanged to isolate evaluation noise.
+* **43** compares twice as many fixed 256 positions with fixed 512 at the same total simulation count. Draw two disjoint groups of 1,048,576 rows, stratified equally across Gen 45–48. The larger arm includes the identical first group with the same 256 labels. Also repeat the learned rule versus fixed 512 on that first group. Keep the initial teacher and Adam state, vary the sampling, search and optimization keys, then measure greedy mean on 8,192 fresh paired deals at 4k updates. Compare measured costs separately. This tests recorded position diversity and cannot reproduce online changes in position quality or throughput.
+
 ### Proposed ten-generation pilot
 
 **Experiment 33 is held for review.** It is outside the executable queue and the worker has no pilot command. Wait for explicit approval before starting self-play.
