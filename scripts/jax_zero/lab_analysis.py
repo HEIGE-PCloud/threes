@@ -7,6 +7,7 @@ NAMES = {
     "rms": "RMSNorm",
     "both": "SwiGLU + RMSNorm",
     "correct": "Prior correction",
+    "quarter": "Quarter score weight",
     "square": "Squared visits",
     "mild": "Visits to the power 1.5",
 }

@@ -48,6 +48,14 @@ def online_rate(age):
     return 1.6e-5 / jnp.sqrt(1 + jnp.maximum(0, age - 432000) / 4800000.0)
 
 
+def weighted_loss(w, rows, score_weight):
+    """Scale score supervision only. Use the standard objective for evaluation."""
+    policy, gain, final, aux = learn.loss_terms(w, rows)
+    return (
+        policy + score_weight * gain + 0.5 * score_weight * final + 0.25 * aux
+    ).mean()
+
+
 @partial(jax.jit, static_argnames=("batch", "steps", "bf16", "online"))
 def block(
     state,
@@ -60,11 +68,15 @@ def block(
     bf16=False,
     online=False,
     valid_rows=None,
+    score_weight=None,
 ):
     perms = jnp.asarray(learn.permutations())
 
     def objective(w, rows):
-        return learn.loss(attention.mixed(w) if bf16 else w, rows)
+        net = attention.mixed(w) if bf16 else w
+        if score_weight is None:
+            return learn.loss(net, rows)
+        return weighted_loss(net, rows, score_weight)
 
     def update(carry, _):
         weights, m, v, ema, age = carry

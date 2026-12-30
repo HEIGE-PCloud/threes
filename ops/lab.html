@@ -156,7 +156,7 @@ const fmt=(n,k=0)=>Number.isFinite(n)?n.toLocaleString("en-US",{minimumFractionD
 const signed=n=>(n>0?"+":"")+fmt(n);
 const ratio=n=>fmt(100*n,2)+"%";
 const when=t=>new Date(t*1000).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
-const names={baseline:"Standard",global:"Global token",lookup:"Lookup",fused:"Fused",exact:"Exact",fused_bf16:"Fused BF16",all_fused:"All fused","exact/adaptive":"Exact + adaptive","baseline/adaptive":"Adaptive","baseline/random":"Random","exact/endgame":"Exact + endgame",initial:"Gen 40",visits:"Visits",mild:"Visits¹·⁵",square:"Visits²",correct:"Prior correction",standard:"Transformer",gated:"SwiGLU",rms:"RMSNorm",lines:"Swipe lines",both:"SwiGLU + RMSNorm",direction:"Direction readout"};
+const names={baseline:"Standard",global:"Global token",lookup:"Lookup",fused:"Fused",exact:"Exact",fused_bf16:"Fused BF16",all_fused:"All fused","exact/adaptive":"Exact + adaptive","baseline/adaptive":"Adaptive","baseline/random":"Random","exact/endgame":"Exact + endgame",initial:"Gen 40",visits:"Visits",mild:"Visits¹·⁵",square:"Visits²",correct:"Prior correction",quarter:"¼ score weight",standard:"Transformer",gated:"SwiGLU",rms:"RMSNorm",lines:"Swipe lines",both:"SwiGLU + RMSNorm",direction:"Direction readout"};
 const label=n=>esc(Object.hasOwn(names,n)?names[n]:n);
 const stateLabel={complete:"Completed",running:"Running",queued:"Queued",interrupted:"Interrupted",pending:"Planned",failed:"Failed"};
 let data=null,filter="all",range=300,online=false,expanded=new Map();
@@ -218,7 +218,7 @@ function results(job){
     rows.map(([n,v])=>[v.speedup===peak,label(n),fmt(v.positions_per_second),gauge(v.speedup,peak,fmt(v.speedup,2)+"×"),fmt(v.action_changes),s?fmt(v.visit_changes):fmt(v.max_policy_delta,5)]));
  }
  const peak=Math.max(...rows.map(([,v])=>v.mean_score));
- return (arch?atTime(rows):"")+table([arch?"Architecture":"Policy target","Updates","Mean score","vs control · 95% CI","Median",arch?"Parameters":"3,072+","6,144+","Wins","Held-out loss","Train time"],
+ return (arch?atTime(rows):"")+table([arch?"Architecture":job.id==="10"?"Training objective":"Policy target","Updates","Mean score","vs control · 95% CI","Median",arch?"Parameters":"3,072+","6,144+","Wins","Held-out loss","Train time"],
   rows.map(([n,v])=>{
    const [model,step]=n.split("-"),d=v.vs_control||v.vs_visits;
    const delta=interval(d);

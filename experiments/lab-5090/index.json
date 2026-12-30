@@ -1,6 +1,14 @@
 {
   "jobs": [
     {
+      "id": "10", "kind": "fit", "file": "score-weight/screen.json", "live": "live.json",
+      "process": "fit:results/score-weight", "waiting": "queued",
+      "title": "Does score fitting slow policy learning?",
+      "question": "Can swipe lines keep improving past 48k if we give less weight to noisy score targets?",
+      "method": "Two identical fresh swipe-line models, same frozen replay, 4,096 paired deals. Multiply only discounted gain and final score losses by 0.25 in the challenger. Primary comparison is mean at 96k. Held-out loss uses the original weights for both. Compare score prediction losses before considering search.",
+      "label": "Loss weights"
+    },
+    {
       "id": "09", "kind": "fit", "file": "lines-targets/screen.json", "live": "live.json",
       "process": "fit:results/lines-targets", "waiting": "queued",
       "title": "Can corrected search targets accelerate swipe lines?",
@@ -12,6 +20,8 @@
       "id": "08", "kind": "arch", "file": "longer/screen.json", "live": "live.json",
       "process": "arch:results/longer", "waiting": "queued",
       "title": "Do swipe lines still lead after 96k updates?",
+      "conclusion": "Yes. At 96k swipe lines averaged 32,239 in 115 s versus 7,233 in 235 s for the Transformer. At similar time the Transformer averaged 4,510.",
+      "note": "The lead at 96k was +25,006 points (95% interval +24,093 to +25,919). Doubling swipe-line updates from 48k to 96k added 900 points (−332 to +2,132), an inconclusive gain. Held-out score losses worsened. These are scratch fits on three replay generations.",
       "question": "Can the Transformer catch up once both models have had four times as many training updates?",
       "method": "A third seed with 4,096 fresh deals. Start both models from scratch on the same Gen 41–43 replay, evaluate at 24k, 48k and 96k, and compare near the Transformer’s 48k training time. No search. This measures longer offline learning.",
       "label": "Longer training"

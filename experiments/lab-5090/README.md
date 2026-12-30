@@ -19,7 +19,7 @@ Paired intervals use the mean of per-game score differences ± 1.96 sample stand
 
 ## Queue and decision criteria
 
-[Experiments 05–09](queue.json) run in order. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. If a model finishes all updates short of the target, include the last checkpoint when it is within 5% of the time budget. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
+[Experiments 05–10](queue.json) run in order. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. If a model finishes all updates short of the target, include the last checkpoint when it is within 5% of the time budget. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
 
 | Architecture | Parameters | Rationale |
 | --- | ---: | --- |
@@ -45,11 +45,17 @@ The 24k swipe-line model finished just under the Transformer's 12k budget. We ad
 
 In [06](experiment-06.json) and [07](experiment-07.json), only swipe lines beat the Transformer at 24k on both seeds. The second seed averaged 25,278 versus 2,863 at 24k (+22,415 points, paired 95% interval +21,690 to +23,140). This took 28.8 s versus 58.6 s. At similar time the second seed led by 24,112 points (+23,391 to +24,832). RMSNorm also beat the 12k control twice on time, but used 13k updates both times. At equal 24k updates RMSNorm, SwiGLU and their combination all changed from negative to positive between runs. The large performance differences are specific to scratch learning from this frozen replay. These comparisons do not isolate which component of swipe lines explains the gains.
 
-Experiment 08 compares the two models on a third seed through 96k updates, with the timing comparison anchored to the Transformer's 48k checkpoint. No change to online training follows automatically.
+### Longer training
+
+[Experiment 08](experiment-08.json) tested a third seed for 96k updates. The swipe-line policy averaged 32,239 after 115.1 s against the Transformer's 7,233 after 234.8 s, a paired gain of 25,006 points (95% interval +24,093 to +25,919). At similar time the Transformer averaged 4,510 at 48k after 117.1 s. The swipe-line model reached 1,536 on 934 of 4,096 deals, compared with 11 for the Transformer at 96k. Neither model reached 6,144.
+
+The extra 48k updates for swipe lines added 900 points on the same deals (exploratory paired interval −332 to +2,132). Agreement with search fell slightly from 75.27% to 75.12% and held-out gain loss increased from 1.300 to 1.334. More updates on a small frozen replay may be yielding diminishing returns. This leaves open how well either architecture would learn online with fresh data.
 
 ### Combining the two findings
 
 Experiment 09 tests whether correction transfers from a mature Transformer to swipe lines trained from scratch. Both arms start with the same random weights and fresh Adam state. Both use the offline learning-rate schedule, batches and symmetries. The corrected arm uses Gen 40 Transformer probabilities as a frozen reference. Its primary outcome is the difference in mean score after 96k updates on 4,096 fresh paired games with no search. The 24k and 48k checkpoints describe early learning. Compare target preparation time in addition to training time. In particular, the prior is a proxy for the policy that generated the replay and differs from the student.
+
+Experiment 10 isolates the role of score supervision in the late slowdown. Train two matched swipe-line students with unmodified visits. The challenger scales the two score losses by 0.25 while leaving policy, survival and tile losses unchanged. Measure mean score at 96k on 4,096 new paired games. Report the original held-out loss weights for both arms. Better greedy play could come at the cost of a weaker value function, so a gain would need a separate search comparison.
 
 Promising follow-ups in order of the uncertainty they resolve:
 

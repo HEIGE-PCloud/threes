@@ -15,6 +15,16 @@ from . import distill_trial as trial
 
 
 class DistillationTest(unittest.TestCase):
+    def test_score_weight_leaves_policy_and_auxiliary_unchanged(self):
+        parts = tuple(jnp.full((2,), i) for i in [3.0, 4.0, 8.0, 12.0])
+        with patch.object(trial.scale_trial.learn, "loss_terms", return_value=parts):
+            self.assertEqual(
+                float(trial.scale_trial.weighted_loss(None, None, 1.0)), 14.0
+            )
+            self.assertEqual(
+                float(trial.scale_trial.weighted_loss(None, None, 0.25)), 8.0
+            )
+
     def test_scratch_students_share_state_and_use_frozen_teacher(self):
         teacher = (1, 2, 3, "frozen", 5000)
         student = (4, 5, 6, "new", 0)
@@ -24,11 +34,13 @@ class DistillationTest(unittest.TestCase):
         boards = np.zeros((2, 16), dtype="u1")
         held = np.zeros((2, 34), dtype="f")
         seen = []
+        weights = []
 
         def update(state, b, tail, key, **kwargs):
             self.assertFalse(kwargs["online"])
             self.assertEqual(state, student)
             seen.append(np.asarray(tail))
+            weights.append(kwargs["score_weight"])
             return state, np.ones((1, 3))
 
         with (
@@ -68,6 +80,7 @@ class DistillationTest(unittest.TestCase):
                     "--methods",
                     "visits",
                     "correct",
+                    "quarter",
                     "--steps",
                     "1000",
                     "--games",
@@ -79,6 +92,8 @@ class DistillationTest(unittest.TestCase):
             self.assertEqual(prior.call_args.args[0], "frozen")
             np.testing.assert_array_equal(seen[1], rows)
             self.assertGreater(seen[2][0, 10], seen[1][0, 10])
+            np.testing.assert_array_equal(seen[3], rows)
+            self.assertEqual(weights, [1.0, 1.0, 1.0, 0.25])
 
     def test_normalization_support_and_clipped_correction(self):
         p = jnp.array([[0.625, 0.25, 0.125, 0], [0, 0, 0, 1]])

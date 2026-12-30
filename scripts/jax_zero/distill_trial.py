@@ -2,8 +2,9 @@
 
 Start each arm from the same full optimizer checkpoint or the same new
 swipe-line network. The frozen reference remains the Transformer. Replay rows, sample
-order, augmentation, learning rate and outcome targets stay paired. Only the
-four policy target columns change. This is an offline screen, not self-play.
+order, augmentation, learning rate and outcome targets stay paired. The
+quarter arm changes only the weights on the two score losses. Other arms
+change only the policy target columns. All evaluations use the standard loss.
 """
 
 import argparse
@@ -145,10 +146,19 @@ def fit(a):
     np.save(a.output / "initial.npy", warm_games)
     key = jax.random.key(a.seed + 1 if a.scratch_lines else a.seed)
 
-    def block(state, x):
+    def block(state, x, method="visits"):
+        weight = None
+        if "quarter" in a.methods:
+            weight = 0.25 if method == "quarter" else 1.0
         return jax.block_until_ready(
             scale_trial.block(
-                state, boards, x, key, bf16=True, online=not a.scratch_lines
+                state,
+                boards,
+                x,
+                key,
+                bf16=True,
+                online=not a.scratch_lines,
+                score_weight=weight,
             )
         )
 
@@ -169,14 +179,14 @@ def fit(a):
         start = time.monotonic()
         x = (
             other
-            if method == "visits"
+            if method in ("visits", "quarter")
             else relabel(other, method, prior).block_until_ready()
         )
         prepare = time.monotonic() - start
         sec = 0.0
         for step in range(1000, max(a.steps) + 1, 1000):
             start = time.monotonic()
-            state, stats = block(state, x)
+            state, stats = block(state, x, method)
             sec += time.monotonic() - start
             if not np.isfinite(np.asarray(stats)).all():
                 raise FloatingPointError(method)
@@ -239,7 +249,9 @@ def main():
     f.add_argument("--first", type=int, default=41)
     f.add_argument("--last", type=int, default=43)
     f.add_argument("--steps", type=int, nargs="+", default=[3000, 12000])
-    f.add_argument("--methods", nargs="+", choices=TARGETS, default=list(TARGETS))
+    f.add_argument(
+        "--methods", nargs="+", choices=(*TARGETS, "quarter"), default=list(TARGETS)
+    )
     f.add_argument("--seed", type=int, default=10701)
     f.add_argument(
         "--scratch-lines",
