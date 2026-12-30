@@ -3,6 +3,10 @@
 This run uses the [Transformer replay-budget study](../experiments/transformer-budget/README.md)
 and a separate online directory. Its weights and game data live outside Git.
 
+The [efficiency experiments](../experiments/efficiency/README.md) add optional
+self-play inference and simulation budgets in this worktree. Every option is
+off by default. Existing production runs keep their original configuration.
+
 ## What the trainer measures
 
 Generation zero restores the full state of sampling stream 1703 at 432,000

@@ -1,0 +1,395 @@
+{
+  "settings": {
+    "folder": "gen-0040",
+    "mode": "decisions",
+    "variants": [],
+    "batch": 8192,
+    "seed": 90421,
+    "panel_end": 42,
+    "rounds": 2,
+    "calls": 1,
+    "sims": 256,
+    "explore": false,
+    "trace": false,
+    "device": "NVIDIA GeForce RTX 4090",
+    "jax": "0.6.2"
+  },
+  "results": [
+    {
+      "generation": 42,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 428,
+        "independent_flips": 464,
+        "tv": 0.03808307647705078,
+        "independent_tv": 0.0391240119934082
+      },
+      "64": {
+        "flips": 357,
+        "independent_flips": 393,
+        "tv": 0.026058197021484375,
+        "independent_tv": 0.028008460998535156
+      },
+      "128": {
+        "flips": 222,
+        "independent_flips": 329,
+        "tv": 0.01578521728515625,
+        "independent_tv": 0.020328521728515625
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 286,
+        "tv": 0.0,
+        "independent_tv": 0.015680789947509766
+      },
+      "random": {
+        "flips": 278,
+        "independent_flips": 379,
+        "tv": 0.01961374282836914,
+        "independent_tv": 0.024919986724853516
+      },
+      "adaptive": {
+        "flips": 143,
+        "independent_flips": 323,
+        "tv": 0.022465229034423828,
+        "independent_tv": 0.02605295181274414
+      },
+      "endgame": {
+        "flips": 136,
+        "independent_flips": 321,
+        "tv": 0.01755523681640625,
+        "independent_tv": 0.02385711669921875
+      }
+    },
+    {
+      "generation": 42,
+      "group": "opening",
+      "positions": 1402,
+      "32": {
+        "flips": 27,
+        "independent_flips": 25,
+        "tv": 0.01594541221857071,
+        "independent_tv": 0.015973275527358055
+      },
+      "64": {
+        "flips": 24,
+        "independent_flips": 24,
+        "tv": 0.00948421936482191,
+        "independent_tv": 0.009629101492464542
+      },
+      "128": {
+        "flips": 21,
+        "independent_flips": 22,
+        "tv": 0.00505973631516099,
+        "independent_tv": 0.005689417012035847
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 19,
+        "tv": 0.0,
+        "independent_tv": 0.0027889844495803118
+      },
+      "random": {
+        "flips": 20,
+        "independent_flips": 22,
+        "tv": 0.007146598771214485,
+        "independent_tv": 0.007982457987964153
+      },
+      "adaptive": {
+        "flips": 2,
+        "independent_flips": 19,
+        "tv": 0.00394525658339262,
+        "independent_tv": 0.0050040120258927345
+      },
+      "endgame": {
+        "flips": 5,
+        "independent_flips": 21,
+        "tv": 0.00594017468392849,
+        "independent_tv": 0.006583786569535732
+      }
+    },
+    {
+      "generation": 42,
+      "group": "1536+",
+      "positions": 4469,
+      "32": {
+        "flips": 330,
+        "independent_flips": 350,
+        "tv": 0.05309056118130684,
+        "independent_tv": 0.05459047853946686
+      },
+      "64": {
+        "flips": 272,
+        "independent_flips": 298,
+        "tv": 0.03739476203918457,
+        "independent_tv": 0.04038410261273384
+      },
+      "128": {
+        "flips": 150,
+        "independent_flips": 238,
+        "tv": 0.02291392721235752,
+        "independent_tv": 0.030024543404579163
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 217,
+        "tv": 0.0,
+        "independent_tv": 0.024131517857313156
+      },
+      "random": {
+        "flips": 215,
+        "independent_flips": 292,
+        "tv": 0.028197722509503365,
+        "independent_tv": 0.03624971956014633
+      },
+      "adaptive": {
+        "flips": 134,
+        "independent_flips": 253,
+        "tv": 0.03419913724064827,
+        "independent_tv": 0.03921284154057503
+      },
+      "endgame": {
+        "flips": 114,
+        "independent_flips": 247,
+        "tv": 0.023899013176560402,
+        "independent_tv": 0.03431888297200203
+      }
+    },
+    {
+      "generation": 42,
+      "group": "6144+",
+      "positions": 826,
+      "32": {
+        "flips": 100,
+        "independent_flips": 105,
+        "tv": 0.08997616171836853,
+        "independent_tv": 0.0917874202132225
+      },
+      "64": {
+        "flips": 81,
+        "independent_flips": 92,
+        "tv": 0.06504899263381958,
+        "independent_tv": 0.06982067227363586
+      },
+      "128": {
+        "flips": 52,
+        "independent_flips": 71,
+        "tv": 0.0377572625875473,
+        "independent_tv": 0.05095149949193001
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 68,
+        "tv": 0.0,
+        "independent_tv": 0.039909012615680695
+      },
+      "random": {
+        "flips": 61,
+        "independent_flips": 92,
+        "tv": 0.05024686083197594,
+        "independent_tv": 0.06316680461168289
+      },
+      "adaptive": {
+        "flips": 61,
+        "independent_flips": 81,
+        "tv": 0.06147851049900055,
+        "independent_tv": 0.0682600662112236
+      },
+      "endgame": {
+        "flips": 0,
+        "independent_flips": 68,
+        "tv": 0.0,
+        "independent_tv": 0.039909012615680695
+      }
+    },
+    {
+      "generation": 41,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 474,
+        "independent_flips": 469,
+        "tv": 0.04016590118408203,
+        "independent_tv": 0.04085826873779297
+      },
+      "64": {
+        "flips": 389,
+        "independent_flips": 415,
+        "tv": 0.02725696563720703,
+        "independent_tv": 0.029341697692871094
+      },
+      "128": {
+        "flips": 269,
+        "independent_flips": 335,
+        "tv": 0.016729354858398438,
+        "independent_tv": 0.021740436553955078
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 280,
+        "tv": 0.0,
+        "independent_tv": 0.017351150512695312
+      },
+      "random": {
+        "flips": 301,
+        "independent_flips": 387,
+        "tv": 0.02067089080810547,
+        "independent_tv": 0.026586532592773438
+      },
+      "adaptive": {
+        "flips": 139,
+        "independent_flips": 303,
+        "tv": 0.023389816284179688,
+        "independent_tv": 0.02731037139892578
+      },
+      "endgame": {
+        "flips": 148,
+        "independent_flips": 328,
+        "tv": 0.01887798309326172,
+        "independent_tv": 0.025891780853271484
+      }
+    },
+    {
+      "generation": 41,
+      "group": "opening",
+      "positions": 1177,
+      "32": {
+        "flips": 18,
+        "independent_flips": 15,
+        "tv": 0.01574115827679634,
+        "independent_tv": 0.016026576980948448
+      },
+      "64": {
+        "flips": 16,
+        "independent_flips": 13,
+        "tv": 0.008658798411488533,
+        "independent_tv": 0.009140027686953545
+      },
+      "128": {
+        "flips": 22,
+        "independent_flips": 19,
+        "tv": 0.004672897048294544,
+        "independent_tv": 0.005389762111008167
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 7,
+        "tv": 0.0,
+        "independent_tv": 0.0026583741419017315
+      },
+      "random": {
+        "flips": 12,
+        "independent_flips": 13,
+        "tv": 0.006607768591493368,
+        "independent_tv": 0.007613370660692453
+      },
+      "adaptive": {
+        "flips": 0,
+        "independent_flips": 7,
+        "tv": 0.003152878023684025,
+        "independent_tv": 0.0046297525987029076
+      },
+      "endgame": {
+        "flips": 2,
+        "independent_flips": 9,
+        "tv": 0.0052802409045398235,
+        "independent_tv": 0.006186278536915779
+      }
+    },
+    {
+      "generation": 41,
+      "group": "1536+",
+      "positions": 5042,
+      "32": {
+        "flips": 384,
+        "independent_flips": 384,
+        "tv": 0.05272895097732544,
+        "independent_tv": 0.05363539978861809
+      },
+      "64": {
+        "flips": 307,
+        "independent_flips": 336,
+        "tv": 0.03654691204428673,
+        "independent_tv": 0.03947001323103905
+      },
+      "128": {
+        "flips": 201,
+        "independent_flips": 266,
+        "tv": 0.02265346050262451,
+        "independent_tv": 0.029927514493465424
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 233,
+        "tv": 0.0,
+        "independent_tv": 0.024646872654557228
+      },
+      "random": {
+        "flips": 240,
+        "independent_flips": 319,
+        "tv": 0.027787677943706512,
+        "independent_tv": 0.036100659519433975
+      },
+      "adaptive": {
+        "flips": 130,
+        "independent_flips": 251,
+        "tv": 0.03295598179101944,
+        "independent_tv": 0.03808709979057312
+      },
+      "endgame": {
+        "flips": 124,
+        "independent_flips": 271,
+        "tv": 0.024401279166340828,
+        "independent_tv": 0.03498425707221031
+      }
+    },
+    {
+      "generation": 41,
+      "group": "6144+",
+      "positions": 951,
+      "32": {
+        "flips": 117,
+        "independent_flips": 112,
+        "tv": 0.08088525384664536,
+        "independent_tv": 0.08267202228307724
+      },
+      "64": {
+        "flips": 83,
+        "independent_flips": 98,
+        "tv": 0.057525794953107834,
+        "independent_tv": 0.0629066452383995
+      },
+      "128": {
+        "flips": 60,
+        "independent_flips": 81,
+        "tv": 0.035612184554338455,
+        "independent_tv": 0.04910948872566223
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 77,
+        "tv": 0.0,
+        "independent_tv": 0.042163677513599396
+      },
+      "random": {
+        "flips": 68,
+        "independent_flips": 93,
+        "tv": 0.04445977881550789,
+        "independent_tv": 0.05776403099298477
+      },
+      "adaptive": {
+        "flips": 57,
+        "independent_flips": 81,
+        "tv": 0.05341416969895363,
+        "independent_tv": 0.06173189356923103
+      },
+      "endgame": {
+        "flips": 0,
+        "independent_flips": 77,
+        "tv": 0.0,
+        "independent_tv": 0.042163677513599396
+      }
+    }
+  ]
+}

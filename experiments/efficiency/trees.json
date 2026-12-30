@@ -1,0 +1,98 @@
+{
+  "settings": {
+    "folder": "gen-0040",
+    "mode": "search",
+    "variants": [
+      "baseline/compact",
+      "baseline/line_lut",
+      "baseline/adaptive",
+      "baseline/random"
+    ],
+    "batch": 8192,
+    "seed": 42021,
+    "rounds": 4,
+    "calls": 1,
+    "sims": 256,
+    "explore": false,
+    "trace": false,
+    "device": "NVIDIA GeForce RTX 4090",
+    "jax": "0.6.2"
+  },
+  "results": {
+    "baseline": {
+      "action_changes": 0,
+      "visit_changes": 0,
+      "mean_tv": 0.0,
+      "full": 8192,
+      "total_delta": 0.0,
+      "seconds": [
+        10.539341729832813,
+        10.52927553281188,
+        10.600992487045005,
+        2.7433006879873574
+      ],
+      "positions_per_second": 777.6495151890834,
+      "speedup": 1.0
+    },
+    "baseline/compact": {
+      "action_changes": 0,
+      "visit_changes": 0,
+      "mean_tv": 0.0,
+      "full": 8192,
+      "total_delta": 0.0,
+      "seconds": [
+        10.577544317115098,
+        10.56456515705213,
+        10.542897025123239,
+        2.731913306983188
+      ],
+      "positions_per_second": 776.2183752168845,
+      "speedup": 1.000413952051769
+    },
+    "baseline/line_lut": {
+      "action_changes": 0,
+      "visit_changes": 0,
+      "mean_tv": 0.0,
+      "full": 8192,
+      "total_delta": 0.0,
+      "seconds": [
+        10.563304445007816,
+        10.556540017016232,
+        2.9617889430373907,
+        2.168444833951071
+      ],
+      "positions_per_second": 1211.98411789019,
+      "speedup": 1.131416016894488
+    },
+    "baseline/adaptive": {
+      "action_changes": 155,
+      "visit_changes": 6144,
+      "mean_tv": 0.0223236083984375,
+      "full": 2048,
+      "total_delta": 59473744.0,
+      "seconds": [
+        7.727986864047125,
+        7.667736955918372,
+        1.728076129220426,
+        0.494720027083531
+      ],
+      "positions_per_second": 1743.755420796344,
+      "speedup": 3.4591750034925743
+    },
+    "baseline/random": {
+      "action_changes": 292,
+      "visit_changes": 6144,
+      "mean_tv": 0.019550800323486328,
+      "full": 2048,
+      "total_delta": 59473744.0,
+      "seconds": [
+        8.71219404716976,
+        8.754479373805225,
+        1.0738185800146312,
+        0.5099485048558563
+      ],
+      "positions_per_second": 1674.2263293721057,
+      "speedup": 3.2946435801380947
+    }
+  }
+}

@@ -1,0 +1,838 @@
+{
+  "settings": {
+    "folder": "gen-0040",
+    "mode": "decisions",
+    "variants": [],
+    "batch": 8192,
+    "seed": 42021,
+    "rounds": 5,
+    "calls": 1,
+    "sims": 256,
+    "explore": false,
+    "trace": false,
+    "device": "NVIDIA GeForce RTX 4090",
+    "jax": "0.6.2"
+  },
+  "results": [
+    {
+      "generation": 40,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 455,
+        "independent_flips": 459,
+        "tv": 0.03801536560058594,
+        "independent_tv": 0.03917551040649414
+      },
+      "64": {
+        "flips": 387,
+        "independent_flips": 426,
+        "tv": 0.025806903839111328,
+        "independent_tv": 0.02792835235595703
+      },
+      "128": {
+        "flips": 282,
+        "independent_flips": 359,
+        "tv": 0.01567983627319336,
+        "independent_tv": 0.0208282470703125
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 281,
+        "tv": 0.0,
+        "independent_tv": 0.016562938690185547
+      },
+      "random": {
+        "flips": 292,
+        "independent_flips": 383,
+        "tv": 0.019550800323486328,
+        "independent_tv": 0.025124073028564453
+      },
+      "adaptive": {
+        "flips": 155,
+        "independent_flips": 326,
+        "tv": 0.0223236083984375,
+        "independent_tv": 0.025990009307861328
+      }
+    },
+    {
+      "generation": 40,
+      "group": "opening",
+      "positions": 1242,
+      "32": {
+        "flips": 30,
+        "independent_flips": 36,
+        "tv": 0.015700483694672585,
+        "independent_tv": 0.015870319679379463
+      },
+      "64": {
+        "flips": 25,
+        "independent_flips": 35,
+        "tv": 0.009095712564885616,
+        "independent_tv": 0.009369338862597942
+      },
+      "128": {
+        "flips": 21,
+        "independent_flips": 31,
+        "tv": 0.004802611656486988,
+        "independent_tv": 0.005318413022905588
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 16,
+        "tv": 0.0,
+        "independent_tv": 0.002233041450381279
+      },
+      "random": {
+        "flips": 20,
+        "independent_flips": 32,
+        "tv": 0.006740011274814606,
+        "independent_tv": 0.007579760625958443
+      },
+      "adaptive": {
+        "flips": 1,
+        "independent_flips": 17,
+        "tv": 0.0034061744809150696,
+        "independent_tv": 0.004453502595424652
+      }
+    },
+    {
+      "generation": 40,
+      "group": "1536+",
+      "positions": 4801,
+      "32": {
+        "flips": 348,
+        "independent_flips": 346,
+        "tv": 0.05158023536205292,
+        "independent_tv": 0.05338975787162781
+      },
+      "64": {
+        "flips": 291,
+        "independent_flips": 316,
+        "tv": 0.03600242733955383,
+        "independent_tv": 0.039359476417303085
+      },
+      "128": {
+        "flips": 208,
+        "independent_flips": 267,
+        "tv": 0.02219182811677456,
+        "independent_tv": 0.030195532366633415
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 217,
+        "tv": 0.0,
+        "independent_tv": 0.024905292317271233
+      },
+      "random": {
+        "flips": 218,
+        "independent_flips": 281,
+        "tv": 0.027155801653862,
+        "independent_tv": 0.03575752303004265
+      },
+      "adaptive": {
+        "flips": 150,
+        "independent_flips": 259,
+        "tv": 0.0329936146736145,
+        "independent_tv": 0.038197606801986694
+      }
+    },
+    {
+      "generation": 40,
+      "group": "6144+",
+      "positions": 906,
+      "32": {
+        "flips": 108,
+        "independent_flips": 110,
+        "tv": 0.08330746740102768,
+        "independent_tv": 0.0871749073266983
+      },
+      "64": {
+        "flips": 79,
+        "independent_flips": 90,
+        "tv": 0.05953366309404373,
+        "independent_tv": 0.06467732787132263
+      },
+      "128": {
+        "flips": 55,
+        "independent_flips": 83,
+        "tv": 0.03583747148513794,
+        "independent_tv": 0.04988876357674599
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 68,
+        "tv": 0.0,
+        "independent_tv": 0.040261104702949524
+      },
+      "random": {
+        "flips": 61,
+        "independent_flips": 78,
+        "tv": 0.04486582428216934,
+        "independent_tv": 0.05896454304456711
+      },
+      "adaptive": {
+        "flips": 61,
+        "independent_flips": 80,
+        "tv": 0.05641211196780205,
+        "independent_tv": 0.06318984180688858
+      }
+    },
+    {
+      "generation": 39,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 487,
+        "independent_flips": 513,
+        "tv": 0.044417381286621094,
+        "independent_tv": 0.04593467712402344
+      },
+      "64": {
+        "flips": 423,
+        "independent_flips": 469,
+        "tv": 0.030955791473388672,
+        "independent_tv": 0.03366899490356445
+      },
+      "128": {
+        "flips": 308,
+        "independent_flips": 384,
+        "tv": 0.019005298614501953,
+        "independent_tv": 0.024900436401367188
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 336,
+        "tv": 0.0,
+        "independent_tv": 0.019223690032958984
+      },
+      "random": {
+        "flips": 310,
+        "independent_flips": 428,
+        "tv": 0.02324962615966797,
+        "independent_tv": 0.03023386001586914
+      },
+      "adaptive": {
+        "flips": 160,
+        "independent_flips": 382,
+        "tv": 0.026738643646240234,
+        "independent_tv": 0.03151893615722656
+      }
+    },
+    {
+      "generation": 39,
+      "group": "opening",
+      "positions": 1105,
+      "32": {
+        "flips": 23,
+        "independent_flips": 20,
+        "tv": 0.015483597293496132,
+        "independent_tv": 0.015596719458699226
+      },
+      "64": {
+        "flips": 25,
+        "independent_flips": 22,
+        "tv": 0.008890695869922638,
+        "independent_tv": 0.009215922094881535
+      },
+      "128": {
+        "flips": 26,
+        "independent_flips": 27,
+        "tv": 0.00455316761508584,
+        "independent_tv": 0.00519654992967844
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 13,
+        "tv": 0.0,
+        "independent_tv": 0.0023932410404086113
+      },
+      "random": {
+        "flips": 18,
+        "independent_flips": 17,
+        "tv": 0.0065115951001644135,
+        "independent_tv": 0.00749787874519825
+      },
+      "adaptive": {
+        "flips": 0,
+        "independent_flips": 13,
+        "tv": 0.0026866516564041376,
+        "independent_tv": 0.003998161759227514
+      }
+    },
+    {
+      "generation": 39,
+      "group": "1536+",
+      "positions": 5269,
+      "32": {
+        "flips": 392,
+        "independent_flips": 426,
+        "tv": 0.0578153170645237,
+        "independent_tv": 0.06006832420825958
+      },
+      "64": {
+        "flips": 329,
+        "independent_flips": 385,
+        "tv": 0.04115166515111923,
+        "independent_tv": 0.0450008288025856
+      },
+      "128": {
+        "flips": 227,
+        "independent_flips": 304,
+        "tv": 0.025545941665768623,
+        "independent_tv": 0.033933740109205246
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 280,
+        "tv": 0.0,
+        "independent_tv": 0.02676326222717762
+      },
+      "random": {
+        "flips": 234,
+        "independent_flips": 353,
+        "tv": 0.030919350683689117,
+        "independent_tv": 0.04070314019918442
+      },
+      "adaptive": {
+        "flips": 154,
+        "independent_flips": 325,
+        "tv": 0.0372009351849556,
+        "independent_tv": 0.04350623860955238
+      }
+    },
+    {
+      "generation": 39,
+      "group": "6144+",
+      "positions": 1432,
+      "32": {
+        "flips": 158,
+        "independent_flips": 176,
+        "tv": 0.08633303642272949,
+        "independent_tv": 0.08995286375284195
+      },
+      "64": {
+        "flips": 121,
+        "independent_flips": 148,
+        "tv": 0.06350656598806381,
+        "independent_tv": 0.06968510150909424
+      },
+      "128": {
+        "flips": 88,
+        "independent_flips": 124,
+        "tv": 0.03996814042329788,
+        "independent_tv": 0.05340269207954407
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 119,
+        "tv": 0.0,
+        "independent_tv": 0.04309422895312309
+      },
+      "random": {
+        "flips": 89,
+        "independent_flips": 148,
+        "tv": 0.048080701380968094,
+        "independent_tv": 0.06419125199317932
+      },
+      "adaptive": {
+        "flips": 81,
+        "independent_flips": 141,
+        "tv": 0.059573039412498474,
+        "independent_tv": 0.06840302050113678
+      }
+    },
+    {
+      "generation": 38,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 474,
+        "independent_flips": 519,
+        "tv": 0.04327583312988281,
+        "independent_tv": 0.04503774642944336
+      },
+      "64": {
+        "flips": 411,
+        "independent_flips": 457,
+        "tv": 0.029590606689453125,
+        "independent_tv": 0.03270530700683594
+      },
+      "128": {
+        "flips": 284,
+        "independent_flips": 382,
+        "tv": 0.018218040466308594,
+        "independent_tv": 0.024163246154785156
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 286,
+        "tv": 0.0,
+        "independent_tv": 0.01890850067138672
+      },
+      "random": {
+        "flips": 314,
+        "independent_flips": 425,
+        "tv": 0.022186756134033203,
+        "independent_tv": 0.029283523559570312
+      },
+      "adaptive": {
+        "flips": 149,
+        "independent_flips": 363,
+        "tv": 0.02535104751586914,
+        "independent_tv": 0.030771255493164062
+      }
+    },
+    {
+      "generation": 38,
+      "group": "opening",
+      "positions": 1058,
+      "32": {
+        "flips": 23,
+        "independent_flips": 24,
+        "tv": 0.01635603792965412,
+        "independent_tv": 0.016404034569859505
+      },
+      "64": {
+        "flips": 24,
+        "independent_flips": 27,
+        "tv": 0.009329956024885178,
+        "independent_tv": 0.00952194631099701
+      },
+      "128": {
+        "flips": 16,
+        "independent_flips": 19,
+        "tv": 0.004917887505143881,
+        "independent_tv": 0.0054532429203391075
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 9,
+        "tv": 0.0,
+        "independent_tv": 0.002636164892464876
+      },
+      "random": {
+        "flips": 18,
+        "independent_flips": 23,
+        "tv": 0.007037157192826271,
+        "independent_tv": 0.007794039323925972
+      },
+      "adaptive": {
+        "flips": 1,
+        "independent_flips": 10,
+        "tv": 0.0031456758733838797,
+        "independent_tv": 0.004437913652509451
+      }
+    },
+    {
+      "generation": 38,
+      "group": "1536+",
+      "positions": 5418,
+      "32": {
+        "flips": 394,
+        "independent_flips": 439,
+        "tv": 0.05554906651377678,
+        "independent_tv": 0.05813376605510712
+      },
+      "64": {
+        "flips": 337,
+        "independent_flips": 380,
+        "tv": 0.038667403161525726,
+        "independent_tv": 0.043076176196336746
+      },
+      "128": {
+        "flips": 229,
+        "independent_flips": 319,
+        "tv": 0.023965975269675255,
+        "independent_tv": 0.03240067884325981
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 242,
+        "tv": 0.0,
+        "independent_tv": 0.02586791105568409
+      },
+      "random": {
+        "flips": 259,
+        "independent_flips": 357,
+        "tv": 0.029051022604107857,
+        "independent_tv": 0.038849812000989914
+      },
+      "adaptive": {
+        "flips": 147,
+        "independent_flips": 319,
+        "tv": 0.034708522260189056,
+        "independent_tv": 0.041866376996040344
+      }
+    },
+    {
+      "generation": 38,
+      "group": "6144+",
+      "positions": 1518,
+      "32": {
+        "flips": 152,
+        "independent_flips": 160,
+        "tv": 0.0782691016793251,
+        "independent_tv": 0.08277235925197601
+      },
+      "64": {
+        "flips": 127,
+        "independent_flips": 139,
+        "tv": 0.0547080859541893,
+        "independent_tv": 0.06183609366416931
+      },
+      "128": {
+        "flips": 86,
+        "independent_flips": 114,
+        "tv": 0.034173253923654556,
+        "independent_tv": 0.04694962501525879
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 92,
+        "tv": 0.0,
+        "independent_tv": 0.03808979690074921
+      },
+      "random": {
+        "flips": 99,
+        "independent_flips": 129,
+        "tv": 0.041347578167915344,
+        "independent_tv": 0.05636528506875038
+      },
+      "adaptive": {
+        "flips": 75,
+        "independent_flips": 123,
+        "tv": 0.049916625022888184,
+        "independent_tv": 0.06013772264122963
+      }
+    },
+    {
+      "generation": 37,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 437,
+        "independent_flips": 472,
+        "tv": 0.0380101203918457,
+        "independent_tv": 0.038904666900634766
+      },
+      "64": {
+        "flips": 377,
+        "independent_flips": 429,
+        "tv": 0.026052474975585938,
+        "independent_tv": 0.02802419662475586
+      },
+      "128": {
+        "flips": 250,
+        "independent_flips": 331,
+        "tv": 0.016005516052246094,
+        "independent_tv": 0.020667076110839844
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 271,
+        "tv": 0.0,
+        "independent_tv": 0.015797138214111328
+      },
+      "random": {
+        "flips": 300,
+        "independent_flips": 403,
+        "tv": 0.019810199737548828,
+        "independent_tv": 0.025104045867919922
+      },
+      "adaptive": {
+        "flips": 146,
+        "independent_flips": 322,
+        "tv": 0.02247476577758789,
+        "independent_tv": 0.0261383056640625
+      }
+    },
+    {
+      "generation": 37,
+      "group": "opening",
+      "positions": 1395,
+      "32": {
+        "flips": 24,
+        "independent_flips": 24,
+        "tv": 0.01587701588869095,
+        "independent_tv": 0.01600862480700016
+      },
+      "64": {
+        "flips": 25,
+        "independent_flips": 27,
+        "tv": 0.00903897825628519,
+        "independent_tv": 0.009229390881955624
+      },
+      "128": {
+        "flips": 20,
+        "independent_flips": 20,
+        "tv": 0.004998319782316685,
+        "independent_tv": 0.005477150436490774
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 12,
+        "tv": 0.0,
+        "independent_tv": 0.0025649641174823046
+      },
+      "random": {
+        "flips": 20,
+        "independent_flips": 22,
+        "tv": 0.0066280243918299675,
+        "independent_tv": 0.007524081505835056
+      },
+      "adaptive": {
+        "flips": 1,
+        "independent_flips": 11,
+        "tv": 0.0035506272688508034,
+        "independent_tv": 0.00465669808909297
+      }
+    },
+    {
+      "generation": 37,
+      "group": "1536+",
+      "positions": 4581,
+      "32": {
+        "flips": 335,
+        "independent_flips": 365,
+        "tv": 0.052427828311920166,
+        "independent_tv": 0.053743552416563034
+      },
+      "64": {
+        "flips": 284,
+        "independent_flips": 327,
+        "tv": 0.03697933629155159,
+        "independent_tv": 0.039986833930015564
+      },
+      "128": {
+        "flips": 184,
+        "independent_flips": 260,
+        "tv": 0.02291734889149666,
+        "independent_tv": 0.0302165187895298
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 224,
+        "tv": 0.0,
+        "independent_tv": 0.023924395442008972
+      },
+      "random": {
+        "flips": 231,
+        "independent_flips": 315,
+        "tv": 0.02835591323673725,
+        "independent_tv": 0.03629375994205475
+      },
+      "adaptive": {
+        "flips": 138,
+        "independent_flips": 269,
+        "tv": 0.033806413412094116,
+        "independent_tv": 0.03891924396157265
+      }
+    },
+    {
+      "generation": 37,
+      "group": "6144+",
+      "positions": 640,
+      "32": {
+        "flips": 71,
+        "independent_flips": 82,
+        "tv": 0.08808593451976776,
+        "independent_tv": 0.09454345703125
+      },
+      "64": {
+        "flips": 58,
+        "independent_flips": 71,
+        "tv": 0.06532593071460724,
+        "independent_tv": 0.07384033501148224
+      },
+      "128": {
+        "flips": 38,
+        "independent_flips": 57,
+        "tv": 0.04042358323931694,
+        "independent_tv": 0.05706176906824112
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 56,
+        "tv": 0.0,
+        "independent_tv": 0.04777221754193306
+      },
+      "random": {
+        "flips": 50,
+        "independent_flips": 71,
+        "tv": 0.04949951171875,
+        "independent_tv": 0.06788940727710724
+      },
+      "adaptive": {
+        "flips": 41,
+        "independent_flips": 66,
+        "tv": 0.06208496168255806,
+        "independent_tv": 0.07252196967601776
+      }
+    },
+    {
+      "generation": 36,
+      "group": "all",
+      "positions": 8192,
+      "32": {
+        "flips": 462,
+        "independent_flips": 497,
+        "tv": 0.041243553161621094,
+        "independent_tv": 0.043062686920166016
+      },
+      "64": {
+        "flips": 364,
+        "independent_flips": 423,
+        "tv": 0.028297901153564453,
+        "independent_tv": 0.031205177307128906
+      },
+      "128": {
+        "flips": 266,
+        "independent_flips": 383,
+        "tv": 0.017439842224121094,
+        "independent_tv": 0.023521900177001953
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 327,
+        "tv": 0.0,
+        "independent_tv": 0.01871490478515625
+      },
+      "random": {
+        "flips": 259,
+        "independent_flips": 401,
+        "tv": 0.021169662475585938,
+        "independent_tv": 0.028383731842041016
+      },
+      "adaptive": {
+        "flips": 131,
+        "independent_flips": 350,
+        "tv": 0.024370193481445312,
+        "independent_tv": 0.029269695281982422
+      }
+    },
+    {
+      "generation": 36,
+      "group": "opening",
+      "positions": 1229,
+      "32": {
+        "flips": 21,
+        "independent_flips": 18,
+        "tv": 0.01679464988410473,
+        "independent_tv": 0.017535217106342316
+      },
+      "64": {
+        "flips": 25,
+        "independent_flips": 22,
+        "tv": 0.009528834372758865,
+        "independent_tv": 0.010358395986258984
+      },
+      "128": {
+        "flips": 23,
+        "independent_flips": 28,
+        "tv": 0.004897909704595804,
+        "independent_tv": 0.006181982345879078
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 17,
+        "tv": 0.0,
+        "independent_tv": 0.00329599785618484
+      },
+      "random": {
+        "flips": 16,
+        "independent_flips": 21,
+        "tv": 0.007335740607231855,
+        "independent_tv": 0.008753305301070213
+      },
+      "adaptive": {
+        "flips": 1,
+        "independent_flips": 18,
+        "tv": 0.0035407342948019505,
+        "independent_tv": 0.005641654599457979
+      }
+    },
+    {
+      "generation": 36,
+      "group": "1536+",
+      "positions": 4956,
+      "32": {
+        "flips": 373,
+        "independent_flips": 402,
+        "tv": 0.054845135658979416,
+        "independent_tv": 0.057625070214271545
+      },
+      "64": {
+        "flips": 282,
+        "independent_flips": 339,
+        "tv": 0.03857539966702461,
+        "independent_tv": 0.04301052540540695
+      },
+      "128": {
+        "flips": 200,
+        "independent_flips": 295,
+        "tv": 0.024044403806328773,
+        "independent_tv": 0.03317080810666084
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 276,
+        "tv": 0.0,
+        "independent_tv": 0.02719241753220558
+      },
+      "random": {
+        "flips": 200,
+        "independent_flips": 330,
+        "tv": 0.02890908718109131,
+        "independent_tv": 0.03954802080988884
+      },
+      "adaptive": {
+        "flips": 122,
+        "independent_flips": 293,
+        "tv": 0.03498048335313797,
+        "independent_tv": 0.041739966720342636
+      }
+    },
+    {
+      "generation": 36,
+      "group": "6144+",
+      "positions": 1308,
+      "32": {
+        "flips": 139,
+        "independent_flips": 153,
+        "tv": 0.08097405731678009,
+        "independent_tv": 0.08654972165822983
+      },
+      "64": {
+        "flips": 101,
+        "independent_flips": 128,
+        "tv": 0.05718116834759712,
+        "independent_tv": 0.06524751335382462
+      },
+      "128": {
+        "flips": 68,
+        "independent_flips": 109,
+        "tv": 0.03489941731095314,
+        "independent_tv": 0.05161745101213455
+      },
+      "256": {
+        "flips": 0,
+        "independent_flips": 103,
+        "tv": 0.0,
+        "independent_tv": 0.04339879751205444
+      },
+      "random": {
+        "flips": 67,
+        "independent_flips": 124,
+        "tv": 0.04258349910378456,
+        "independent_tv": 0.06036171689629555
+      },
+      "adaptive": {
+        "flips": 62,
+        "independent_flips": 106,
+        "tv": 0.05254324525594711,
+        "independent_tv": 0.06367067992687225
+      }
+    }
+  ]
+}
