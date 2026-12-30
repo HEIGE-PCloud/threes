@@ -245,6 +245,14 @@
       "label": "Replay sampling"
     },
     {
+      "id": "37", "kind": "arch", "file": "aux-replication/screen.json", "live": "live.json",
+      "process": "arch:results/aux-replication", "waiting": "queued", "study": "aux-replication",
+      "title": "Does dropping all eight extra targets help again on a second seed?",
+      "question": "Will the gain for three passes in experiment 34 repeat, and does it extend to six passes?",
+      "method": "Repeat at quarter score weight using experiment 19’s initialization and batches. Compare 96k updates with and without extra losses at the same depth. Use the archived controls from experiment 25 on 1,024 paired deals independent of experiment 34. The main test is three passes at 256 simulations. Also check six passes and greedy play.",
+      "label": "Auxiliary loss replication"
+    },
+    {
       "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",
       "waiting": "held", "study": "pilot",
       "title": "Can swipe lines improve through their own self-play?",

@@ -24,6 +24,57 @@ def batch():
 
 
 class AuxiliaryTest(unittest.TestCase):
+    def test_replication_pairs_by_depth_and_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            a = SimpleNamespace(
+                root=root,
+                output=root / "aux-replication",
+                seed=11416,
+                game_seed=754000000,
+                games=4,
+                study="aux-replication",
+            )
+
+            def panel(depth, sims):
+                return np.array(
+                    [
+                        [a.game_seed + i, 100, 1000 * depth + sims + i, 11]
+                        for i in range(a.games)
+                    ]
+                )
+
+            controls = {
+                (depth, sims): (panel(depth, sims), float(depth))
+                for depth in (3, 6)
+                for sims in (0, 256)
+            }
+
+            def train(s, bounds, arms):
+                self.assertEqual(
+                    [(n, d) for _, n, d in arms.values()], [(0, 3), (0, 6)]
+                )
+                return {"none3": (3, 3.0), "none6": (6, 6.0)}, None
+
+            def play(model, sims, count, report, seed, tree):
+                self.assertEqual((seed, count), (a.game_seed, a.games))
+                return panel(model, sims) + np.array([0, 0, 10 * model, 0])
+
+            with (
+                patch.object(study, "depth_controls", return_value=({}, controls)),
+                patch.object(study, "train", train),
+                patch.object(study.ev, "play", play),
+            ):
+                study.replicate(a)
+            r = json.loads((a.output / "screen.json").read_text())["results"]
+            self.assertEqual(len(r), 8)
+            for depth, sims in controls:
+                self.assertEqual(
+                    r[f"none{depth}-{sims}"]["vs_control"], [10 * depth] * 3
+                )
+            live = json.loads((a.output / "live.json").read_text())
+            self.assertEqual((live["done"], live["total"]), (16, 16))
+
     def test_unchanged_kept_gradients(self):
         rows = jnp.asarray(batch())
         w = line_model.initialize(17)

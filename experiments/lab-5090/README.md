@@ -209,6 +209,8 @@ Experiment 34 isolates the extra labels for the quarter-weight model. Compare al
 
 The model without extras beat the full model on 51.9% of deals and the median paired difference was +1,449. A few large scores influence the mean, but capping each score at 531,441 still left a +14,542 difference. On 435 deals only the model without extras reached 6,144, versus 372 for the full model. Both had six games under 200 moves. Search still used the same discounted score gain for both.
 
+Experiment 37 checks the exploratory result with a different seed (11416) and 1,024 deals disjoint from 34. Reuse 25’s archived greedy and 256-simulation games at 96k updates for three and six passes. Train one new quarter model per depth with the same initial state, batch sequence and optimizer schedule as 19, removing all eight auxiliary losses. The primary comparison is the paired mean score change at three passes with 256 simulations. Compare within each depth. Six passes is a transfer check and greedy play helps separate policy from search gains. The seed and deals change together between experiments. Both use the same recorded Transformer games.
+
 ### Depth and throughput
 
 Experiment 19 uses quarter weight on the same 20 generations to compare two, three and six passes between rows and columns. Keep the input and head widths fixed. Compare 96k updates and also compare with the first whole 1k checkpoint at or above the three-pass model's 48k training time. At similar time the learning rates can differ because the schedule follows update count. Use 4,096 new deals with no search and compare the actual timing differences. The matched initialization seed does not imply identical weights at different depths.

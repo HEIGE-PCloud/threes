@@ -166,6 +166,7 @@ def main():
             "play-budget",
             "visit-budget",
             "auxiliary",
+            "aux-replication",
         ),
         default="architecture",
     )
@@ -187,6 +188,10 @@ def main():
         from . import line_auxiliary
 
         line_auxiliary.run(a)
+    elif a.study == "aux-replication":
+        from . import line_auxiliary
+
+        line_auxiliary.replicate(a)
     elif a.study in (
         "tile-weights",
         "tile-confirm",

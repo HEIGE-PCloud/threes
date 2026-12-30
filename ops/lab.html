@@ -223,9 +223,10 @@ function results(job){
    rows.map(([,v])=>[false,fmt(v.passes),fmt(v.lanes),fmt(v.positions_per_second),ratio(v.relative_rate),
     v.rate_range.map(x=>ratio(x)).join(" – "),fmt(v.action_changes)+" / "+fmt(job.report.settings.positions)]));
  }
- if(job.study==="auxiliary"){
-  return table(["Extra targets","Sims","Mean score","vs all eight · 95% CI","vs no survival · 95% CI","Median","Under 200 moves","6,144+","Wins / games","Train time"],
-   rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),fmt(v.mean_score),interval(v.vs_control),interval(v.vs_tiles),fmt(v.median_score),
+ if(["auxiliary","aux-replication"].includes(job.study)){
+  const survival=job.study==="auxiliary";
+  return table(["Extra targets","Sims","Mean score","vs all eight · 95% CI",...(survival?["vs no survival · 95% CI"]:[]),"Median","Under 200 moves","6,144+","Wins / games","Train time"],
+   rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),fmt(v.mean_score),interval(v.vs_control),...(survival?[interval(v.vs_tiles)]:[]),fmt(v.median_score),
     ratio(v.early/v.games),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),fmt(v.train_seconds,1)+" s"]));
  }
  if(["tile-weights","tile-confirm","tile-control","play-budget","visit-budget","update-grid","recency"].includes(job.study)){
