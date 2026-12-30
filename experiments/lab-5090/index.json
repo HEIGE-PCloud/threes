@@ -1,6 +1,14 @@
 {
   "jobs": [
     {
+      "id": "08", "kind": "arch", "file": "longer/screen.json", "live": "live.json",
+      "process": "arch:results/longer", "waiting": "queued",
+      "title": "Do swipe lines still lead after 96k updates?",
+      "question": "Can the Transformer catch up once both models have had four times as many training updates?",
+      "method": "A third seed with 4,096 fresh deals. Start both models from scratch on the same Gen 41–43 replay, evaluate at 24k, 48k and 96k, and compare near the Transformer’s 48k training time. No search. This measures longer offline learning.",
+      "label": "Longer training"
+    },
+    {
       "id": "05", "kind": "fit", "file": "repeat/screen.json", "live": "live.json",
       "process": "fit:results/repeat", "waiting": "queued",
       "title": "Does prior correction survive a second training seed?",
@@ -12,6 +20,7 @@
     },
     {
       "id": "06", "kind": "arch", "file": "architecture/screen.json", "live": "live.json",
+      "timing": "budget.json",
       "process": "arch:results/architecture", "waiting": "queued",
       "title": "Can a network learn the board through swipe lines?",
       "question": "How much do the rules of the board help compared with a Transformer or two common language-model changes?",

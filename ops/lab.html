@@ -203,7 +203,7 @@ function atTime(rows){
  if(!control)return "";
  const values=[control,...tests];
  const peak=Math.max(...values.map(([,v])=>v.mean_score));
- return '<p class="subtitle">Similar training time · first 1k checkpoint at or above '+fmt(control[1].train_seconds,1)+' s</p>'+
+ return '<p class="subtitle">Similar training time · target '+fmt(control[1].train_seconds,1)+' s · includes final checkpoints up to 5% under budget</p>'+
  table(["Architecture","Train time","Mean score","vs control · 95% CI","Updates","Updates / s"],values.map(([n,v])=>{
   const [model,count]=n.split("-");
   return [v.mean_score===peak,label(model),fmt(v.train_seconds,1)+" s",gauge(v.mean_score,peak,fmt(v.mean_score)),interval(v.vs_time),fmt(+count),fmt(+count/v.train_seconds)];
@@ -257,7 +257,7 @@ function brief(){
  if(key===lastFindings)return;
  lastFindings=key;
  $("brief").hidden=!items.length;
- $("evidence").textContent="Based on "+items.reduce((n,x)=>n+x.ids.length,0)+" completed experiments";
+ $("evidence").textContent=items.reduce((n,x)=>n+(x.interim?0:x.ids.length),0)+" completed experiments"+(items.some(x=>x.interim)?" · 1 interim result":"");
  $("findings").innerHTML=items.map(x=>'<div class="finding"><strong>'+esc(x.title)+'</strong><p>'+esc(x.text)+'</p><div class="refs">'+x.ids.map(id=>'<button data-ref="'+esc(id)+'" aria-label="Open experiment '+esc(id)+'">#'+esc(id)+'</button>').join("")+'</div></div>').join("");
 }
 $("findings").onclick=e=>{

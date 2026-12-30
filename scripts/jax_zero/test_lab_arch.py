@@ -9,6 +9,12 @@ from .test_line_model import examples
 
 
 class LabArchitectureTest(unittest.TestCase):
+    def test_final_checkpoint_just_inside_budget(self):
+        self.assertTrue(lab_arch.reaches_budget(28.7, 29.2, True))
+        self.assertFalse(lab_arch.reaches_budget(28.7, 29.2, False))
+        self.assertFalse(lab_arch.reaches_budget(23, 29.2, True))
+        self.assertTrue(lab_arch.reaches_budget(30, 29.2, False))
+
     def test_scratch_models(self):
         rows = jnp.array(examples()[:2, :26])
         for name in lab_arch.MODELS:
@@ -17,7 +23,7 @@ class LabArchitectureTest(unittest.TestCase):
                     7, v1_eval.NAME if name == "standard" else name
                 )
                 self.assertLess(
-                    abs(sum(v.size for v in jax.tree.leaves(w)) / 268125 - 1), 0.02
+                    abs(sum(v.size for v in jax.tree.leaves(w)) / 268126 - 1), 0.02
                 )
                 logits, aux = network.forward(attention.mixed(w), rows)
                 self.assertEqual(logits.shape, (2, 4))

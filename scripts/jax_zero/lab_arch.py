@@ -14,6 +14,12 @@ from . import efficiency_trial, scale_trial, v1_eval, v1_metrics
 MODELS = ("standard", "lines", "gated", "rms", "both")
 
 
+def reaches_budget(seconds, budget, final):
+    # The fastest models can exhaust all updates just short of the control
+    # time. Keep the final measurement when it is within 5% on the low side.
+    return seconds >= budget or (final and seconds >= 0.95 * budget)
+
+
 def fit(a):
     a.output.mkdir(parents=True)
     started = time.time()
@@ -61,7 +67,7 @@ def fit(a):
         progress("Compiling training step", base, method=name)
         weights = trial.init(v1_eval.NAME if name == "standard" else name, a.seed)
         params = sum(w.size for w in jax.tree.leaves(weights))
-        if abs(params / 268125 - 1) > 0.02:
+        if abs(params / 268126 - 1) > 0.02:
             raise ValueError(f"{name}: parameter budget exceeded")
         state = scale_trial.initial(weights)
         start = time.monotonic()
@@ -78,7 +84,11 @@ def fit(a):
                 raise FloatingPointError(name)
             # Take the first whole 1k checkpoint reaching the control's
             # midpoint time in addition to all equal-update checkpoints.
-            matched = not at_time and i > 0 and sec >= control_time
+            matched = (
+                not at_time
+                and i > 0
+                and reaches_budget(sec, control_time, step == max(a.steps))
+            )
             if matched:
                 at_time = True
             evaluate = step in a.steps or matched

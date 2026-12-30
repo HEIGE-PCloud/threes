@@ -81,6 +81,33 @@ def overview(jobs):
             covered.update(ids)
             findings.append({"title": title, "text": text, "ids": ids})
 
+    for job in jobs:
+        if job.get("kind") != "arch" or job.get("state") != "running":
+            continue
+        report = job.get("report", {})
+        rows = report.get("results", {})
+        common = [
+            s
+            for s in report.get("settings", {}).get("steps", [])
+            if f"lines-{s}" in rows and f"standard-{s}" in rows
+        ]
+        if common:
+            step = max(common)
+            line = rows[f"lines-{step}"]
+            base = rows[f"standard-{step}"]
+            findings.append(
+                {
+                    "title": "Swipe lines · interim",
+                    "text": (
+                        f"From scratch at {step:,} updates, swipe lines averaged "
+                        f"{line['mean_score']:,.0f} in {line['train_seconds']:.1f} s versus "
+                        f"{base['mean_score']:,.0f} in {base['train_seconds']:.1f} s for the Transformer. "
+                        f"One seed, {line['games']:,} paired deals. Timing excludes compilation and evaluation."
+                    ),
+                    "ids": [job["id"]],
+                    "interim": True,
+                }
+            )
     if "04" in complete:
         add(
             "Better moves without search",

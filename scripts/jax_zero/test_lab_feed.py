@@ -74,3 +74,23 @@ class LabFeedTest(unittest.TestCase):
         live.write_text('{"phase":"Completed"}')
         (self.root / "search.json").write_text('{"results":[]}')
         self.assertEqual(states(), ["complete", "pending", "complete", "manual"])
+
+    def test_supplement_is_merged_without_touching_trainer(self):
+        job = {
+            "id": "06",
+            "kind": "arch",
+            "file": "screen.json",
+            "timing": "timing.json",
+            "conclusion": "evaluated",
+        }
+        (self.root / "index.json").write_text(json.dumps({"jobs": [job]}))
+        trainer = self.root / "screen.json"
+        initial = {"results": {"lines-24000": {"mean_score": 200}}}
+        trainer.write_text(json.dumps(initial))
+        pair = {"vs_time": [40, 30, 50]}
+        (self.root / "timing.json").write_text(json.dumps({"lines-24000": pair}))
+        result = lab_feed.snapshot(self.root, set(), 1)["jobs"][0]
+        self.assertEqual(
+            result["report"]["results"]["lines-24000"]["vs_time"], pair["vs_time"]
+        )
+        self.assertEqual(json.loads(trainer.read_text()), initial)

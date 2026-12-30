@@ -94,3 +94,23 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(msg["ids"], ["06", "07"])
         self.assertEqual(msg["text"].count("Swipe lines"), 1)
         self.assertIn("none", msg["text"])
+
+    def test_preview_pairs_equal_updates(self):
+        row = {"mean_score": 100, "train_seconds": 7, "games": 100}
+        job = {
+            "id": "06",
+            "kind": "arch",
+            "state": "running",
+            "report": {
+                "settings": {"steps": [6000, 12000]},
+                "results": {
+                    "standard-6000": row,
+                    "lines-6000": row,
+                    "standard-12000": row,
+                },
+            },
+        }
+        preview = lab_analysis.overview([job])[0]
+        self.assertTrue(preview["interim"])
+        self.assertIn("6,000 updates", preview["text"])
+        self.assertNotIn("12,000 updates", preview["text"])

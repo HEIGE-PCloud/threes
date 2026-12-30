@@ -13,6 +13,32 @@ def contrast(delta):
     return [avg, float(avg - radius), float(avg + radius)]
 
 
+def timing(root):
+    """Match already saved checkpoints that finish just below the time target."""
+    report = json.loads((root / "screen.json").read_text())
+    settings = report["settings"]
+    steps = settings["steps"]
+    midpoint = steps[len(steps) // 2]
+    baseline = f"standard-{midpoint}"
+    seconds = report["results"][baseline]["train_seconds"]
+    pairs = {}
+    for arm in settings["models"][1:]:
+        tag = f"{arm}-{max(steps)}"
+        row = report["results"].get(tag)
+        if row and 0.95 * seconds <= row["train_seconds"] < seconds:
+            a, b = (
+                np.load(root / f"{key}.npy", allow_pickle=False)
+                for key in (tag, baseline)
+            )
+            np.testing.assert_array_equal(a[:, 0], b[:, 0])
+            pairs[tag] = {
+                "time_control_step": midpoint,
+                "time_control_seconds": seconds,
+                "vs_time": contrast(a[:, 2] - b[:, 2]),
+            }
+    return pairs
+
+
 def compute(root):
     def load(name):
         return np.load(root / f"{name}.npy", allow_pickle=False)
@@ -49,5 +75,11 @@ def compute(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("repeat", type=Path)
-    print(json.dumps(compute(parser.parse_args().repeat), indent=2, allow_nan=False))
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--timing", action="store_true")
+    args = parser.parse_args()
+    print(
+        json.dumps(
+            (timing if args.timing else compute)(args.folder), indent=2, allow_nan=False
+        )
+    )

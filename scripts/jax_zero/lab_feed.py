@@ -48,6 +48,13 @@ def snapshot(root, running, now):
         entry = dict(item)
         path = root / item["file"]
         report = read(path)
+        # Supplemental comparisons use saved games, so the trainer can keep
+        # writing its own report while we add a paired timing comparison.
+        if item.get("timing") and report:
+            for name, pair in read(path.parent / item["timing"]).items():
+                row = report["results"].get(name)
+                if row and "vs_time" not in row:
+                    row.update(pair)
         live = read(path.parent / item["live"]) if "live" in item else {}
         active = item.get("process", str(path)) in running
         record = read(root / f"job-{item.get('id')}.json")

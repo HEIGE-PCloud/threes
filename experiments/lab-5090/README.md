@@ -19,7 +19,7 @@ Paired intervals use the mean of per-game score differences ± 1.96 sample stand
 
 ## Queue and decision criteria
 
-[05–07](queue.json) run in order. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
+[05–08](queue.json) run in order. The first repeats the correction with a different sampling seed at 12k and 48k updates. The next two fit five architectures from scratch on identical minibatches per seed. They compare mean score on 4,096 paired games at 6k, 12k and 24k updates, plus the first 1k checkpoint reaching the control's 12k training time. If a model finishes all updates short of the target, include the last checkpoint when it is within 5% of the time budget. Times count synchronized training after a discarded warmup, excluding evaluation and compilation. A faster arm can do more updates. Check the actual timing gap and both seeds.
 
 | Architecture | Parameters | Rationale |
 | --- | ---: | --- |
@@ -30,6 +30,20 @@ Paired intervals use the mean of per-game score differences ± 1.96 sample stand
 | Both changes | 264,350 | Test interaction of gating and normalization |
 
 The line network reads four cells in swipe order. Reversing or rotating the board just permutes the shared views. It has no simulated moves or handcrafted merge rules. The aim is to use [symmetry and weight sharing](https://proceedings.mlr.press/v48/cohenc16.html) to learn from fewer examples. The architecture comparison measures early learning. A win here still needs longer training and evaluation with search.
+
+### Interim architecture finding
+
+The [first paired comparison](swipe-lines-06.json) showed an early lead for swipe lines. Both policies started from scratch on frozen replay. These are the first two arms of a five-model screen.
+
+| Updates | Transformer mean | Swipe lines mean | Transformer time | Swipe lines time |
+| ---: | ---: | ---: | ---: | ---: |
+| 6,000 | 1,043 | 4,399 | 14.6 s | 7.2 s |
+| 12,000 | 1,467 | 14,936 | 29.2 s | 14.3 s |
+| 24,000 | 4,394 | 27,508 | 58.6 s | 28.7 s |
+
+The 24k swipe-line model finished just under the Transformer's 12k budget. We added the 5% tolerance after observing this speed, using the original saved per-game arrays with `python -m scripts.jax_zero.lab_contrasts results/architecture --timing`. At equal updates the 24k paired difference was +23,114 points (95% interval +22,370 to +23,858). The near-time comparison was +26,042 points (+25,307 to +26,777). These intervals only cover randomness across the 4,096 evaluation deals.
+
+Experiment 07 checks a second initialization. Experiment 08 compares the two models on a third seed through 96k updates, with the timing comparison anchored to the Transformer's 48k checkpoint. No change to online training follows automatically.
 
 Promising follow-ups in order of the uncertainty they resolve:
 
