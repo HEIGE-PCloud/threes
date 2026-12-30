@@ -1,0 +1,377 @@
+{
+  "settings": {
+    "study": "tile-control",
+    "seed": 11414,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "panels": [
+      {
+        "games": 1024,
+        "game_seed": 752000000,
+        "simulations": 32
+      },
+      {
+        "games": 2048,
+        "game_seed": 753000000,
+        "simulations": 256
+      }
+    ]
+  },
+  "results": {
+    "score-32": {
+      "games": 1024,
+      "mean_score": 132364.458984375,
+      "median_score": 86718.0,
+      "max_score": 1596819,
+      "mean_moves": 883.3017578125,
+      "positions": 904501,
+      "reached": [
+        777,
+        329,
+        40,
+        1
+      ],
+      "wins": 1,
+      "early": 6,
+      "percentiles": [
+        27477.9,
+        61956.75,
+        204290.25,
+        262911.3
+      ],
+      "histogram": [
+        23,
+        63,
+        161,
+        444,
+        56,
+        237,
+        39,
+        1
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        5,
+        33,
+        207,
+        448,
+        289,
+        39,
+        1
+      ],
+      "label": "Quarter \u00b7 score",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "simulations": 32
+    },
+    "swap-32": {
+      "games": 1024,
+      "mean_score": 179058.580078125,
+      "median_score": 186225.0,
+      "max_score": 790557,
+      "mean_moves": 1021.8935546875,
+      "positions": 1046419,
+      "reached": [
+        904,
+        539,
+        72,
+        0
+      ],
+      "wins": 0,
+      "early": 0,
+      "percentiles": [
+        30516.0,
+        81983.25,
+        246820.5,
+        267843.60000000003
+      ],
+      "histogram": [
+        17,
+        29,
+        74,
+        351,
+        98,
+        383,
+        72,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        24,
+        95,
+        365,
+        467,
+        72,
+        0
+      ],
+      "label": "Quarter \u00b7 milestones",
+      "vs_control": [
+        46694.12109375,
+        34802.3910478757,
+        58585.8511396243
+      ],
+      "simulations": 32
+    },
+    "multi-32": {
+      "games": 1024,
+      "mean_score": 177568.6083984375,
+      "median_score": 181467.0,
+      "max_score": 800052,
+      "mean_moves": 1015.4228515625,
+      "positions": 1039793,
+      "reached": [
+        907,
+        547,
+        68,
+        0
+      ],
+      "wins": 0,
+      "early": 3,
+      "percentiles": [
+        30496.800000000003,
+        82059.0,
+        243736.5,
+        265670.1
+      ],
+      "histogram": [
+        9,
+        31,
+        77,
+        345,
+        141,
+        352,
+        68,
+        1
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        3,
+        14,
+        99,
+        360,
+        479,
+        68,
+        0
+      ],
+      "label": "Multi \u00b7 milestones",
+      "vs_control": [
+        45204.1494140625,
+        32881.48811922277,
+        57526.81070890223
+      ],
+      "simulations": 32,
+      "vs_swap": [
+        -1489.9716796875,
+        -13155.833550388626,
+        10175.890191013626
+      ]
+    },
+    "score-256": {
+      "games": 2048,
+      "mean_score": 301055.88720703125,
+      "median_score": 246349.5,
+      "max_score": 1623582,
+      "mean_moves": 1242.1416015625,
+      "positions": 2543906,
+      "reached": [
+        1874,
+        1384,
+        515,
+        16
+      ],
+      "wins": 16,
+      "early": 6,
+      "percentiles": [
+        66002.4,
+        88683.0,
+        536311.5,
+        718461.9
+      ],
+      "histogram": [
+        22,
+        37,
+        115,
+        479,
+        98,
+        782,
+        492,
+        23
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        3,
+        1,
+        30,
+        139,
+        490,
+        869,
+        499,
+        16
+      ],
+      "label": "Quarter \u00b7 score",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "simulations": 256
+    },
+    "swap-256": {
+      "games": 2048,
+      "mean_score": 370654.77099609375,
+      "median_score": 265098.0,
+      "max_score": 1614849,
+      "mean_moves": 1380.68701171875,
+      "positions": 2827647,
+      "reached": [
+        1998,
+        1741,
+        752,
+        23
+      ],
+      "wins": 23,
+      "early": 1,
+      "percentiles": [
+        88101.0,
+        207203.25,
+        580612.5,
+        674044.4999999998
+      ],
+      "histogram": [
+        5,
+        12,
+        32,
+        249,
+        119,
+        878,
+        720,
+        33
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        6,
+        43,
+        257,
+        989,
+        729,
+        23
+      ],
+      "label": "Quarter \u00b7 milestones",
+      "vs_control": [
+        69598.8837890625,
+        53929.09309517468,
+        85268.67448295031
+      ],
+      "simulations": 256
+    },
+    "multi-256": {
+      "games": 2048,
+      "mean_score": 277996.85302734375,
+      "median_score": 208696.5,
+      "max_score": 1618521,
+      "mean_moves": 1219.41650390625,
+      "positions": 2497365,
+      "reached": [
+        1967,
+        1639,
+        399,
+        5
+      ],
+      "wins": 5,
+      "early": 4,
+      "percentiles": [
+        83516.4,
+        179933.25,
+        265803.75,
+        617258.1
+      ],
+      "histogram": [
+        6,
+        27,
+        48,
+        310,
+        441,
+        814,
+        390,
+        12
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        4,
+        6,
+        70,
+        328,
+        1240,
+        394,
+        5
+      ],
+      "label": "Multi \u00b7 milestones",
+      "vs_control": [
+        -23059.0341796875,
+        -37505.721190658194,
+        -8612.347168716804
+      ],
+      "simulations": 256,
+      "vs_swap": [
+        -92657.91796875,
+        -107005.6087509456,
+        -78310.2271865544
+      ]
+    }
+  },
+  "short_answer": "Yes. Mean score rose 23.1%.",
+  "conclusion": "At 256 simulations, switching just quarter\u2019s search objective changed the mean by +69,599 points (95% interval +53,929 to +85,269).",
+  "note": "With milestone search fixed, removing score supervision changed the mean by -92,658 points (95% interval -107,006 to -78,310). Original deals and results from 23 and 24. Only the crossed combination is new."
+}

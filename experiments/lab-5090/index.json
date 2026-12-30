@@ -203,6 +203,9 @@
       "id": "28", "kind": "arch", "file": "tile-confirm/screen.json", "live": "live.json",
       "process": "arch:results/tile-confirm", "waiting": "queued", "study": "tile-confirm",
       "title": "Do equal milestone weights beat doubling at 256 simulations?",
+      "tldr": "Unclear. Equal weights led by 4.9% on fresh deals.",
+      "conclusion": "At 256 simulations, equal weights averaged 284,694 versus 271,438 for doubling. The paired gain of 13,256 had a 95% interval of −3,399 to +29,911. The median rose from 206,873 to 224,760 and 213 games reached 6,144 versus 183. Each won once.",
+      "note": "The two settings used the same frozen multi-task checkpoint on 1,024 new deals. Both panels favored equal weights, but the first selected it from four alternatives. The comparison does not establish which weights work best with score supervision.",
       "question": "Will the leading alternative from experiment 27 beat the default on independent deals?",
       "method": "Freeze the choice using the 32-simulation screen. Evaluate that challenger and the default on 1,024 new paired deals with the same model at 256 simulations.",
       "label": "Weight confirmation"
@@ -211,6 +214,10 @@
       "id": "29", "kind": "arch", "file": "tile-control/screen.json", "live": "live.json",
       "process": "arch:results/tile-control", "waiting": "queued", "study": "tile-control",
       "title": "Does milestone search help a model trained to predict scores?",
+      "tldr": "Yes. Mean score rose 23% at full search and 35% at the smaller budget.",
+      "followup": {"question":"Should we remove score supervision when searching for milestones?", "answer":"No. That lowered mean score by 25% at full search."},
+      "conclusion": "At 256 simulations, changing only the search objective for the quarter model raised the mean from 301,056 to 370,655 (+69,599, paired 95% interval +53,929 to +85,269). Its median rose from 246,350 to 265,098. Reaching 6,144 went from 515 to 752 games, with 23 wins versus 16.",
+      "note": "Under the same milestone objective, removing score supervision reduced the mean by 92,658 (−107,006 to −78,310). This result requires trained tile predictions. Experiment 34 removed them under score search. One training seed on recorded Transformer games. Fixed search budgets, with longer games for quarter plus milestones.",
       "question": "How much of the gain comes from changing search, and how much from removing the score loss?",
       "method": "Search with the quarter model’s existing milestone predictions. Compare with the original score search and the score-free milestone model on the exact deals from 23 and 24. Run only the missing combination at 32 and 256 simulations.",
       "label": "Training and search"

@@ -273,6 +273,20 @@ Use paired mean game score to choose configurations. Also report median, the rat
 
 The paired intervals measure variability over the sampled deals for fixed models. Screening multiple alternatives can overstate the winning margin. Check point estimates alongside uncertainty and elapsed training or search time. Neither a similar mean nor a high action agreement establishes equivalence. Experiment 32 uses identical board samples, search keys and training batches. Its teacher provides moves on recorded positions. The students do not generate their own data.
 
+[28, equal weights](experiment-28.json) compared the selected challenger on 1,024 independent deals at 256 simulations. Equal weights led by 4.9% (284,694 versus 271,438, paired difference +13,256, 95% interval −3,399 to +29,911). Median was 224,760 versus 206,873. The counts reaching 6,144 were 213 and 183. Both won once. The direction repeated but uncertainty remains, and this model had no score supervision.
+
+[29, training and search](experiment-29.json) isolates the search objective by reusing the exact control arrays from 23 and 24. All three configurations use three passes. The same quarter checkpoint can guide search with either score or milestone predictions. The latter uses doubling weights on the four highest tiles. The decision metric remains mean game score.
+
+| Training and search | Mean at 32 | Mean at 256 | Median at 256 | 6,144+ at 256 | Wins at 256 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quarter, score | 132,364 | 301,056 | 246,350 | 515 | 16 |
+| Quarter, milestones | 179,059 | 370,655 | 265,098 | 752 | 23 |
+| Multi-task, milestones | 177,569 | 277,997 | 208,697 | 399 | 5 |
+
+Changing only search improved the quarter mean by 35.3% at 32 simulations (+46,694, +34,802 to +58,586) and 23.1% at 256 (+69,599, +53,929 to +85,269). With milestone search fixed, dropping score supervision changed the mean by −1,490 at 32 (−13,156 to +10,176) and −92,658 at 256 (−107,006 to −78,310). Quarter with milestones used 11% more moves per game than quarter with score at 256, so total search work also increased. All intervals measure paired deal variation on a single training seed.
+
+Retain trained milestone heads when evaluating this configuration. The auxiliary-free models in 34 and 37 can only use score search. Changing supervision and the search objective together would obscure which change helped. Thresholds, model depth and performance after fresh self-play remain open.
+
 **Experiment 33 is held for review.** The dashboard lists a proposed ten-generation online pilot separately from the executable queue. The worker has no pilot command. Wait for the user's review and explicit approval before starting self-play. The proposal measures mean score without search each generation, fixed-checkpoint performance at 256 simulations at generations 0, 5 and 10, the benefit of search and improvement per GPU hour. The pilot configuration depends on the offline results.
 
 ## Running the lab
@@ -289,6 +303,8 @@ python -m scripts.jax_zero.distill_trial confirm results/targets --models visits
 Run `python -m scripts.jax_zero.lab_queue` once, or use [the Supervisor program](threes-lab.conf) for sessions independent of SSH. The queue takes a process lock, checks for active experiments and executes a single child at a time. It skips already completed jobs and preserves incomplete output for inspection. Review `results/worker.log` and `results/job-ID.log` for failures. Use a new output directory and ID for a retry. To add an experiment, publish the registry first, then atomically replace the plan. Start the worker if it already exited. Queue completion does not stop a rental.
 
 ## Read-only dashboard
+
+The training archive link serves the optional self-contained `transformer-archive.html` in the Mac dashboard directory. It contains the retired run's aggregate charts and requires no connection to the retired GPU host. The service rejects symlinks and arbitrary file paths.
 
 Each TLDR row pairs a question with a short answer. Use the registry's `tldr` field to give a direct verdict and relative change, or say when the comparison is too close to tell. For a second independent question, use `followup` with a question and answer. Keep raw scores, intervals and methodology in the linked experiment. The dashboard shows the latest five answers first.
 

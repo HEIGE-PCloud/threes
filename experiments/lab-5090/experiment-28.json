@@ -1,0 +1,148 @@
+{
+  "settings": {
+    "study": "tile-confirm",
+    "seed": 11414,
+    "games": 1024,
+    "game_seed": 757000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "simulations": 256,
+    "arms": [
+      "base",
+      "equal"
+    ],
+    "weights": {
+      "base": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "equal": [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "results": {
+    "base": {
+      "games": 1024,
+      "mean_score": 271438.0869140625,
+      "median_score": 206872.5,
+      "max_score": 1603182,
+      "mean_moves": 1216.2216796875,
+      "positions": 1245411,
+      "reached": [
+        997,
+        849,
+        183,
+        1
+      ],
+      "wins": 1,
+      "early": 1,
+      "percentiles": [
+        88420.8,
+        180719.25,
+        265728.75,
+        613295.4
+      ],
+      "histogram": [
+        2,
+        10,
+        15,
+        139,
+        251,
+        424,
+        179,
+        4
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        4,
+        22,
+        148,
+        666,
+        182,
+        1
+      ],
+      "label": "Default",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "simulations": 256
+    },
+    "equal": {
+      "games": 1024,
+      "mean_score": 284694.4541015625,
+      "median_score": 224760.0,
+      "max_score": 1617231,
+      "mean_moves": 1241.0107421875,
+      "positions": 1270795,
+      "reached": [
+        988,
+        863,
+        213,
+        1
+      ],
+      "wins": 1,
+      "early": 4,
+      "percentiles": [
+        86440.2,
+        182691.0,
+        266799.0,
+        613464.0
+      ],
+      "histogram": [
+        5,
+        11,
+        20,
+        118,
+        205,
+        452,
+        210,
+        3
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        1,
+        2,
+        30,
+        125,
+        650,
+        212,
+        1
+      ],
+      "label": "Equal",
+      "vs_control": [
+        13256.3671875,
+        -3398.7239936783008,
+        29911.4583686783
+      ],
+      "simulations": 256
+    }
+  },
+  "short_answer": "No clear difference in mean score.",
+  "conclusion": "Equal versus default at 256 simulations changed mean score by +13,256 points (95% interval -3,399 to +29,911).",
+  "note": "The alternative was selected using only the 32-simulation panel. One frozen model. No further training."
+}
