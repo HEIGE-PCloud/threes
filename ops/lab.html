@@ -212,6 +212,11 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="balance"){
+  return table(["Training data · score weight","Updates","Score loss · train","Held out","Gap","Policy gap","Score / other gradients","Cosine","Opposed"],
+   rows.map(([,v])=>[false,esc(v.label),fmt(v.step),fmt(v.train.gain+0.5*v.train.final,4),fmt(v.held.gain+0.5*v.held.final,4),fmt(v.score_gap,4),
+    fmt(v.gap.policy,4),fmt(v.weighted_ratio,2)+"×",fmt(v.cosine,3),ratio(v.opposed)]));
+ }
  if(job.study==="window"||job.study==="rotation"){
   const peak=Math.max(...rows.map(([,v])=>v.mean_score)),rot=job.study==="rotation";
   return table(["Replay",rot?"Extra updates":"Updates","Mean score","vs control · 95% CI",rot?"vs start":"Games","3,072+","Policy loss","Gain loss","Train time"],

@@ -79,6 +79,8 @@ Experiments 12 and 13 require the saved training and holdout games from Gen 25â€
 
 These are recorded Transformer games. Improvements on this sequence show adaptation to changing data. Only self-play by the new model can test whether its own searches produce increasingly useful training targets.
 
+Experiment 14 runs between 12 and 13. On the saved averaged weights from 10 and 12, compare equal samples of 65,536 training and 65,536 held-out positions from the same generations. Report the difference in discounted gain plus half the final score loss, always using the original coefficients for measurement. A larger gap as training continues is evidence of poorer generalization. Compare the two components of the shared gradient on 32 training minibatches. The score component uses the actual training weight. The other component includes policy and auxiliary terms. A high ratio indicates large relative gradients. A negative cosine indicates opposing directions. Neither statistic reflects Adam preconditioning or establishes causation.
+
 ## Running the lab
 
 The worker expects a private Linux workspace with the repository's Python modules, JAX CUDA 0.6.2 and NumPy, an isolated virtual environment, and verified snapshots under `data/gen-0040` through `data/gen-0043`. Copy [index.json](index.json) to `results/index.json`. The following commands reproduce the first four experiments in a fresh workspace.

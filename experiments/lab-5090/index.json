@@ -9,6 +9,14 @@
       "label": "Replay size"
     },
     {
+      "id": "14", "kind": "arch", "file": "balance/screen.json", "live": "live.json",
+      "process": "arch:results/balance", "waiting": "queued", "study": "balance",
+      "title": "Why does quarter weight help?",
+      "question": "Does the model memorize scores, and do score predictions dominate or oppose the other training signals?",
+      "method": "At 24k, 48k and 96k updates, measure how much worse the same model predicts held-out games than training games. For the shared layers, compare weighted score gradients to policy plus auxiliary gradients on 32 matched minibatches per checkpoint. Negative cosine means the two directions oppose each other.",
+      "label": "Loss diagnostics"
+    },
+    {
       "id": "13", "kind": "arch", "file": "rotation/screen.json", "live": "live.json",
       "process": "arch:results/rotation", "waiting": "queued", "study": "rotation",
       "title": "Will four rounds of fresh games keep improving the policy?",

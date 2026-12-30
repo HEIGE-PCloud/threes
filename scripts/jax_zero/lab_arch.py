@@ -139,7 +139,7 @@ def main():
     p.add_argument("output", type=Path)
     p.add_argument(
         "--study",
-        choices=("architecture", "policy-search", "window", "rotation"),
+        choices=("architecture", "policy-search", "window", "rotation", "balance"),
         default="architecture",
     )
     p.add_argument("--models", choices=MODELS, nargs="+", default=list(MODELS))
@@ -160,6 +160,10 @@ def main():
         from . import line_search_trial
 
         line_search_trial.run(a)
+    elif a.study == "balance":
+        from . import line_balance
+
+        line_balance.run(a)
     else:
         from . import line_replay_trial
 
