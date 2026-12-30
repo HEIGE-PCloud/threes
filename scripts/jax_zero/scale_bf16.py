@@ -24,18 +24,41 @@ def train(a):
         if meta["train_rows"] != len(inputs[0]) or meta["heldout_rows"] != held:
             raise ValueError("unexpected replay")
         out = a.output / run
+        if a.resume and (out / "trial.json").exists():
+            existing = json.loads((out / "trial.json").read_text())
+            if (
+                existing.get("compute") == "bf16"
+                and existing["seed"] == seed
+                and existing["parent_sha256"] == meta["parent_sha256"]
+                and all(
+                    (out / f"{k}-{suffix}").is_file()
+                    for k in a.models
+                    for suffix in (
+                        "48000.npz",
+                        "state-48000.npz",
+                        "search.json",
+                        "eval.json",
+                        "games.csv",
+                    )
+                )
+            ):
+                print("keeping completed fit", seed, flush=True)
+                continue
         out.mkdir(parents=True, exist_ok=False)
+        meta["params"] = {k: meta["params"][k] for k in a.models}
         (out / "trial.json").write_text(
             json.dumps({**meta, "compute": "bf16", "evaluate": "fp32"}, indent=2)
         )
         for name, parent in zip(ext.MODELS, (a.hybrid, a.transformer), strict=True):
+            if name not in a.models:
+                continue
             state, sha = ext.resume(parent / run, name, seed, 24000)
             if sha != meta["parent_sha256"][name]:
                 raise ValueError("parent mismatch")
             scale.fit(out, name, seed, inputs, state=state, until=48000, bf16=True)
         ev.evaluate(
             argparse.Namespace(
-                source=a.source, run=out, models=ext.MODELS, tasks=["policy", "search"]
+                source=a.source, run=out, models=a.models, tasks=["policy", "search"]
             )
         )
 
@@ -88,7 +111,7 @@ def compare(w, p, excess, measure):
 
 def inference(a):
     p, excess = ev.audit_data(a.source)
-    for name in ext.MODELS:
+    for name in a.models:
         for seed in (401, 402, 403):
             run = f"run{seed}"
             w = trial.load(a.reference / "96000" / run / f"{name}-96000.npz", name)
@@ -114,6 +137,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("source", "hybrid", "transformer", "reference", "output"):
         parser.add_argument(field, type=Path)
+    parser.add_argument("--models", nargs="+", choices=ext.MODELS, default=ext.MODELS)
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
