@@ -35,7 +35,7 @@ class Plan:
     direct: int = 0
 
     def __post_init__(self):
-        if self.mode not in ("margin", "random", "drift", "learned"):
+        if self.mode not in ("margin", "random", "drift", "learned", "policy"):
             raise ValueError("unknown selector")
         if self.deep_divisor not in (8, 32):
             raise ValueError("invalid deep quota")
@@ -128,11 +128,18 @@ def features(before, now, boards):
     ).astype(jnp.float32)
 
 
-def select(before, now, boards, keys, count, mode, coef=()):
+def select(before, now, boards, keys, count, mode, coef=(), *, prior=None):
     """Break ties using per-game keys. Avoid forced moves and immediate wins."""
     tie = jax.vmap(lambda k: random.uniform(random.fold_in(k, 0x40000000)))(keys)
     if mode == "random":
         priority = tie
+    elif mode == "policy":
+        # Use the model's original legal-move prior. Exploration noise is
+        # deliberately added to PUCT, never to this confidence measurement.
+        if prior is None:
+            raise ValueError("policy routing requires the clean root prior")
+        prob, _ = lax.top_k(prior, 2)
+        priority = prob[:, 1] - prob[:, 0] + tie * 1e-7
     elif mode == "margin":
         votes, _ = lax.top_k(now.visits, 2)
         priority = tie - (votes[:, 0] - votes[:, 1])
@@ -156,6 +163,7 @@ def run(weights, states, keys, base, gamma, explore, plan):
         raise ValueError("staged search requires a positive even base")
     mid, deep = plan.sizes(len(keys))
     obs, root = search.evaluate(weights, states)
+    prior = root.prior
     root, tree = search.initialize(root, keys, base, explore)
 
     def probe(t, start):
@@ -174,7 +182,10 @@ def run(weights, states, keys, base, gamma, explore, plan):
     if plan.direct:
         stages = ((base, plan.direct * base, mid, plan.first),)
     for start, stop, keep, coef in stages:
-        ids = select(before, now, states.board, keys, keep, plan.mode, coef)
+        ids = select(
+            before, now, states.board, keys, keep, plan.mode, coef, prior=prior
+        )
+        prior = prior[ids]
         lanes = lanes[ids]
         obs, root, states, keys, before = jax.tree.map(
             lambda x, ids=ids: x[ids], (obs, root, states, keys, now)

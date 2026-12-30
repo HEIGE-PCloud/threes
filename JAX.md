@@ -192,6 +192,15 @@ means are 320, 384 and 448. The original two-stage predictor is named
 `"learned"` in both reports. Search time depends on the batch sizes and
 tree depths as well as these mean simulation counts.
 
+Two single-extension rules need no predictor weights or report. Use
+`line_actor.prepare(root, variant="policy768")` for the smallest top-two gap
+in the current model's legal move probabilities before root noise. Use
+`variant="drift768"` to extrapolate the visit gap from the latest 128
+simulations. Both continue the selected quarter from 256 to 768 and reuse
+the same tree, exploration noise and keys. A forced action or immediate
+win is deprioritized. The quota is fixed even if a batch has fewer than
+2,048 contested positions.
+
 This is the collection API only. The Transformer command and zero-search
 validation keep their original behavior. No online job is launched by the
 experiment or the configuration step.

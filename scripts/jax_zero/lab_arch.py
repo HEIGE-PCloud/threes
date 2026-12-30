@@ -156,6 +156,8 @@ def main():
             "actor-batch",
             "deep-routing",
             "routing-time",
+            "routing-student",
+            "routing-play",
             "recency",
             "outcomes",
             "outcome-screen",
@@ -222,6 +224,10 @@ def main():
         from . import line_adaptive
 
         line_adaptive.run(a)
+    elif a.study in ("routing-student", "routing-play"):
+        from . import line_routing_trial
+
+        line_routing_trial.run(a)
     elif a.study == "actor-batch":
         from . import line_batch
 

@@ -51,6 +51,8 @@ class TrainingSearchTest(unittest.TestCase):
             (ts.Plan(), False),
             (ts.Plan("learned", coef, coef, 32), True),
             (ts.Plan("learned", coef, direct=3), True),
+            (ts.Plan("policy", direct=3), True),
+            (ts.Plan("drift", direct=3), True),
         ]:
             budgets = plan.settings(32, 8)["budgets"]
 
@@ -80,6 +82,17 @@ class TrainingSearchTest(unittest.TestCase):
             np.testing.assert_array_equal(
                 np.rint(np.asarray(result.policy) * counts[:, None]), result.visits
             )
+
+    def test_policy_uses_clean_confidence_and_skips_forced_moves(self):
+        keys = random.split(random.key(83), 3)
+        visits = jnp.array([[256, 0, 0, 0], [128, 128, 0, 0], [225, 31, 0, 0]])
+        now = search.Result(None, visits / 256, jnp.zeros(3, "i"), visits, None)
+        prior = jnp.array([[0.5, 0.5, 0, 0], [0.9, 0.1, 0, 0], [0.51, 0.49, 0, 0]])
+        ids = ts.select(None, now, None, keys, 1, "policy", prior=prior)
+        np.testing.assert_array_equal(ids, [2])
+        np.testing.assert_array_equal(
+            ts.select(None, now, None, keys, 1, "margin"), [1]
+        )
 
     @patch.object(search.network, "predict", predict)
     def test_only_compacted_prefixes_grow(self):

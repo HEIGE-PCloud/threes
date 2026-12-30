@@ -283,11 +283,27 @@
       "label": "Adaptive search cost"
     },
     {
+      "id": "40", "kind": "arch", "file": "routing-student/screen.json", "live": "live.json",
+      "process": "arch:results/routing-student", "waiting": "queued", "study": "routing-student",
+      "title": "Do students learn more from adaptive visits than fixed 512?",
+      "question": "Can the network’s own uncertainty or a closing vote gap replace the trained selector?",
+      "method": "One frozen Quarter teacher, 1,048,576 Gen 45–48 positions and the same exploration keys. Continue 25% of boards from 256 to 768 using the learned rule, vote drift or the network’s clean policy gap. Include fixed 512 and 256. Compare students without search at 1k and 4k policy updates on 4,096 new paired deals. The main result is mean score at 4k. Check imitation on separate Gen 41–44 games.",
+      "label": "Learning from adaptive visits"
+    },
+    {
+      "id": "41", "kind": "arch", "file": "routing-play/screen.json", "live": "live.json",
+      "process": "arch:results/routing-play", "waiting": "queued", "study": "routing-play",
+      "title": "Does the learned extension score higher than fixed 512 in full games?",
+      "question": "How does the network’s own confidence compare with a trained selector and vote drift in play?",
+      "method": "Play 1,024 new paired deals per arm with the same frozen Quarter model and milestone search. Compare fixed 512 and 256 to extending 25% of boards from 256 to 768 using learned disagreement, vote drift or the clean policy gap. No exploration or training. Allocation depends on the other active boards.",
+      "label": "Adaptive gameplay"
+    },
+    {
       "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",
       "waiting": "held", "study": "pilot",
       "title": "Can swipe lines improve through their own self-play?",
       "question": "Held for your review after the offline experiments. This pilot cannot start automatically.",
-      "method": "Proposed 10-generation pilot. Compare fixed checkpoints at the start, halfway and end with 256 simulations. Track mean score without search every generation, search improvement and gain per GPU hour. Choose the configuration after reviewing the offline results.",
+      "method": "Proposed 10-generation pilot held for review. Three-pass BF16 Quarter, 96k initialization on Gen 49–68, milestone search at fixed 256, 8,192 live games, 2,048 training completions and 48k updates per cycle at an initial 0.000128. Track mean score without search every generation and check frozen models at 0, 5 and 10 with 256 simulations. Review the adaptive tests before choosing the final search budget.",
       "label": "Online pilot"
     },
     {

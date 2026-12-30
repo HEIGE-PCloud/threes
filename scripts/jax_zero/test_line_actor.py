@@ -51,6 +51,14 @@ class LineActorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             line_actor.model({})
 
+    def test_no_predictor_or_report_needed_for_native_rules(self):
+        for mode in ("policy", "drift"):
+            root = self.root / mode
+            root.mkdir()
+            pinned = line_actor.prepare(root, variant=mode + "768")
+            self.assertEqual(pinned, training_search.Plan(mode, direct=3))
+            self.assertEqual(line_actor.prepare(root), pinned)
+
     def test_actor_restarts_exactly(self):
         plan = line_actor.prepare(self.root, report=self.report, variant="net")
         w = line_actor.model(line_model.initialize(157))

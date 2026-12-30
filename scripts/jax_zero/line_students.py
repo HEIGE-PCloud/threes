@@ -249,15 +249,15 @@ def grid(s):
     )
 
 
-def positions(a, held, panels):
+def positions(a, held, panels, first=45):
     """Equal stratified samples of disjoint training or holdout games."""
     if panels % 4:
         raise ValueError("need four strata")
     rng = np.random.default_rng(a.seed + int(held))
     snapshots = []
-    for gen in range(45, 49):
+    for gen in range(first, first + 4):
         path = a.root / f"gen-{gen:04d}"
-        if not held:
+        if not held or first != 45:
             distill_trial.verified(path, ["replay.zst", "episodes.npy"])
         rows, turns = efficiency.replay(path, held=held)
         idx = rng.choice(len(rows), panels * PANEL // 4, replace=False)
@@ -268,20 +268,23 @@ def positions(a, held, panels):
     return rows[order], turns[order]
 
 
-def kernels(held):
+def kernels(held, *, arms=None, reference=256):
     """Run actual trees. BF16 reductions can change after lane compaction."""
-    budgets = {"held": ("held", 256, "baseline")} if held else prep.BUDGETS
+    budgets = (
+        {"held": ("held", reference, "baseline")} if held else (arms or prep.BUDGETS)
+    )
     return {
         k: jax.jit(efficiency.policy(tree, sims, not held))
         for k, (_, sims, tree) in budgets.items()
     }
 
 
-def relabel(s, teacher, held):
+def relabel(s, teacher, held, *, arms=None, reference=256, first=45):
     count = HELD_PANELS if held else TRAIN_PANELS
-    rows, turns = positions(s.a, held, count)
-    methods = kernels(held)
+    rows, turns = positions(s.a, held, count, first)
+    methods = kernels(held, arms=arms, reference=reference)
     result = {}
+    costs = {k: [] for k in methods}
     for block in range(count):
         start = block * PANEL
         sl = slice(start, start + PANEL)
@@ -289,9 +292,19 @@ def relabel(s, teacher, held):
         keys = jax.random.split(
             jax.random.key(s.a.seed + 10000 + block + int(held) * TRAIN_PANELS), PANEL
         )
-        for k, kernel in methods.items():
-            out, _ = kernel(teacher, states, keys)
+        order = list(methods)
+        if arms:
+            # Time warmed end-to-end labeling, including fetching the policy.
+            # Rotate the first arm to avoid always favoring the same one.
+            offset = block % len(order)
+            order = order[offset:] + order[:offset]
+            jax.block_until_ready((states, keys))
+        for k in order:
+            begin = time.perf_counter()
+            out, _ = methods[k](teacher, states, keys)
             p = np.asarray(out.policy)
+            if arms and block:
+                costs[k].append(time.perf_counter() - begin)
             if (
                 not np.isfinite(p).all()
                 or not np.allclose(p.sum(1), 1.0)
@@ -307,6 +320,10 @@ def relabel(s, teacher, held):
             (TRAIN_PANELS + HELD_PANELS) * PANEL,
             "boards",
         )
+    if arms and count > 1:
+        s.settings["label_seconds_per_panel"] = {
+            k: float(np.median(times)) for k, times in costs.items()
+        }
     return rows, result
 
 

@@ -29,7 +29,9 @@ def prepare(root, *, report=None, variant=None):
         if settings(tree) != config:
             raise ValueError("incompatible self-play settings")
         return tree
-    if variant == "base" and report is None:
+    if variant in ("policy768", "drift768") and report is None:
+        tree = training_search.Plan(variant.removesuffix("768"), direct=3)
+    elif variant == "base" and report is None:
         tree = "baseline"
     else:
         if not report or not variant:
