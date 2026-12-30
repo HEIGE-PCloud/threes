@@ -1,5 +1,7 @@
 """Discounted score CNNs with OHWI kernels. The 67k model matches MLX."""
 
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import jax
@@ -80,7 +82,22 @@ def save(path, weights, gamma):
     tmp.replace(path)
 
 
+@partial(
+    jax.tree_util.register_dataclass, data_fields=["weights"], meta_fields=["variant"]
+)
+@dataclass(frozen=True)
+class Inference:
+    """Opt-in, static implementation choice. Never saved in a checkpoint."""
+
+    weights: dict
+    variant: str
+
+
 def forward(w, x):
+    if isinstance(w, Inference):
+        from . import fast_inference
+
+        return fast_inference.forward(w.weights, x, w.variant)
     if isinstance(w, dict) and "blocks" in w:
         from . import attention
 
