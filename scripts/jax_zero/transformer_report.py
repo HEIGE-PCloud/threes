@@ -145,7 +145,7 @@ def compare(tests, baseline):
 
 def plot(rows, best, path):
     from matplotlib import pyplot as plt
-    from matplotlib.ticker import StrMethodFormatter
+    from matplotlib.ticker import MaxNLocator, StrMethodFormatter
 
     confirmed = "confirm_mean" in rows[0]
     sizes = (
@@ -206,6 +206,7 @@ def plot(rows, best, path):
                     ax.plot(x, line, color=color, alpha=0.3, lw=1.3, marker=".", ms=6)
             ax.plot(x, y.mean(0), color=color, lw=2.5, marker="o", ms=6)
             ax.set_xticks(x, [f"{n}k" if n else "0" for n in x])
+            ax.yaxis.set_major_locator(MaxNLocator(nbins=6))
             ax.yaxis.set_major_formatter(
                 StrMethodFormatter("{x:,.0f}" if row == 0 else "{x:.4f}")
             )
