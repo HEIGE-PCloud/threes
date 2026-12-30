@@ -13,7 +13,7 @@ class ScaleTest(unittest.TestCase):
         counts = [
             sum(w.size for w in jax.tree.leaves(trial.init(k, 1))) for k in scale.MODELS
         ]
-        self.assertEqual(counts, [134156, 268201, 268126])
+        self.assertEqual(counts, [134156, 268201, 268126, 268126])
 
     def test_schedule(self):
         rates = np.asarray(scale.rate(jnp.arange(1, 24001)))

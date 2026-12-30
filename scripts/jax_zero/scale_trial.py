@@ -1,4 +1,4 @@
-"""Compare two CNN sizes and a hybrid from scratch on frozen replay."""
+"""Compare two CNN sizes and attention models from scratch on frozen replay."""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ from jax import lax, random
 from . import architecture_eval, budget, learn
 from . import architecture_trial as trial
 
-MODELS = ("cnn-134k", "cnn-268k", "hybrid-268k")
+MODELS = ("cnn-134k", "cnn-268k", "hybrid-268k", "transformer-268k")
 BATCH = 2048
 STEPS = 24000
 WARMUP = 2000
@@ -150,7 +150,8 @@ def run(args):
         "jax": jax.__version__,
         "device": jax.devices()[0].device_kind,
         "params": {
-            k: sum(x.size for x in jax.tree.leaves(trial.init(k, 0))) for k in MODELS
+            k: sum(x.size for x in jax.tree.leaves(trial.init(k, 0)))
+            for k in args.models
         },
     }
     print(info, flush=True)
@@ -158,11 +159,13 @@ def run(args):
         out = args.output / f"run{seed}"
         out.mkdir(parents=True, exist_ok=False)
         (out / "trial.json").write_text(json.dumps(dict(info, seed=seed), indent=2))
-        for name in MODELS:
+        for name in args.models:
             fit(out, name, seed, inputs)
         tasks = ["policy", "search"] + (["speed"] if i == 0 else [])
         architecture_eval.evaluate(
-            argparse.Namespace(source=args.source, run=out, models=MODELS, tasks=tasks)
+            argparse.Namespace(
+                source=args.source, run=out, models=args.models, tasks=tasks
+            )
         )
 
 
@@ -171,5 +174,6 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--last", type=int, required=True)
+    parser.add_argument("--models", nargs="+", choices=MODELS, default=MODELS)
     parser.add_argument("--seeds", type=int, nargs="+", default=[401, 402, 403])
     run(parser.parse_args())

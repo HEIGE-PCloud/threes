@@ -21,9 +21,13 @@ def offsets():
 
 
 def initialize(seed, kind):
-    if kind not in ("transformer", "hybrid", "hybrid-268k"):
+    if kind not in ("transformer", "hybrid", "hybrid-268k", "transformer-268k"):
         raise ValueError(kind)
     channels, width, ff = (64, 96, 240) if kind == "hybrid-268k" else (44, 64, 192)
+    depth = 2 if kind.startswith("hybrid") else 3
+    if kind == "transformer-268k":
+        # Four attention blocks with exactly the hybrid's total parameter count.
+        width, ff, depth = 96, 136, 4
     rng = np.random.default_rng(seed)
 
     def rand(shape, scale):
@@ -70,7 +74,7 @@ def initialize(seed, kind):
             "stem": stem,
             "position": rand((16, width), 0.2),
             "context": dense(21, width),
-            "blocks": tuple(block() for _ in range(2 if hybrid else 3)),
+            "blocks": tuple(block() for _ in range(depth)),
             "norm": norm(),
             "head": head,
         }

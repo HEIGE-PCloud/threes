@@ -178,7 +178,7 @@ def evaluate(a):
             (out / f"{name}-search.json").write_text(json.dumps(counts, indent=2))
             print("256", name, counts, flush=True)
     if "speed" in a.tasks:
-        if len(models) != len(trial.ARMS):
+        if set(models) != set(meta["params"]):
             raise ValueError("benchmark all models together")
         (out / "speed.json").write_text(json.dumps(throughput(models, p), indent=2))
 
