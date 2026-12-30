@@ -81,8 +81,34 @@ def initialize(seed, kind):
     )
 
 
+def mixed(w):
+    """Compute view only. Preserve FP32 parameters for Adam, EMA and storage."""
+
+    def kernel(pair):
+        return (pair[0].astype(jnp.bfloat16), pair[1])
+
+    stem = w["stem"]
+    if "convs" in stem:
+        stem = {
+            **stem,
+            "convs": tuple(map(kernel, stem["convs"])),
+            "project": kernel(stem["project"]),
+        }
+    blocks = tuple(
+        {**b, **{k: kernel(b[k]) for k in ("qkv", "out", "up", "down")}}
+        for b in w["blocks"]
+    )
+    return {
+        **w,
+        "stem": stem,
+        "blocks": blocks,
+        "head": kernel(w["head"]),
+        "context": kernel(w["context"]),
+    }
+
+
 def linear(x, p):
-    return x @ p[0] + p[1]
+    return (x.astype(p[0].dtype) @ p[0]).astype(jnp.float32) + p[1]
 
 
 def normalize(x, p):
@@ -98,8 +124,12 @@ def encode(stem, board):
         w, b = stem["convs"][i]
         return (
             lax.conv_general_dilated(
-                x, w, (1, 1), "SAME", dimension_numbers=("NHWC", "OHWI", "NHWC")
-            )
+                x.astype(w.dtype),
+                w,
+                (1, 1),
+                "SAME",
+                dimension_numbers=("NHWC", "OHWI", "NHWC"),
+            ).astype(jnp.float32)
             + b
         )
 
@@ -122,9 +152,16 @@ def forward(w, rows):
     for b in w["blocks"]:
         h = normalize(x, b["ln"])
         qkv = linear(h, b["qkv"]).reshape(-1, 17, 3, HEADS, width // HEADS)
-        q, k, v = qkv.transpose(2, 0, 3, 1, 4)
-        logits = q @ k.swapaxes(-1, -2) * (width // HEADS) ** -0.5 + b["bias"][:, rel]
-        attended = (nn.softmax(logits) @ v).transpose(0, 2, 1, 3).reshape(-1, 17, width)
+        dtype = b["qkv"][0].dtype
+        q, k, v = qkv.astype(dtype).transpose(2, 0, 3, 1, 4)
+        logits = (q @ k.swapaxes(-1, -2)).astype(jnp.float32) * (
+            width // HEADS
+        ) ** -0.5 + b["bias"][:, rel]
+        attended = (
+            (nn.softmax(logits).astype(dtype) @ v)
+            .transpose(0, 2, 1, 3)
+            .reshape(-1, 17, width)
+        )
         x = x + linear(attended, b["out"])
         x = x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
     y = linear(normalize(x[:, 0], w["norm"]), w["head"])

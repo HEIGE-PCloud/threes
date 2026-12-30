@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax, random
 
-from . import architecture_eval, budget, learn
+from . import architecture_eval, attention, budget, learn
 from . import architecture_trial as trial
 
 MODELS = ("cnn-134k", "cnn-268k", "hybrid-268k", "transformer-268k")
@@ -44,9 +44,12 @@ def initial(weights):
     return weights, zeros, zeros, weights, jnp.int32(0)
 
 
-@partial(jax.jit, static_argnames=("batch", "steps"))
-def block(state, boards, other, key, batch=BATCH, steps=INTERVAL):
+@partial(jax.jit, static_argnames=("batch", "steps", "bf16"))
+def block(state, boards, other, key, batch=BATCH, steps=INTERVAL, *, bf16=False):
     perms = jnp.asarray(learn.permutations())
+
+    def objective(w, rows):
+        return learn.loss(attention.mixed(w) if bf16 else w, rows)
 
     def update(carry, _):
         weights, m, v, ema, age = carry
@@ -55,7 +58,7 @@ def block(state, boards, other, key, batch=BATCH, steps=INTERVAL):
         idx = random.randint(draw, (batch,), 0, len(boards))
         rows = jnp.concatenate([boards[idx].astype(jnp.float32), other[idx]], axis=1)
         rows = rows[:, perms[random.randint(aug, (), 0, 8)]]
-        cost, grad = jax.value_and_grad(learn.loss)(weights, rows)
+        cost, grad = jax.value_and_grad(objective)(weights, rows)
         norm = jnp.sqrt(sum((g * g).sum() for g in jax.tree.leaves(grad)))
         grad = jax.tree.map(lambda g: g / jnp.maximum(norm, 1.0), grad)
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
@@ -91,7 +94,7 @@ def data(source, last):
     return jax.device_put((boards, other, probes)), len(hold)
 
 
-def fit(out, name, seed, inputs, *, state=None, until=STEPS):
+def fit(out, name, seed, inputs, *, state=None, until=STEPS, bf16=False):
     boards, other, probes = inputs
     if state is None:
         state = initial(trial.init(name, seed))
@@ -105,7 +108,7 @@ def fit(out, name, seed, inputs, *, state=None, until=STEPS):
     with (out / f"{name}.jsonl").open("x") as log:
         for end in range(start_step + INTERVAL, until + 1, INTERVAL):
             start = time.perf_counter()
-            state, stats = block(state, boards, other, random.key(seed + 1))
+            state, stats = block(state, boards, other, random.key(seed + 1), bf16=bf16)
             stats = np.asarray(stats)
             elapsed = time.perf_counter() - start
             if not np.isfinite(stats).all() or int(state[-1]) != end:

@@ -7,6 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import architecture_trial as trial
+from . import attention, network
 from . import scale_trial as scale
 
 
@@ -30,6 +31,33 @@ class ScaleTest(unittest.TestCase):
             lr[[0, 24000, -1]], [8e-5, 6.4e-5, 1.6e-5], rtol=1e-6
         )
         self.assertLess(np.max(np.diff(lr)), 1e-10)
+
+    def test_bf16_only_for_compute(self):
+        for name in ("hybrid-268k", "transformer-268k"):
+            w = trial.init(name, 1)
+            mp = attention.mixed(w)
+            self.assertEqual(mp["blocks"][0]["qkv"][0].dtype, jnp.bfloat16)
+            self.assertEqual(w["blocks"][0]["qkv"][0].dtype, jnp.float32)
+            rows = jnp.zeros((8, 34)).at[:, 26:30].set(0.25)
+            expected = jax.eval_shape(network.predict, mp, rows[:, :26])
+            for arr in expected:
+                self.assertEqual(arr.dtype, jnp.float32)
+
+            def one(state, rows=rows):
+                return scale.block(
+                    state,
+                    rows[:, :16].astype("uint8"),
+                    rows[:, 16:],
+                    jax.random.key(0),
+                    batch=8,
+                    steps=1,
+                    bf16=True,
+                )
+
+            updated, stats = jax.eval_shape(one, scale.initial(w))
+            for arr in jax.tree.leaves(updated[:-1]):
+                self.assertEqual(arr.dtype, jnp.float32)
+            self.assertEqual(stats.dtype, jnp.float32)
 
     def test_state_crosses_cycle(self):
         # A single call and two blocks must consume the same random stream and
