@@ -12,6 +12,8 @@
       "id": "14", "kind": "arch", "file": "balance/screen.json", "live": "live.json",
       "process": "arch:results/balance", "waiting": "queued", "study": "balance",
       "title": "Why does quarter weight help?",
+      "conclusion": "The score gradient was about 5× as large as the other training signals on short replay and 2.64× on full replay. Quarter weight brought the ratios down to 1.19× and 0.995×. On full replay the mean directions were nearly perpendicular.",
+      "note": "These are gradient norms in shared parameters on 32 training minibatches at 96k, before clipping and Adam. Both short windows showed a growing gap between held-out and training score loss. The 20-generation gap was near zero. Quarter still improved play there, so memorizing game outcomes cannot explain the entire effect.",
       "question": "Does the model memorize scores, and do score predictions dominate or oppose the other training signals?",
       "method": "At 24k, 48k and 96k updates, measure how much worse the same model predicts held-out games than training games. For the shared layers, compare weighted score gradients to policy plus auxiliary gradients on 32 matched minibatches per checkpoint. Negative cosine means the two directions oppose each other.",
       "label": "Loss diagnostics"

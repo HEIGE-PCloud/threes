@@ -94,6 +94,16 @@ The [paired interaction](contrasts-12.json) shows that quarter weight added 41,4
 
 Experiment 14 runs between 12 and 13. On the saved averaged weights from 10 and 12, compare equal samples of 65,536 training and 65,536 held-out positions from the same generations. Report the difference in discounted gain plus half the final score loss, always using the original coefficients for measurement. A larger gap as training continues is evidence of poorer generalization. Compare the two components of the shared gradient on 32 training minibatches. The score component uses the actual training weight. The other component includes policy and auxiliary terms. A high ratio indicates large relative gradients. A negative cosine indicates opposing directions. Neither statistic reflects Adam preconditioning or establishes causation.
 
+[14, gradient diagnostics](experiment-14.json) measured the following at 96k updates. The ratio divides the RMS norm of the weighted score gradient by the RMS norm of the policy plus auxiliary gradient. The gap uses the same original score coefficients for every model.
+
+| Replay | Ratio, full | Ratio, quarter | Score loss gap, full | Score loss gap, quarter | Mean cosine, full | Mean cosine, quarter |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gen 41–43 | 4.87 | 1.18 | 0.247 | 0.105 | 0.096 | 0.106 |
+| Gen 42–44 | 5.01 | 1.19 | 0.357 | 0.237 | 0.102 | 0.088 |
+| Gen 25–44 | 2.64 | 0.995 | −0.003 | −0.006 | 0.034 | 0.038 |
+
+At full weight on Gen 41–43, the gap grew from 0.132 to 0.247 between 24k and 96k updates. At quarter weight it grew from 0.091 to 0.105. The second short window showed the same pattern. Each short holdout contains only 63 games, so a different mix of games can affect the absolute gap. With 20 generations both gaps were near zero, yet the full-weight model still had much larger score gradients and weaker moves. This supports a role for gradient imbalance beyond overfitting. Mean cosines near zero give little evidence of systematic opposition. The measurements are local to EMA checkpoints before clipping and Adam. They do not directly measure how the optimizer allocated its updates.
+
 Experiment 18 also runs before 13. Reuse the two 32-simulation controls from 11. Recombine the networks by calling one for move probabilities and the other for expected discounted score gain at each search node. Keep the same deals and random streams. Compare both crossed combinations with full weight and estimate the interaction by subtracting both single changes from the joint change within each deal. This separates the impact of each output on fixed search. It cannot identify why the networks learned different outputs. The two-model probes use extra compute.
 
 ### Choosing score weights for search
