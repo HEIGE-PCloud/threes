@@ -1,0 +1,13 @@
+missed 0 actual 264 last move 5554 counts {6: 246, 12: 18}
+missed 1 actual 263 last move 5553 counts {6: 246, 12: 16, 24: 1}
+missed 2 actual 262 last move 5552 counts {6: 246, 12: 14, 24: 2}
+missed 3 actual 261 last move 5551 counts {6: 246, 12: 12, 24: 3}
+missed 4 actual 260 last move 5550 counts {6: 246, 12: 10, 24: 4}
+missed 5 actual 259 last move 5549 counts {6: 246, 12: 8, 24: 5}
+missed 6 actual 258 last move 5548 counts {6: 246, 12: 6, 24: 6}
+missed 7 actual 257 last move 5547 counts {6: 246, 12: 4, 24: 7}
+missed 8 actual 256 last move 5546 counts {6: 246, 12: 2, 24: 8}
+flags {0: 34000, 1: 300, 3: 50, 2: 300} nondecreasing M True
+minimum, x, r: (794318160159, 2568, -20) denominator: 1000000000000000
+loss at least 0.000794318160159, win at most 0.99920568184, one in 1258.94
+Verified all 167772 Bellman inequalities using integer arithmetic.
