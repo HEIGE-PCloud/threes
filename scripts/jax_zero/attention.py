@@ -21,13 +21,28 @@ def offsets():
 
 
 def initialize(seed, kind):
-    if kind not in ("transformer", "hybrid", "hybrid-268k", "transformer-268k"):
+    if kind == "lines":
+        from . import line_model
+
+        return line_model.initialize(seed)
+    gated = kind in ("gated", "both")
+    rms = kind in ("rms", "both")
+    if not (gated or rms) and kind not in (
+        "transformer",
+        "hybrid",
+        "hybrid-268k",
+        "transformer-268k",
+    ):
         raise ValueError(kind)
     channels, width, ff = (64, 96, 240) if kind == "hybrid-268k" else (44, 64, 192)
     depth = 2 if kind.startswith("hybrid") else 3
-    if kind == "transformer-268k":
+    if kind == "transformer-268k" or gated or rms:
         # Four attention blocks with exactly the hybrid's total parameter count.
         width, ff, depth = 96, 136, 4
+        if gated:
+            # SwiGLU needs three projections instead of two. Keep width aligned
+            # for BF16 matmuls and total parameter count within 1.2%.
+            ff = 88
     rng = np.random.default_rng(seed)
 
     def rand(shape, scale):
@@ -37,6 +52,8 @@ def initialize(seed, kind):
         return (rand((i, o), std or i**-0.5), np.zeros(o, "f"))
 
     def norm(n=width):
+        if rms:
+            return (np.ones(n, "f"),)
         return (np.ones(n, "f"), np.zeros(n, "f"))
 
     def conv(i, o):
@@ -49,7 +66,7 @@ def initialize(seed, kind):
             "out": dense(width, width),
             "bias": np.zeros((HEADS, 52), "f"),
             "ln2": norm(),
-            "up": dense(width, ff),
+            "up": dense(width, ff * (2 if gated else 1)),
             "down": dense(ff, width),
         }
 
@@ -83,6 +100,10 @@ def initialize(seed, kind):
 
 def mixed(w):
     """Compute view only. Preserve FP32 parameters for Adam, EMA and storage."""
+    if "lines" in w:
+        from . import line_model
+
+        return line_model.mixed(w)
 
     def kernel(pair):
         return (pair[0].astype(jnp.bfloat16), pair[1])
@@ -112,6 +133,8 @@ def linear(x, p):
 
 
 def normalize(x, p):
+    if len(p) == 1:
+        return x * lax.rsqrt((x * x).mean(-1, keepdims=True) + 1e-5) * p[0]
     x = x - x.mean(-1, keepdims=True)
     return x * lax.rsqrt((x * x).mean(-1, keepdims=True) + 1e-5) * p[0] + p[1]
 
@@ -160,6 +183,10 @@ def encode(stem, board):
 
 
 def forward(w, rows):
+    if "lines" in w:
+        from . import line_model
+
+        return line_model.forward(w, rows)
     board = encode(w["stem"], rows[:, :16].astype("i")) + w["position"]
     ctx = jnp.concatenate(
         [nn.one_hot(rows[:, 16].astype("i"), 16), rows[:, 17:22]], axis=1
@@ -181,6 +208,12 @@ def forward(w, rows):
             .reshape(-1, 17, width)
         )
         x = x + linear(attended, b["out"])
-        x = x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
+        hidden = linear(normalize(x, b["ln2"]), b["up"])
+        if hidden.shape[-1] == 2 * b["down"][0].shape[0]:
+            gate, values = jnp.split(hidden, 2, -1)
+            hidden = nn.silu(gate) * values
+        else:
+            hidden = nn.gelu(hidden)
+        x = x + linear(hidden, b["down"])
     y = linear(normalize(x[:, 0], w["norm"]), w["head"])
     return jnp.where(rows[:, 22:26] > -1000, y[:, :4], -1e6), y[:, 4:]
