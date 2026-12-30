@@ -80,6 +80,10 @@ def save(path, weights, gamma):
 
 
 def forward(w, x):
+    if isinstance(w, dict) and "blocks" in w:
+        from . import attention
+
+        return attention.forward(w, x)
     encoded = nn.one_hot(x[:, :17].astype(jnp.int32), 16)
     context = jnp.concatenate([encoded[:, 16], x[:, 17:22]], axis=1)
 

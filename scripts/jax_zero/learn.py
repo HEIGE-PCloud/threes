@@ -106,7 +106,7 @@ def scan_updates(
         rows, transform_key = sample(key, t)
         rows = rows[:, transforms[random.randint(transform_key, (), 0, 8)]]
         cost, grad = jax.value_and_grad(loss)(w, rows)
-        norm = jnp.sqrt(sum((g * g).sum() for g in grad))
+        norm = jnp.sqrt(sum((g * g).sum() for g in jax.tree.leaves(grad)))
         grad = jax.tree.map(lambda g: g / jnp.maximum(1.0, norm), grad)
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
         v = jax.tree.map(lambda a, g: 0.999 * a + 0.001 * g * g, v, grad)
