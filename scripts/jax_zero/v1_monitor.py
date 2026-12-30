@@ -1,6 +1,7 @@
 """Read-only, loopback-only training monitor. No JAX or CUDA imports."""
 
 import argparse
+import fcntl
 import gzip
 import json
 import re
@@ -110,17 +111,51 @@ def metrics(root):
     ]
 
 
+@lru_cache(maxsize=4)
+def recent(root, g):
+    if g < 1:
+        return {}
+    import numpy as np
+
+    ranks = []
+    for i in range(max(1, g - 24), g + 1):
+        games = np.load(root / f"gen-{i:04}" / "episodes.npy", allow_pickle=False)
+        ranks.extend(games[games[:, 6] == 0, 3].tolist())
+    return {
+        str(n): {"count": min(len(ranks), n), "wins": ranks[-n:].count(15)}
+        for n in (10000, 50000)
+    }
+
+
+def running(root):
+    path = root / "trainer.lock"
+    if not path.exists():
+        return None
+    with path.open("rb") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
 def snapshot(root, history):
     live = read(root / "live.json", {})
     fail = read(root / "failure.json", {})
     if fail.get("time", 0) > live.get("time", 0):
         live.update(phase="Failed", error=fail["error"][:200])
+    active = running(root)
+    if active is False and live.get("phase") != "Failed":
+        live["phase"] = "Stopped"
+    progress = read(root / "progress.json", {})
     scales = []
     for path in sorted((root / "scaling").glob("*/search-*.json")):
         scales.append(read(path) | {"generation": int(path.parent.name)})
     return {
         "settings": read(root / "settings.json", {}),
-        "progress": read(root / "progress.json", {}),
+        "progress": progress,
+        "recent": recent(root, progress.get("latest", -1)),
+        "active": active,
         "history": metrics(root),
         "live": live,
         "backup": read(root / "backup.json", {}),

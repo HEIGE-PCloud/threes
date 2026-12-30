@@ -442,6 +442,15 @@
           "</tbody></table></div>",
       );
     }
+    function interval(count, n) {
+      if (!n) return "—";
+      const p = count / n,
+        z = 1.96,
+        a = 1 + (z * z) / n,
+        b = (p + (z * z) / (2 * n)) / a,
+        h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / a;
+      return "95% CI " + pct(100 * (b - h)) + " – " + pct(100 * (b + h));
+    }
     function mean(xs) {
       return xs.reduce((a, x) => a + x, 0) / xs.length;
     }
@@ -535,6 +544,7 @@
       const pad = (y1 - y0 || Math.abs(y0) * 0.2 || 1) * 0.13;
       y0 = bars ? 0 : Math.max(y0 >= 0 ? 0 : -Infinity, y0 - pad);
       y1 += pad;
+      if (title === "GPU utilization" || format === pct) y1 = Math.min(100, y1);
       const X = (x) => L + ((x - x0) / (x1 - x0)) * (R - L),
         Y = (y) => B - ((y - y0) / (y1 - y0)) * (B - T);
       let svg = '<svg role="img" aria-label="' + esc(title) + '" viewBox="0 0 ' + w + " " + h + '">';
@@ -639,11 +649,16 @@
         z = data.hardware.at(-1) || {},
         p = data.progress,
         age = data.now - l.time;
-      const stale = age > 180 && l.phase !== "Search benchmarks",
+      const recent = data.history.filter((r) => r.generation >= 5).slice(-5);
+      const expected = recent.length ? mean(recent.map((r) => r.cycle_seconds)) : null;
+      const stale = age > 180 && !["Search benchmarks", "Failed", "Stopped"].includes(l.phase),
         eta = l.done > 0 && l.seconds && l.phase === "Training" ? sec((l.total - l.done) / l.rate) : "";
+      const cycleEta = expected && l.phase === "Self-play" ? Math.max(0, expected - l.seconds) : 0;
       $("status").className = stale || ["Failed", "Stopped"].includes(l.phase) ? "bad" : "";
       $("status").textContent =
-        (stale ? "No recent update" : "● " + (l.phase === "Failed" ? "Failed" : "Connected")) +
+        (stale
+          ? "No recent update"
+          : "● " + (["Failed", "Stopped"].includes(l.phase) ? l.phase : "Connected")) +
         " · " +
         clock(data.now);
       const u = l.total
@@ -656,7 +671,7 @@
         esc(l.phase ?? "Starting") +
         "</b><span>" +
         u +
-        (eta ? " · ETA " + eta : "") +
+        (eta ? " · Phase ETA " + eta : cycleEta ? " · Est. " + num(cycleEta / 60) + " min left" : "") +
         "</span></div>" +
         (l.total
           ? '<div class="meter"><div style="width:' +
@@ -674,7 +689,7 @@
         "°C</small></div>" +
         '<div class="row"><small>' +
         num(p.games) +
-        " training games · " +
+        " committed games · " +
         num(p.steps) +
         " total updates · " +
         num(p.positions) +
@@ -684,6 +699,15 @@
         " · " +
         num(age) +
         "s since heartbeat</small></div>" +
+        (data.benchmark?.done < data.benchmark?.games
+          ? "<small>Search benchmark · " +
+            data.benchmark.simulations +
+            " simulations · " +
+            data.benchmark.done +
+            " / " +
+            data.benchmark.games +
+            " games</small>"
+          : "") +
         (l.error ? "<p>" + esc(l.error) + "</p>" : "");
     }
     function render() {
@@ -711,7 +735,11 @@
             ". Self-play groups completed games across checkpoints. " +
             (v1 && (!s || d.generation < 5) ? "Startup favors shorter games. " : "") +
             (+$("smooth").value > 1 ? "Faint lines show unsmoothed values. " : "") +
-            ($("compare").value ? "Run comparisons include different initialization budgets. " : "");
+            ($("compare").value ? "Run comparisons include different initialization budgets. " : "") +
+            ([$("compare").value, selected].includes("CNN 67K")
+              ? "The 67K CNN validates with 32 simulations. "
+              : "") +
+            (v1 && d?.generation === 0 ? "Self-play charts will fill in after Gen 1. " : "");
       $("footer").textContent =
         "Updated every 10 seconds · Hover or tap a plot to inspect · Online axes exclude pretraining · " +
         (data.settings.commit || "").slice(0, 8);
@@ -725,16 +753,20 @@
           : "Δ" + k + " —";
       };
       if (tab === 0) {
-        card("Validation mean", num(val.mean_score), growth(10) + " · " + growth(50));
+        card(
+          "Validation mean",
+          num(val.mean_score),
+          history.length > 10 ? growth(10) + " · " + growth(50) : "Median " + num(val.median_score),
+        );
         if (!s && v1) {
           const bm = data.scaling.find((x) => x.generation === 0 && x.simulations === 256);
-          card("Gen 0 · 256 simulations", num(bm?.mean_score), "Fixed model · 256 deals");
+          card("Gen 0 · 256 simulations", num(bm?.mean_score), "256 deals · exploration off");
           card(
-            "Gen 0 · reached 6,144",
+            "Gen 0 · 6,144+",
             pct((100 * bm?.reached[2]) / bm?.games),
-            num(bm?.reached[2]) + " of 256 games",
+            num(bm?.reached[2]) + " / 256 · " + interval(bm?.reached[2], bm?.games),
           );
-          card("Gen 0 · 12,288 wins", num(bm?.wins), "Fixed-model benchmark");
+          card("Gen 0 · 12,288 wins", num(bm?.wins), "Fixed checkpoint · 256 simulations");
         } else {
           card("Self-play mean", num(s?.mean_score), "Median " + num(s?.median_score));
           card("Reached 6,144", pct(rate(2)(d)), num(s?.reached[2]) + " of " + num(s?.games));
@@ -743,7 +775,9 @@
           card("12,288 wins", num(wins), pct((wins / count) * 100) + " · " + num(count) + " games");
         }
         chart(
-          "Validation · " + val.simulations + " simulations",
+          $("compare").value
+            ? "Validation · selected runs"
+            : "Validation · " + val.simulations + " simulations",
           [
             ["Mean", "validation.mean_score"],
             ["Median", "validation.median_score"],
@@ -777,6 +811,19 @@
             null,
             "Mixed checkpoints · exploration enabled",
           );
+        if (
+          (v1 && $("compare").value === "CNN 134K") ||
+          (selected === "CNN 134K" && $("compare").value === V)
+        ) {
+          chart(
+            "Matched validation · 512 deals",
+            [["Mean", (r) => r.validation.legacy_mean ?? r.validation.mean_score]],
+            num,
+            null,
+            null,
+            "Same opening seeds · 0 simulations · no exploration",
+          );
+        }
         chart(
           "Tile reach in self-play",
           [
@@ -826,6 +873,10 @@
             const v = pl(games[--i]);
             total += v.games;
             wins += v.wins;
+          }
+          if (v1 && data.recent?.[n]) {
+            total = data.recent[n].count;
+            wins = data.recent[n].wins;
           }
           const r = wins / total,
             z = 1.96,
@@ -1038,8 +1089,20 @@
             );
           }
           table(
-            "Fixed deals by search budget",
-            ["Gen", "Simulations", "Games", "Mean", "Median", "1,536+", "3,072+", "6,144+", "Wins"],
+            "Fixed deals by search budget · exploration off",
+            [
+              "Gen",
+              "Simulations",
+              "Games",
+              "Mean",
+              "Median",
+              "1,536+",
+              "3,072+",
+              "6,144+",
+              "Wins",
+              "6,144+ rate",
+              "Wilson interval",
+            ],
             scales.map((r) => [
               r.generation,
               r.simulations,
@@ -1047,6 +1110,8 @@
               num(r.mean_score),
               num(r.median_score),
               ...r.reached.map(num),
+              pct((100 * r.reached[2]) / r.games),
+              interval(r.reached[2], r.games),
             ]),
           );
           $("note").textContent =
@@ -1070,7 +1135,9 @@
         card(
           "Mac backup",
           b.generation != null ? "Gen " + b.generation : "Pending",
-          b.time ? new Date(b.time * 1000).toLocaleString() : "Waiting for transfer",
+          b.time
+            ? "Full G" + b.full + " · " + new Date(b.time * 1000).toLocaleString()
+            : "Waiting for transfer",
         );
         const line = (title, series, format = num) =>
           chart(title, series, format, h, (p) => p.time, "Time · last two hours");
@@ -1228,6 +1295,7 @@
         ...[0, 1, 2, 3].map((i) => "self_play.reached." + i),
         "validation.mean_score",
         "validation.median_score",
+        "validation.legacy_mean",
         "last_loss",
         "diagnostics.fixed.total",
         "diagnostics.rolling.total",

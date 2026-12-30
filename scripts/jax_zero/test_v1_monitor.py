@@ -31,3 +31,21 @@ class MonitorTest(unittest.TestCase):
             self.assertEqual(snapshot["live"]["phase"], "Training")
             (root / "failure.json").write_text('{"time":3,"error":"interrupted"}')
             self.assertEqual(monitor.snapshot(root, [])["live"]["phase"], "Failed")
+
+    def test_exact_rolling_windows_exclude_heldout_games(self):
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            for i in range(1, 7):
+                folder = root / f"gen-{i:04}"
+                folder.mkdir()
+                a = np.zeros((2069, 7), dtype="int64")
+                a[-21:, 6] = 1
+                a[-21:, 3] = 15
+                if i == 2:
+                    a[:250, 3] = 15
+                np.save(folder / "episodes.npy", a)
+            result = monitor.recent(root, 6)
+            self.assertEqual(result["10000"], {"count": 10000, "wins": 10})
+            self.assertEqual(result["50000"], {"count": 12288, "wins": 250})

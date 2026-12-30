@@ -1,6 +1,7 @@
 # JAX self-play experiment
 
-This branch runs a CNN with 67,078, 134,156 or 990,542 parameters, public-state simulation, stochastic
+For the current [Transformer V1 online trainer and dashboard](ops/TRANSFORMER.md), see the run guide.
+The earlier command-line trainer runs a CNN with 67,078, 134,156 or 990,542 parameters, public-state simulation, stochastic
 PUCT and move selection together. It follows the batched search approach of
 [Mctx](https://github.com/google-deepmind/mctx) and the array-based game
 environments of [Pgx](https://github.com/sotetsuk/pgx). The implementation
