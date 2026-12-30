@@ -116,16 +116,9 @@ def backup(tree, tag, gain, value, gamma):
     return tree._replace(visits=visits, total=total)
 
 
-def search(weights, states, keys, simulations, gamma=0.98, explore=False):
-    """Trace inside jit with static search budget and exploration mode."""
-    obs, root = evaluate(weights, states)
-    if simulations == 0 and not explore:
-        # Measure the raw policy. Even immediate wins must be picked by the CNN.
-        zeros = jnp.zeros_like(root.prior)
-        return Result(
-            obs, root.prior, last_max(root.prior), zeros.astype(jnp.int32), zeros
-        )
-    batch = obs.shape[0]
+def initialize(root, keys, simulations, explore):
+    """Apply root exploration once and reserve one slot per expansion."""
+    batch = root.prior.shape[0]
     if explore:
 
         def noise(key):
@@ -148,6 +141,11 @@ def search(weights, states, keys, simulations, gamma=0.98, explore=False):
         jnp.zeros((*shape, 4), jnp.int32),
         jnp.zeros((*shape, 4)),
     )
+    return root, initial
+
+
+def grow(weights, states, keys, tree, start, stop, gamma):
+    """Continue after start completed simulations until stop are complete."""
 
     def simulate(i, tree):
         sub = jax.vmap(random.fold_in, in_axes=(0, None))(keys, i)
@@ -161,8 +159,11 @@ def search(weights, states, keys, simulations, gamma=0.98, explore=False):
         )
         return backup(tree, tag, gain, jnp.where(done, 0.0, node.value), gamma)
 
-    tree = lax.fori_loop(1, simulations + 1, simulate, initial)
-    visits = tree.visits[:, 0]
+    return lax.fori_loop(start + 1, stop + 1, simulate, tree)
+
+
+def finish(obs, root, states, keys, visits, total, simulations, explore):
+    """Select an action from the root visit counts at a given budget."""
     policy = visits / simulations if simulations else root.prior
     policy = jnp.where(root.win[:, None] >= 0, jax.nn.one_hot(root.win, 4), policy)
     best = policy == policy.max(1, keepdims=True)
@@ -177,4 +178,27 @@ def search(weights, states, keys, simulations, gamma=0.98, explore=False):
         cdf = policy.cumsum(1)
         choice = jnp.argmax(cdf > u[:, 1:2] * cdf[:, -1:], axis=1)
         action = jnp.where((states.moves < 24) & (u[:, 0] < 0.25), choice, action)
-    return Result(obs, policy, action, visits, tree.total[:, 0])
+    return Result(obs, policy, action, visits, total)
+
+
+def search(weights, states, keys, simulations, gamma=0.98, explore=False):
+    """Trace inside jit with static search budget and exploration mode."""
+    obs, root = evaluate(weights, states)
+    if simulations == 0 and not explore:
+        # Measure the raw policy. Even immediate wins must be picked by the CNN.
+        zeros = jnp.zeros_like(root.prior)
+        return Result(
+            obs, root.prior, last_max(root.prior), zeros.astype(jnp.int32), zeros
+        )
+    root, tree = initialize(root, keys, simulations, explore)
+    tree = grow(weights, states, keys, tree, 0, simulations, gamma)
+    return finish(
+        obs,
+        root,
+        states,
+        keys,
+        tree.visits[:, 0],
+        tree.total[:, 0],
+        simulations,
+        explore,
+    )
