@@ -66,3 +66,34 @@ encodes 1,536 through 12,288 as 12 through 15. For example, the 6,144 reach
 rate is the fraction of rows with rank at least 14. A matched run compares
 playing strength only. Timing through this bridge includes synchronization
 and Python overhead and should not be used for Rust speed measurements.
+
+## Matched 64-game pilot
+
+[Per-game results](paired-64.csv) cover IDs 30,000,000–30,000,063, the
+first 64 IDs of the existing 512-game GPU comparison. The CNN rows come
+from the saved Gen 65 run (134k CNN, 256 simulations, discount 0.995,
+exploration off). We ran the Rust policies against the JAX draws for these
+IDs on CPU. The agent sees the hint but never the resolved bonus card.
+
+| Agent | Mean | Median | 1,536+ | 3,072+ | 6,144+ | 12,288 |
+|---|---:|---:|---:|---:|---:|---:|
+| Balanced depth 3, counted | 156,525 | 95,134.5 | 59 | 30 | 2 | 0 |
+| Fast cap 3, cutoff 0.0001 | 135,303 | 89,470.5 | 57 | 25 | 1 | 0 |
+| Fast cap 8, cutoff 0.003 | 332,468 | 252,886.5 | 64 | 48 | 16 | 1 |
+| Gen 65 CNN + PUCT | 182,150 | 88,792.5 | 44 | 27 | 9 | 0 |
+
+The last four columns count games reaching at least each tile. The cap-8
+agent outscored Balanced on 51/64 and the CNN on 47/64. Its mean paired gain
+against the CNN was 150,318 points (95% percentile bootstrap interval
+68,860–236,483 using 100,000 paired resamples with NumPy seed 42). This
+interval only describes sampling uncertainty on these deals. We changed both
+depth and cutoff between the two fast settings, and compute budgets differ.
+One win gives little precision about the underlying win rate.
+
+Replay the winning deal with the same setup as above.
+
+```sh
+python experiments/paired.py --games 1 --seed 30000062 fast-expectimax --depth-cap 8 --cutoff 0.003
+# seed,moves,score,rank
+# 30000062,2092,1600905,15
+```
