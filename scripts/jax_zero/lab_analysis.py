@@ -96,11 +96,19 @@ def overview(jobs):
             d, lo, hi = rows[f"correct-{step}"]["vs_visits"]
             status = " (inconclusive)" if lo <= 0 <= hi else ""
             checks.append(f"{d / v:+.1%} at {step // 1000}k updates{status}")
+        cross = rows["correct-12000"].get("mean_score")
+        lead = ""
+        if cross and cross > rows["visits-48000"]["mean_score"]:
+            lead = (
+                f"With correction, 12k updates beat 48k standard updates "
+                f"({cross:,.0f} vs {rows['visits-48000']['mean_score']:,.0f}). "
+            )
         add(
             "Second training seed",
-            "The correction changed mean score by "
+            lead
+            + "At equal updates, the gains were "
             + " and ".join(checks)
-            + " on 8,192 new deals. This still needs a self-play test.",
+            + " on 8,192 new deals. The next test is self-play.",
             "05",
         )
     if {"06", "07"} <= complete.keys():

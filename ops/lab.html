@@ -90,6 +90,7 @@ tr:last-child td{border-bottom:0}
 tr.best .gauge u{background:#009982}
 tr.best .gauge span{font-weight:700;color:var(--teal)}
 .subtitle{margin:0 0 8px;font-size:13px;font-weight:650}
+.tableBox+.subtitle{margin-top:18px}
 footer{margin-top:20px;text-align:center;font-size:12px}
 .empty{padding:36px;text-align:center;color:var(--small)}
 #warning{padding:12px 16px;margin-top:16px;background:var(--amber);color:var(--warn);border-radius:9px}
@@ -180,7 +181,7 @@ function host(){
  $("host").innerHTML=[
    stat("GPU load","gpu","%",100,fmt(v.power)+" W · "+fmt(v.temp)+" °C","#028878"),
    stat("GPU memory","used","GiB",v.total,"of "+fmt(v.total,1)+" GiB","#3278d8"),
-   stat("CPU load","cpu","%",100,fmt(v.cores,1)+" cores available","#8860cc"),
+   stat("CPU load","cpu","%",100,fmt(v.cores,1)+" CPU cores","#8860cc"),
    stat("Host memory","ram","GiB",v.ram_total,"of "+fmt(v.ram_total,1)+" GiB","#3278d8"),
    stat("Free disk","disk","GiB",v.disk_total,"of "+fmt(v.disk_total,1)+" GiB",v.disk<5?"#d47226":"#028878")
  ].join("");
@@ -191,6 +192,23 @@ function gauge(v,peak,text){
 function table(head,body){
  return `<div class="tableBox"><table><thead><tr>${head.map(x=>"<th>"+x+"</th>").join("")}</tr></thead><tbody>${body.map(([best,...cells])=>`<tr class="${best?'best':''}">${cells.map(x=>"<td>"+x+"</td>").join("")}</tr>`).join("")}</tbody></table></div>`;
 }
+function interval(d){
+ return d&&d.some(x=>x!==0)?signed(d[0])+" ["+signed(d[1])+", "+signed(d[2])+"]":"–";
+}
+function atTime(rows){
+ const tests=rows.filter(([,v])=>v.vs_time);
+ if(!tests.length)return "";
+ const step=tests[0][1].time_control_step;
+ const control=rows.find(([n])=>n==="standard-"+step);
+ if(!control)return "";
+ const values=[control,...tests];
+ const peak=Math.max(...values.map(([,v])=>v.mean_score));
+ return '<p class="subtitle">Similar training time · first 1k checkpoint at or above '+fmt(control[1].train_seconds,1)+' s</p>'+
+ table(["Architecture","Train time","Mean score","vs control · 95% CI","Updates","Updates / s"],values.map(([n,v])=>{
+  const [model,count]=n.split("-");
+  return [v.mean_score===peak,label(model),fmt(v.train_seconds,1)+" s",gauge(v.mean_score,peak,fmt(v.mean_score)),interval(v.vs_time),fmt(+count),fmt(+count/v.train_seconds)];
+ }))+'<p class="subtitle">All checkpoints · differences compare the same number of updates</p>';
+}
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
@@ -200,11 +218,11 @@ function results(job){
     rows.map(([n,v])=>[v.speedup===peak,label(n),fmt(v.positions_per_second),gauge(v.speedup,peak,fmt(v.speedup,2)+"×"),fmt(v.action_changes),s?fmt(v.visit_changes):fmt(v.max_policy_delta,5)]));
  }
  const peak=Math.max(...rows.map(([,v])=>v.mean_score));
- return table([arch?"Architecture":"Policy target","Updates","Mean score","vs control · 95% CI","Median",arch?"Parameters":"3,072+","6,144+","Held-out loss","Train time"],
+ return (arch?atTime(rows):"")+table([arch?"Architecture":"Policy target","Updates","Mean score","vs control · 95% CI","Median",arch?"Parameters":"3,072+","6,144+","Wins","Held-out loss","Train time"],
   rows.map(([n,v])=>{
    const [model,step]=n.split("-"),d=v.vs_control||v.vs_visits;
-   const delta=d&&d.some(x=>x!==0)?`${signed(d[0])} [${signed(d[1])}, ${signed(d[2])}]`:"–";
-   return [v.mean_score===peak,label(model),step?fmt(+step):"–",gauge(v.mean_score,peak,fmt(v.mean_score)),delta,fmt(v.median_score),arch?fmt(v.params):ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games),fmt(v.loss?.total,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"];
+   const delta=interval(d);
+   return [v.mean_score===peak,label(model),step?fmt(+step):"–",gauge(v.mean_score,peak,fmt(v.mean_score)),delta,fmt(v.median_score),arch?fmt(v.params):ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games),fmt(v.wins),fmt(v.loss?.total,4),v.train_seconds?fmt(v.train_seconds,1)+" s":"–"];
   }));
 }
 function progress(p){
@@ -260,11 +278,11 @@ function render(){
  if(key===lastRender)return;
  lastRender=key;
  const focus=document.activeElement.closest("details")?.dataset.id;
- const offsets=new Map(Array.from($("jobs").querySelectorAll(".tableBox"),t=>[t.closest("details").dataset.id,t.scrollLeft]));
+ const offsets=new Map(Array.from($("jobs").querySelectorAll("details"),node=>[node.dataset.id,Array.from(node.querySelectorAll(".tableBox"),t=>t.scrollLeft).reverse()]));
  $("jobs").innerHTML=shown.map(card).join("")||'<div class="box empty">No experiments in this view.</div>';
  for(const node of $("jobs").querySelectorAll("details")){
-   const id=node.dataset.id, table=node.querySelector(".tableBox");
-   if(table)table.scrollLeft=offsets.get(id)||0;
+   const id=node.dataset.id;
+   Array.from(node.querySelectorAll(".tableBox")).reverse().forEach((t,i)=>t.scrollLeft=offsets.get(id)?.[i]||0);
    if(focus===id)node.querySelector("summary").focus({preventScroll:true});
    node.ontoggle=()=>{if(node.isConnected)expanded.set(id,node.open)};
  }

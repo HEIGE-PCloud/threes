@@ -4,6 +4,8 @@
       "id": "05", "kind": "fit", "file": "repeat/screen.json", "live": "live.json",
       "process": "fit:results/repeat", "waiting": "queued",
       "title": "Does prior correction survive a second training seed?",
+      "conclusion": "Yes. At 48k updates, prior correction raised mean score from 68,274 to 73,976. One of 8,192 games reached 12,288 without search.",
+      "note": "The corrected model at 12k also beat the standard model at 48k by 3,157 points (paired 95% interval +1,290 to +5,023). Training and preparing targets took about 34 s versus 118 s. At 48k the gain remained 4,326 points even after capping each score at 177,147. One win tells us very little about the long-run win rate.",
       "question": "If search moves away from the original policy, should we teach a larger version of that change?",
       "method": "Repeat the Gen 40 fit with a different minibatch order and augmentations. Evaluate control and bounded correction after 12,000 and 48,000 updates on the same 8,192 new games.",
       "label": "Replication"
