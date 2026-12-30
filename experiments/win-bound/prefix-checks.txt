@@ -25,5 +25,6 @@ Verified all 78 entry cases. Layout counts [76, 1, 1]
 Loss upper bounds at entry range from 5479659804134/10^15 to 5697963299367/10^15
 Relaxed policy win probability >= 0.994302036700633
 Checked 298 pre-entry cases with layout counts [268, 12, 8, 7, 2, 1]
+Verified the actual 12288 merge for all 1280 crossing cases
 Loss upper bounds at entry range from 5479661059327/10^15 to 5697960147437/10^15
 Position-preserving relaxed policy win probability >= 0.994302039852563

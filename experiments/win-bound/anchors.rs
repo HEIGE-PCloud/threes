@@ -96,7 +96,7 @@ fn layout(x: usize, d: usize, top: Top, mut order: [usize; 16]) -> Board {
         }
         t = t.previous().unwrap();
     }
-    assert!(tiles.len() <= 15);
+    assert!(tiles.len() <= 15 + usize::from(x >= 4096));
     tiles.resize(16, None);
     for i in 0..fixed {
         let pos = order.iter().position(|&v| v == i + first).unwrap();
@@ -199,6 +199,35 @@ fn easy(x: usize, d: usize, top: Top) -> bool {
     })
 }
 
+// The first crossing has X=4096..4351 and the two large tiles still
+// in place. Reconfigure the smaller part once and use three actual
+// swipes. Quantify over a superset of all legal incoming sequences.
+fn finish(board: Board, left: usize) {
+    if left == 0 {
+        assert_eq!(board.board_status(), BoardStatus::Won);
+        return;
+    }
+    assert_eq!(board.board_status(), BoardStatus::InProgress);
+    let (moved, positions) = board.swipe_with_positions(Direction::Left);
+    assert!(positions.iter().any(Option::is_some));
+    for pos in positions.into_iter().flatten() {
+        for tile in [B1, B2, B3, B6, B12, B24, B48, B96, B192, B384, B768] {
+            finish(moved.spawn(pos, tile), left - 1);
+        }
+    }
+}
+
+fn verify_finish() {
+    for x in 4096..=4351 {
+        for d in 0..=4 {
+            assert!(k(x, d) <= 13);
+            let b = layout(x, d, Both, std::array::from_fn(|i| i));
+            finish(b, 3);
+        }
+    }
+    println!("Verified the actual 12288 merge for all 1280 crossing cases");
+}
+
 fn verify() {
     let mut counts = [0; 6];
     for top in [One, Pair, Six, Both] {
@@ -207,8 +236,13 @@ fn verify() {
                 let next = top.advance(x);
                 let size = k(x, d);
                 for delta in [0, 1, 2, 4, 8, 16, 32, 64, 128, 256] {
-                    if delta <= top.tiles()[0].value() as usize / 24 && x + delta < 4096 {
-                        assert!(next.range().contains(&(x + delta)));
+                    if delta <= top.tiles()[0].value() as usize / 24 {
+                        if x + delta < 4096 {
+                            assert!(next.range().contains(&(x + delta)));
+                        } else {
+                            assert_eq!(next, Both);
+                            assert!(x + delta <= 4351);
+                        }
                     }
                 }
                 // A placed ordinary or bonus tile is always below 3072.
@@ -260,6 +294,9 @@ fn risk() -> (u64, u64) {
                         let next = top.advance(x);
                         let value = |base, p, r, y, e| {
                             if y >= 4096 {
+                                // Safe by verify_finish, including all three spawns.
+                                assert_eq!(next, Both);
+                                assert!(y <= 4351 && k(y, e) <= 13);
                                 return 0;
                             }
                             assert!(next.range().contains(&y));
@@ -323,6 +360,7 @@ fn risk() -> (u64, u64) {
 
 fn main() {
     verify();
+    verify_finish();
     let (lo, hi) = risk();
     println!("Loss upper bounds at entry range from {lo}/10^15 to {hi}/10^15");
     println!(
