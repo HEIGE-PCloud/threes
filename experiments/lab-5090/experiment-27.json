@@ -1,0 +1,342 @@
+{
+  "settings": {
+    "study": "tile-weights",
+    "seed": 11414,
+    "games": 1024,
+    "game_seed": 756000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "simulations": 32,
+    "arms": [
+      "base",
+      "equal",
+      "score",
+      "linear",
+      "early"
+    ],
+    "weights": {
+      "base": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "equal": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": [
+        1,
+        3,
+        9,
+        27
+      ],
+      "linear": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "early": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32
+      ]
+    }
+  },
+  "results": {
+    "base": {
+      "games": 1024,
+      "mean_score": 177580.08984375,
+      "median_score": 182715.0,
+      "max_score": 797160,
+      "mean_moves": 1016.306640625,
+      "positions": 1040698,
+      "reached": [
+        922,
+        555,
+        66,
+        0
+      ],
+      "wins": 0,
+      "early": 3,
+      "percentiles": [
+        59511.9,
+        82847.25,
+        240106.5,
+        265767.6
+      ],
+      "histogram": [
+        10,
+        27,
+        63,
+        356,
+        150,
+        352,
+        66,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        11,
+        87,
+        367,
+        489,
+        66,
+        0
+      ],
+      "label": "Default",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "simulations": 32
+    },
+    "equal": {
+      "games": 1024,
+      "mean_score": 183263.1796875,
+      "median_score": 187111.5,
+      "max_score": 757953,
+      "mean_moves": 1029.2255859375,
+      "positions": 1053927,
+      "reached": [
+        929,
+        579,
+        69,
+        0
+      ],
+      "wins": 0,
+      "early": 9,
+      "percentiles": [
+        60507.0,
+        84591.75,
+        244108.5,
+        266086.5
+      ],
+      "histogram": [
+        12,
+        24,
+        59,
+        334,
+        154,
+        372,
+        69,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        6,
+        6,
+        79,
+        350,
+        510,
+        69,
+        0
+      ],
+      "label": "Equal",
+      "vs_control": [
+        5683.08984375,
+        -6199.392903350443,
+        17565.572590850443
+      ],
+      "simulations": 32
+    },
+    "score": {
+      "games": 1024,
+      "mean_score": 164250.919921875,
+      "median_score": 97365.0,
+      "max_score": 790827,
+      "mean_moves": 973.0966796875,
+      "positions": 996451,
+      "reached": [
+        871,
+        496,
+        60,
+        0
+      ],
+      "wins": 0,
+      "early": 6,
+      "percentiles": [
+        29586.9,
+        75990.75,
+        212698.5,
+        265650.0
+      ],
+      "histogram": [
+        17,
+        44,
+        92,
+        360,
+        136,
+        315,
+        60,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        6,
+        25,
+        120,
+        375,
+        436,
+        60,
+        0
+      ],
+      "label": "Tripling",
+      "vs_control": [
+        -13329.169921875,
+        -25191.92929735576,
+        -1466.4105463942415
+      ],
+      "simulations": 32
+    },
+    "linear": {
+      "games": 1024,
+      "mean_score": 178379.1884765625,
+      "median_score": 187129.5,
+      "max_score": 735972,
+      "mean_moves": 1029.3681640625,
+      "positions": 1054073,
+      "reached": [
+        933,
+        603,
+        51,
+        0
+      ],
+      "wins": 0,
+      "early": 2,
+      "percentiles": [
+        62606.4,
+        85221.0,
+        241716.75,
+        265728.3
+      ],
+      "histogram": [
+        7,
+        29,
+        54,
+        314,
+        184,
+        385,
+        51,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        9,
+        80,
+        330,
+        552,
+        51,
+        0
+      ],
+      "label": "Linear",
+      "vs_control": [
+        799.0986328125,
+        -10825.495819233607,
+        12423.693084858607
+      ],
+      "simulations": 32
+    },
+    "early": {
+      "games": 1024,
+      "mean_score": 181718.1591796875,
+      "median_score": 185830.5,
+      "max_score": 773937,
+      "mean_moves": 1027.248046875,
+      "positions": 1051902,
+      "reached": [
+        924,
+        570,
+        66,
+        0
+      ],
+      "wins": 0,
+      "early": 2,
+      "percentiles": [
+        60031.200000000004,
+        83911.5,
+        245401.5,
+        269410.5
+      ],
+      "histogram": [
+        8,
+        32,
+        60,
+        336,
+        148,
+        374,
+        66,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        12,
+        86,
+        354,
+        504,
+        66,
+        0
+      ],
+      "label": "Start at 384",
+      "vs_control": [
+        4138.0693359375,
+        -7797.3422313778865,
+        16073.480903252886
+      ],
+      "simulations": 32
+    }
+  },
+  "short_answer": "Equal led the alternatives. No clear difference in mean score.",
+  "conclusion": "Equal versus default at 32 simulations changed mean score by +5,683 points (95% interval -6,199 to +17,566).",
+  "note": "The weights were screened on these same deals. Confirm on independent deals at 256 simulations."
+}

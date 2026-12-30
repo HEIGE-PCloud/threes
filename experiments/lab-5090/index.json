@@ -192,6 +192,9 @@
       "id": "27", "kind": "arch", "file": "tile-weights/screen.json", "live": "live.json",
       "process": "arch:results/tile-weights", "waiting": "queued", "study": "tile-weights",
       "title": "Do different milestone weights beat the default?",
+      "tldr": "Unclear. Equal weights led by 3.2%, within the margin of error.",
+      "conclusion": "At 32 simulations, equal weights averaged 183,263 versus 177,580 for doubling (+5,683, paired 95% interval −6,199 to +17,566). Median rose from 182,715 to 187,112. Equal weights reached 6,144 on 69 games versus 66 for doubling. Neither won.",
+      "note": "Equal weights ranked first out of four alternatives on the same 1,024 deals. Selection can exaggerate the gain. Experiment 28 tests equal versus doubling on independent deals at 256 simulations.",
       "question": "Is it better to reward smaller tiles, or put more weight on the largest tiles?",
       "method": "Use the same model and 1,024 paired deals at 32 simulations. Compare doubling weights with equal, tripling and linear weights across 1,536–12,288. Also test doubling starting at 384. Pick the highest mean among the four alternatives.",
       "label": "Milestone weights"
@@ -199,7 +202,7 @@
     {
       "id": "28", "kind": "arch", "file": "tile-confirm/screen.json", "live": "live.json",
       "process": "arch:results/tile-confirm", "waiting": "queued", "study": "tile-confirm",
-      "title": "Does the alternative weighting still help at 256 simulations?",
+      "title": "Do equal milestone weights beat doubling at 256 simulations?",
       "question": "Will the leading alternative from experiment 27 beat the default on independent deals?",
       "method": "Freeze the choice using the 32-simulation screen. Evaluate that challenger and the default on 1,024 new paired deals with the same model at 256 simulations.",
       "label": "Weight confirmation"
