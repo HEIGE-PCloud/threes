@@ -175,7 +175,13 @@ For outcome search, use the expected terminal utility directly in PUCT, with no 
 
 Experiment 19 uses quarter weight on the same 20 generations to compare two, three and six passes between rows and columns. Keep the input and head widths fixed. Compare 96k updates and also compare with the first whole 1k checkpoint at or above the three-pass model's 48k training time. At similar time the learning rates can differ because the schedule follows update count. Use 4,096 new deals with no search and compare the actual timing differences. The matched initialization seed does not imply identical weights at different depths.
 
+[19, depth](experiment-19.json) found that six passes improved mean score 13.8% over three at 96k updates (+10,751 points, paired 95% interval +7,626 to +13,875). Training took 204.2 seconds versus 115.2. The median improved 4.2% and the 3,072 count rose from 613 to 776. At the planned earlier time comparison, six passes at 28k versus three at 48k gave +526 points (−2,233 to +3,285) in 59.5 versus 57.5 seconds. Two passes at 65k lost 8.1% in similar time (−5,687 points, −8,282 to −3,092).
+
+In an exploratory later comparison, six passes at 48k versus three at 96k gave +3,068 points (+74 to +6,063) in 102.0 versus 115.2 seconds. This small lead needs a fresh panel, especially given the extra comparisons, different learning rates and single training seed. Keep three passes as the reference until we know how depth affects search quality and cost.
+
 Experiment 20 times 256-simulation searches with exploration enabled on the same 8,192 held-out Gen 48 positions and random keys. Compare the three 96k models from 19 against the original Gen 40 Transformer. Run eight synchronized timing rounds after warmup, rotating and reversing the order to balance measurement position. Report search throughput separately from game scores. Estimate the cost per million moves without assuming equal game length across policies.
+
+Experiment 25 compares the frozen 96k checkpoints from 19 on 1,024 new paired deals. Test six versus three passes by mean score with 256 simulations. Also test two passes, the six-pass 48k checkpoint and greedy play for each. The paired intervals reflect deal variation. Equal simulation counts can consume different amounts of GPU time.
 
 ## Running the lab
 

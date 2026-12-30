@@ -149,6 +149,7 @@ def main():
             "weights",
             "weight-search",
             "full-search",
+            "depth-search",
             "swap",
             "capacity",
             "speed",
@@ -176,7 +177,7 @@ def main():
         from . import line_outcomes
 
         line_outcomes.run(a)
-    elif a.study in ("policy-search", "weight-search", "full-search"):
+    elif a.study in ("policy-search", "weight-search", "full-search", "depth-search"):
         from . import line_search_trial
 
         line_search_trial.run(a)

@@ -77,6 +77,9 @@
       "id": "19", "kind": "arch", "file": "capacity/screen.json", "live": "live.json",
       "process": "arch:results/capacity", "waiting": "queued", "study": "capacity",
       "title": "Is a deeper swipe-line model worth its training cost?",
+      "tldr": "Unclear at similar training time. Up 14% at equal updates.",
+      "conclusion": "Six passes raised mean score 13.8% at 96k updates but required 77% more training time. At around 58 seconds of training the gain was only 0.8%, too small to call. Two passes trailed three by 8.1% at similar time.",
+      "note": "At 96k, six passes gained 10,751 points (paired 95% interval +7,626 to +13,875). At similar time, six gained 526 (−2,233 to +3,285). In a later exploratory comparison, six passes at 48k led three at 96k by 3.9% in 12% less training time. One fit per depth, fixed Transformer games and no search.",
       "question": "Can more passes between rows and columns improve results at equal updates and at similar training time?",
       "method": "Use 20 generations, quarter score weight and a new training seed. Compare 2, 3 and 6 passes through the board. The reference has 3. Compare 4,096 paired games at 96k updates without search and at the first 1k checkpoint reaching the reference’s 48k training time. Exclude compilation and evaluation.",
       "label": "Capacity"
@@ -120,6 +123,14 @@
       "question": "Does 4× still beat the original rate, does 8× help further, and does rotating replay matter at 4×?",
       "method": "Restore experiment 15’s quarter-weight model, Adam and EMA at 96k. Compare 0.000016, 0.000064 and 0.000128 on the same rotating replay from the Transformer. Also keep the original 20 generations fixed at 0.000064. Compare 4,096 new paired deals without search at 192k extra updates. The control is rotating replay at the original rate.",
       "label": "Learning rate replication"
+    },
+    {
+      "id": "25", "kind": "arch", "file": "depth-search/screen.json", "live": "live.json",
+      "process": "arch:results/depth-search", "waiting": "queued", "study": "depth-search",
+      "title": "Do six passes still beat three with 256 simulations?",
+      "question": "Will the deeper model’s stronger moves translate into better search, and what happens if we cut its training updates in half?",
+      "method": "Replay 1,024 new paired deals with zero and 256 simulations, without exploration. Compare six and three passes at 96k updates by mean score with search. Also check six passes at 48k and two passes at 96k. Use experiment 19’s frozen models and read search cost separately in experiment 20.",
+      "label": "Depth with search"
     },
     {
       "id": "11", "kind": "arch", "file": "line-search/screen.json", "live": "live.json",

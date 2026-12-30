@@ -11,6 +11,61 @@ from . import line_search_trial as probe
 
 
 class SearchProbeTest(unittest.TestCase):
+    def test_depth_search_matches_architectures_and_control(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            path = root / "capacity"
+            path.mkdir()
+            a = SimpleNamespace(
+                study="depth-search", games=4, game_seed=900, output=root / "details"
+            )
+            meta = {
+                "study": "capacity",
+                "arms": list(probe.replay.DEPTH),
+                "seed": 123,
+                "games": 4,
+                "game_seed": 800,
+            }
+            models = {
+                "base-96000": 3,
+                "deep-96000": 6,
+                "deep-48000": 6,
+                "shallow-96000": 2,
+            }
+            rows = {
+                k: {"depth": depth, "step": int(k.split("-")[1]), "score_weight": 0.25}
+                for k, depth in models.items()
+            }
+            probe.ev.save(path / "screen.json", {"settings": meta, "results": rows})
+            probe.ev.save(path / "live.json", {"phase": "Completed"})
+
+            def restore(file, template):
+                self.assertEqual(models[file.stem], len(template["blocks"]))
+                return list(models).index(file.stem)
+
+            def play(index, sims, games, report, seed):
+                self.assertEqual(seed, a.game_seed)
+                report(sims, 100, games, games)
+                return np.array(
+                    [[seed + i, 100, 200 + 10 * index + sims, 11] for i in range(games)]
+                )
+
+            with (
+                patch.object(probe.trial, "restore", restore),
+                patch.object(probe.attention, "mixed", lambda w: w),
+                patch.object(probe.ev, "play", play),
+            ):
+                probe.run(a)
+            result = json.loads((a.output / "screen.json").read_text())
+            self.assertEqual(len(result["results"]), 8)
+            for i, arm in enumerate(("base", "deep", "halfdeep", "shallow")):
+                found = result["results"][f"{arm}0-256"]
+                self.assertEqual(found["vs_control"], [10 * i] * 3)
+                self.assertEqual(found["vs_greedy"], [256] * 3)
+            rows["deep-48000"]["depth"] = 3
+            with self.assertRaisesRegex(ValueError, "capacity checkpoint"):
+                probe.checkpoint(path, "halfdeep", {"results": rows})
+
     def test_choose_new_deals_by_search_mean(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "weight-search"

@@ -82,6 +82,12 @@ def short_answer(job):
     study = job.get("study")
     rows = job.get("report", {}).get("results", {})
     uncertain = "Too close to tell."
+    if study == "depth-search" and "deep0-256" in rows:
+        delta, lo, hi = rows["deep0-256"]["vs_control"]
+        if lo <= 0 <= hi:
+            return "Too close to tell at equal updates."
+        change = percent(delta, rows["base0-256"]["mean_score"])
+        return ("Yes. Up " if lo > 0 else "No. Down ") + change + " at equal updates."
     if study == "outcomes" and "multi-96000" in rows:
         delta, lo, hi = rows["multi-96000"]["vs_control"]
         if lo <= 0 <= hi:
