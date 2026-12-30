@@ -212,6 +212,11 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="policy-search"){
+  const best=Math.max(...rows.map(([,v])=>v.mean_score));
+  return table(["Policy","Sims","Mean score","vs control · 95% CI","Search gain · 95% CI","Median","3,072+","6,144+","Wins"],
+   rows.map(([,v])=>[v.mean_score===best,esc(v.label),fmt(v.simulations),gauge(v.mean_score,best,fmt(v.mean_score)),interval(v.vs_control),interval(v.vs_greedy),fmt(v.median_score),ratio(v.reached[1]/v.games),ratio(v.reached[2]/v.games),fmt(v.wins)]));
+ }
  if(s||job.kind==="forward"){
   const peak=Math.max(...rows.map(([,v])=>v.speedup));
   return table(["Variant",s?"Moves / s":"Positions / s","Speedup","Moves changed",s?"Visits changed":"Max policy Δ"],
@@ -229,7 +234,7 @@ function results(job){
 function progress(p){
  if(!p.total)return "";
  const extra=[p.method&&label(p.method),p.step&&fmt(p.step)+" updates",p.rate&&fmt(p.rate)+" updates/s",p.loss&&"Loss "+fmt(p.loss,4)].filter(Boolean);
- return `<div class="progress"><div class="row"><strong>${esc(p.phase)}</strong><span>${fmt(p.done)} / ${fmt(p.total)} updates · ${fmt(p.done/p.total*100)}%</span></div><div class="track"><div style="width:${100*p.done/p.total}%"></div></div><small>${extra.join(" · ")}</small></div>`;
+ return `<div class="progress"><div class="row"><strong>${esc(p.phase)}</strong><span>${fmt(p.done)} / ${fmt(p.total)} ${esc(p.unit||"updates")} · ${fmt(p.done/p.total*100)}%</span></div><div class="track"><div style="width:${100*p.done/p.total}%"></div></div><small>${extra.join(" · ")}</small></div>`;
 }
 
 
@@ -238,7 +243,7 @@ function card(j,i){
  const opened=expanded.get(j.id)??(running||i===0);
  const stamp=done?j.modified:p.started;
  const latest=Object.entries(rows).at(-1);
- const last=latest&&latest[1].mean_score!=null?`Latest · ${latest[0]==="initial"&&j.report.settings?.scratch_lines?"Untrained":label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
+ const last=latest&&latest[1].mean_score!=null?`Latest · ${latest[1].label?esc(latest[1].label)+" / "+fmt(latest[1].simulations)+" sims":latest[0]==="initial"&&j.report.settings?.scratch_lines?"Untrained":label(latest[0].split("-")[0])} · ${fmt(latest[1].mean_score)} mean on ${fmt(latest[1].games)} games`:"";
  const outcome=j.conclusion||j.report?.conclusion;
  const headline=done&&outcome?esc(outcome):running&&last?last:esc(j.question);
  const status=running&&!online?"Last seen running":stateLabel[j.state]||"Unknown";

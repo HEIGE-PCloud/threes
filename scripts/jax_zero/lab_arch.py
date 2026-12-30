@@ -137,6 +137,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument(
+        "--study", choices=("architecture", "policy-search"), default="architecture"
+    )
     p.add_argument("--models", choices=MODELS, nargs="+", default=list(MODELS))
     p.add_argument("--seed", type=int, default=11400)
     p.add_argument("--game-seed", type=int, default=738000000)
@@ -149,7 +152,12 @@ def main():
         p.error("use increasing positive multiples of 1000")
     if jax.default_backend() != "gpu":
         p.error("requires GPU")
-    fit(a)
+    if a.study == "architecture":
+        fit(a)
+    else:
+        from . import line_search_trial
+
+        line_search_trial.run(a)
 
 
 if __name__ == "__main__":

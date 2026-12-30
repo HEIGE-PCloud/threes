@@ -1,6 +1,14 @@
 {
   "jobs": [
     {
+      "id": "11", "kind": "arch", "file": "line-search/screen.json", "live": "live.json",
+      "process": "arch:results/line-search", "waiting": "queued", "study": "policy-search",
+      "title": "Do the training changes help once search is on?",
+      "question": "Which 96k swipe-line models turn 32 simulations into better decisions?",
+      "method": "Replay 1,024 new deals with zero and 32 simulations per move. Compare each change against its own training seed’s standard visits checkpoint. No root exploration or learning. The two controls use different seeds. Search time includes compilation when first used.",
+      "label": "Fixed checkpoint evaluation"
+    },
+    {
       "id": "10", "kind": "fit", "file": "score-weight/screen.json", "live": "live.json",
       "process": "fit:results/score-weight", "waiting": "queued",
       "title": "Does score fitting slow policy learning?",
@@ -12,6 +20,8 @@
       "id": "09", "kind": "fit", "file": "lines-targets/screen.json", "live": "live.json",
       "process": "fit:results/lines-targets", "waiting": "queued",
       "title": "Can corrected search targets accelerate swipe lines?",
+      "conclusion": "No clear gain at 96k. Corrected visits averaged 36,920 against 36,363, a paired difference of +557 points (95% interval −839 to +1,954).",
+      "note": "The 48k difference was +1,416 points, but this was an intermediate check. Keep the simpler visits target as the default while testing whether search changes the ranking.",
       "question": "Does the correction that helped a mature Transformer also help a new swipe-line model?",
       "method": "Two identical random starts and paired samples from Gen 41–43. Only one arm amplifies visits relative to the frozen Gen 40 Transformer. Compare the same 4,096 new zero-search deals at 24k, 48k and 96k updates. Training times exclude target preparation. The primary comparison is mean score at 96k.",
       "label": "Combined changes"

@@ -61,7 +61,11 @@ def snapshot(root, running, now):
         finished = bool(report) and (not live or live.get("phase") == "Completed")
         if finished:
             state = "complete"
-            if "conclusion" not in entry:
+            if report.get("conclusion") and not entry.get("conclusion"):
+                entry["conclusion"] = report["conclusion"]
+                if report.get("note"):
+                    entry["note"] = report["note"]
+            elif "conclusion" not in entry:
                 entry.update(summarize(item.get("kind"), report))
         elif active:
             state = "running"
