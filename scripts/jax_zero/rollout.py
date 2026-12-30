@@ -11,6 +11,9 @@ from jax import lax, random
 
 from . import game, search
 
+MIXED_TREES = ("random", "adaptive")
+FAST_SIMULATIONS = 64
+
 
 class Stream(NamedTuple):
     ids: jax.Array
@@ -36,7 +39,38 @@ def start(seed, batch):
     return Stream(ids, deal(ids), seed + jnp.uint32(batch))
 
 
-def advance(stream, weights, simulations, gamma, explore):
+def full_lanes(batch):
+    return max(1, batch // 4)
+
+
+def policy(weights, states, keys, simulations, gamma, explore, tree="baseline"):
+    """Resolve a static search choice, returning the result and full-budget mask."""
+    if tree in MIXED_TREES:
+        from . import budget_search
+
+        return budget_search.capped(
+            weights,
+            states,
+            keys,
+            fast=FAST_SIMULATIONS,
+            full=simulations,
+            keep=full_lanes(len(keys)),
+            mode=tree,
+            gamma=gamma,
+            explore=explore,
+        )
+    if tree == "baseline":
+        result = search.search(weights, states, keys, simulations, gamma, explore)
+    else:
+        from . import fast_tree
+
+        result = fast_tree.search(
+            weights, states, keys, simulations, gamma, explore, tree
+        )
+    return result, jnp.ones_like(result.action, dtype=bool)
+
+
+def advance(stream, weights, simulations, gamma, explore, tree="baseline"):
     ids, states, next_id = stream
 
     # Each game has distinct streams for search and real draws. Both depend
@@ -45,7 +79,9 @@ def advance(stream, weights, simulations, gamma, explore):
         return random.split(random.fold_in(random.key(i), t + 1))
 
     pair = jax.vmap(keys)(ids, states.moves)
-    result = search.search(weights, states, pair[:, 0], simulations, gamma, explore)
+    # The mixed-budget experiment retains every policy label, including fast
+    # searches. The mask is only needed by diagnostics and drops out of the JIT.
+    result, _ = policy(weights, states, pair[:, 0], simulations, gamma, explore, tree)
     draws = jax.vmap(lambda k: random.uniform(k, (5,)))(pair[:, 1])
     after, _ = jax.vmap(game.transition)(states, result.action, draws)
     done = jax.vmap(game.terminal)(after.board)
@@ -68,10 +104,10 @@ def advance(stream, weights, simulations, gamma, explore):
     ), event
 
 
-@partial(jax.jit, static_argnames=("simulations", "explore", "moves", "record"))
-def chunk(stream, weights, simulations, gamma, explore, moves, record):
+@partial(jax.jit, static_argnames=("simulations", "explore", "moves", "record", "tree"))
+def chunk(stream, weights, simulations, gamma, explore, moves, record, tree="baseline"):
     def step(stream, _):
-        stream, event = advance(stream, weights, simulations, gamma, explore)
+        stream, event = advance(stream, weights, simulations, gamma, explore, tree)
         return stream, event if record else event.done.sum()
 
     return lax.scan(step, stream, None, length=moves)

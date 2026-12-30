@@ -51,9 +51,9 @@ class Games:
         self.history = actor.Trajectories(batch, 0.995)
         self.ready = deque()
 
-    def advance(self, w, version, simulations=256, chunk=8):
+    def advance(self, w, version, simulations=256, chunk=8, *, tree="baseline"):
         self.stream, events = rollout.chunk(
-            self.stream, w, simulations, 0.995, True, chunk, True
+            self.stream, w, simulations, 0.995, True, chunk, True, tree
         )
         self.ready.extend(self.history.push(jax.device_get(events), version))
 

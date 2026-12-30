@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import architecture_trial as trial
-from . import attention, game, network, search, v1_stream
+from . import attention, game, network, rollout, v1_stream
 
 GAMMA = 0.995
 BUDGETS = (32, 64, 128, 256)
@@ -66,19 +66,7 @@ def policy(kind, sims, explore=False):
     """Return a traceable callable for a static tree or budget choice."""
 
     def run(w, states, keys):
-        if kind in ("adaptive", "random"):
-            from . import budget_search
-
-            return budget_search.capped(
-                w, states, keys, full=sims, mode=kind, gamma=GAMMA, explore=explore
-            )
-        if kind == "baseline":
-            result = search.search(w, states, keys, sims, GAMMA, explore)
-        else:
-            from . import fast_tree
-
-            result = fast_tree.search(w, states, keys, sims, GAMMA, explore, kind)
-        return result, jnp.ones_like(result.action, dtype=bool)
+        return rollout.policy(w, states, keys, sims, GAMMA, explore, kind)
 
     return run
 

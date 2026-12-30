@@ -12,7 +12,7 @@ import jax
 import numpy as np
 
 from . import architecture_trial as trial
-from . import attention, budget, learn
+from . import attention, budget, fast_inference, fast_tree, learn, network, rollout
 from . import scale_trial as scale
 from . import v1_eval as ev
 from . import v1_metrics as metrics
@@ -24,6 +24,7 @@ UPDATES = 48000
 GAMES = 2048
 HOLD = 21
 BATCH = 8192
+SIMULATIONS = 256
 SEED = 801000000
 WINDOW = 20
 CHECKSUM = "c0b1230ca28a6e9050294745b5fce7429a1f809a8e470027be6572ea85b356d5"
@@ -68,11 +69,33 @@ def replay(root, source, g):
     return pools, hold
 
 
-def collect(root, g, stream, model, out):
+def self_play_settings(inference, tree):
+    """Pin experimental choices on resume. Preserve the baseline settings file."""
+    info = {"simulations": SIMULATIONS}
+    if inference != "baseline":
+        info["inference"] = inference
+    if tree != "baseline":
+        info["tree"] = tree
+    if tree in rollout.MIXED_TREES:
+        fast = rollout.FAST_SIMULATIONS
+        full = rollout.full_lanes(BATCH)
+        info.update(
+            simulations=fast + (SIMULATIONS - fast) * full / BATCH,
+            fast_simulations=fast,
+            full_simulations=SIMULATIONS,
+            full_lanes=full,
+            policy_labels="all",
+        )
+    return info
+
+
+def collect(root, g, stream, model, out, *, inference="baseline", tree="baseline"):
     start = time.monotonic()
     begin = stream.history.tick
+    if inference != "baseline":
+        model = network.Inference(model, inference)
     while len(stream.ready) < GAMES + HOLD:
-        stream.advance(model, g - 1)
+        stream.advance(model, g - 1, simulations=SIMULATIONS, tree=tree)
         elapsed = time.monotonic() - start
         decisions = BATCH * (stream.history.tick - begin)
         live(
@@ -116,7 +139,7 @@ def collect(root, g, stream, model, out):
     elapsed = time.monotonic() - start
     result.update(
         seconds=elapsed,
-        simulations=256,
+        **self_play_settings(inference, tree),
         discount=0.995,
         decisions=BATCH * (stream.history.tick - begin),
         first_version=int(games[:, 4].min()),
@@ -307,11 +330,13 @@ def run(args):
     root, src = args.run, args.source
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
+    inference = getattr(args, "inference", "baseline")
+    tree = getattr(args, "tree", "baseline")
     settings = {
         "architecture": ev.NAME,
         "parameters": 268126,
         "discount": 0.995,
-        "simulations": 256,
+        **self_play_settings(inference, tree),
         "games": GAMES,
         "extra": HOLD,
         "steps": UPDATES,
@@ -368,7 +393,13 @@ def run(args):
         out = stage(root)
         row = {"generation": g, "started": time.time(), "updates": UPDATES}
         current, train, unseen = collect(
-            root, g, stream, attention.mixed(state[3]), out
+            root,
+            g,
+            stream,
+            attention.mixed(state[3]),
+            out,
+            inference=inference,
+            tree=tree,
         )
         pools = (pools + [train])[-WINDOW:]
         hold = (hold + [unseen])[-WINDOW:]
@@ -401,12 +432,28 @@ def run(args):
             )
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
     for field in ("run", "source", "initial"):
         parser.add_argument(field, type=Path)
     parser.add_argument("--commit", required=True)
-    args = parser.parse_args()
+    parser.add_argument(
+        "--inference",
+        choices=("baseline", *fast_inference.VARIANTS),
+        default="baseline",
+        help="self-play inference only (default: baseline)",
+    )
+    parser.add_argument(
+        "--tree",
+        choices=("baseline", *fast_tree.VARIANTS, *rollout.MIXED_TREES),
+        default="baseline",
+        help="self-play only. random/adaptive use 64 or 256 simulations and train on all labels",
+    )
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    args = parse_args()
     args.run.mkdir(parents=True, exist_ok=True)
     with (args.run / "trainer.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -644,6 +644,11 @@
         else plots.forEach((f) => f(null));
       };
     }
+    function searchLabel() {
+      const s = data.settings || {};
+      const count = num(s.simulations ?? 256);
+      return count + (s.full_lanes ? " avg simulations · " + s.tree : " simulations");
+    }
     function header() {
       const l = data.live,
         z = data.hardware.at(-1) || {},
@@ -678,7 +683,9 @@
             Math.min(100, (100 * l.done) / l.total) +
             '%"></div></div>'
           : "") +
-        '<div class="row"><small>268,126 parameters · BF16 · γ 0.995 · 256 simulations · 48k updates/gen</small><small>RTX 4090 · ' +
+        '<div class="row"><small>268,126 parameters · BF16 · γ 0.995 · ' +
+        esc(searchLabel()) +
+        ' · 48k updates/gen</small><small>RTX 4090 · ' +
         num(z.gpu) +
         "% GPU · " +
         fix(1)(z.used / 1024) +
@@ -801,7 +808,7 @@
           );
         } else
           chart(
-            "Self-play · 256 simulations",
+            "Self-play · " + searchLabel(),
             [
               ["Mean", "self_play.mean_score"],
               ["Median", "self_play.median_score"],
