@@ -217,10 +217,17 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
- if(job.study==="deep-routing"){
-  return table(["Method","Mean sims","Corrections","Lost","Net","Recovered","Policy TV ↓","Moves / s","Time vs 256"],
-   rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),fmt(v.recovered),fmt(v.lost),fmt(v.net),ratio(v.recovered_fraction),ratio(v.policy_tv),fmt(v.positions_per_second),v.relative_time==null?"–":fmt(v.relative_time,2)+"×"]))+
-   '<p class="subtitle">A correction matches two independent deep searches where 256 votes disagreed. Lost counts the reverse. Policy TV measures distance from their average visit distribution.</p>';
+ if(["deep-routing","routing-time"].includes(job.study)){
+  const base=rows[0][1];
+  const routed=rows.filter(([k])=>job.report.settings.plans[k]);
+  const compared=routed.filter(([,v])=>v.closest_fixed!=null);
+  const timing=compared.length?table(["Allocation rule","Closest fixed budget","Time vs fixed","Net vs fixed"],compared.map(([,v])=>[false,esc(v.label),fmt(v.closest_fixed),fmt(v.time_ratio,2)+"×",signed(v.net_difference)])):"";
+  const context="Two independent deep searches agreed on "+fmt(base.consensus)+" of "+fmt(base.positions)+" boards. Fixed 256 disagreed on "+fmt(base.repeatable_changes)+" of those.";
+  return '<p class="subtitle">'+context+'</p>'+table(["Method","Mean sims","Net","Corrected","Lost","Agreement","Policy TV ↓","Moves / s","Time vs 256"],
+   rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),signed(v.net),fmt(v.recovered),fmt(v.lost),ratio(v.agreement),ratio(v.policy_tv),fmt(v.positions_per_second),v.relative_time==null?"–":fmt(v.relative_time,2)+"×"]))+
+   '<p class="subtitle">Net counts new agreements minus lost agreements relative to 256. Policy TV measures distance from the average deep visit distribution on all boards. Smaller is closer.</p>'+
+   timing+(routed.length?table(["Allocation rule","Disagreements given extra search","Sent to 2,048","Corrected"],routed.map(([,v])=>[false,esc(v.label),ratio(v.promoted_fraction),ratio(v.deep_fraction),ratio(v.recovered_fraction)]))+
+   '<p class="subtitle">Each percentage in the last table uses the same '+fmt(base.repeatable_changes)+' disagreements as its denominator. Extra search can still pick a different move from both references.</p>':"");
  }
  if(job.study==="actor-batch"){
   return table(["Passes","Parallel games","Search moves / s","vs 8,192","Range","Changed moves"],

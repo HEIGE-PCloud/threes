@@ -1,0 +1,509 @@
+{
+  "settings": {
+    "study": "aux-replication",
+    "seed": 11416,
+    "games": 1024,
+    "game_seed": 754000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "arms": {
+      "none3": [
+        "3 passes \u00b7 no extras",
+        0,
+        3
+      ],
+      "none6": [
+        "6 passes \u00b7 no extras",
+        0,
+        6
+      ]
+    },
+    "steps": 96000,
+    "score_weight": 0.25,
+    "batch": 2048,
+    "control_experiment": "25",
+    "simulations": [
+      0,
+      256
+    ],
+    "explore": false,
+    "score_discount": 0.995
+  },
+  "results": {
+    "all3-0": {
+      "games": 1024,
+      "mean_score": 80091.1552734375,
+      "median_score": 69006.0,
+      "max_score": 606198,
+      "mean_moves": 726.2666015625,
+      "positions": 743697,
+      "reached": [
+        635,
+        149,
+        5,
+        0
+      ],
+      "wins": 0,
+      "early": 7,
+      "percentiles": [
+        23001.9,
+        29537.25,
+        88128.0,
+        201464.10000000003
+      ],
+      "histogram": [
+        40,
+        105,
+        244,
+        479,
+        46,
+        105,
+        5,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        9,
+        61,
+        318,
+        486,
+        144,
+        5,
+        0
+      ],
+      "label": "3 passes \u00b7 all eight",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 115.16551504703239,
+      "simulations": 0,
+      "depth": 3
+    },
+    "none3-0": {
+      "games": 1024,
+      "mean_score": 79117.2099609375,
+      "median_score": 69304.5,
+      "max_score": 619245,
+      "mean_moves": 716.126953125,
+      "positions": 733314,
+      "reached": [
+        621,
+        153,
+        3,
+        0
+      ],
+      "wins": 0,
+      "early": 14,
+      "percentiles": [
+        20554.200000000004,
+        29140.5,
+        88078.5,
+        200142.3
+      ],
+      "histogram": [
+        67,
+        106,
+        230,
+        462,
+        53,
+        103,
+        3,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        17,
+        83,
+        302,
+        468,
+        150,
+        3,
+        0
+      ],
+      "label": "3 passes \u00b7 no extras",
+      "vs_control": [
+        -973.9453125,
+        -7111.528928826244,
+        5163.638303826244
+      ],
+      "train_seconds": 115.58929524780251,
+      "simulations": 0,
+      "depth": 3
+    },
+    "all3-256": {
+      "games": 1024,
+      "mean_score": 305793.7236328125,
+      "median_score": 244624.5,
+      "max_score": 1601079,
+      "mean_moves": 1242.474609375,
+      "positions": 1272294,
+      "reached": [
+        926,
+        671,
+        278,
+        6
+      ],
+      "wins": 6,
+      "early": 1,
+      "percentiles": [
+        62601.6,
+        88613.25,
+        559410.0,
+        734254.8
+      ],
+      "histogram": [
+        11,
+        25,
+        62,
+        249,
+        40,
+        359,
+        264,
+        14
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        18,
+        77,
+        255,
+        393,
+        272,
+        6
+      ],
+      "label": "3 passes \u00b7 all eight",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 115.16551504703239,
+      "simulations": 256,
+      "depth": 3
+    },
+    "none3-256": {
+      "games": 1024,
+      "mean_score": 305619.005859375,
+      "median_score": 246249.0,
+      "max_score": 1622091,
+      "mean_moves": 1237.5546875,
+      "positions": 1267256,
+      "reached": [
+        919,
+        644,
+        271,
+        10
+      ],
+      "wins": 10,
+      "early": 0,
+      "percentiles": [
+        32377.800000000017,
+        87114.0,
+        564099.0,
+        732472.8
+      ],
+      "histogram": [
+        13,
+        20,
+        72,
+        265,
+        33,
+        350,
+        256,
+        15
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        20,
+        85,
+        275,
+        373,
+        261,
+        10
+      ],
+      "label": "3 passes \u00b7 no extras",
+      "vs_control": [
+        -174.7177734375,
+        -23398.651381877877,
+        23049.215835002877
+      ],
+      "train_seconds": 115.58929524780251,
+      "simulations": 256,
+      "depth": 3
+    },
+    "all6-0": {
+      "games": 1024,
+      "mean_score": 90944.1591796875,
+      "median_score": 75319.5,
+      "max_score": 639870,
+      "mean_moves": 759.736328125,
+      "positions": 777970,
+      "reached": [
+        689,
+        202,
+        8,
+        0
+      ],
+      "wins": 0,
+      "early": 13,
+      "percentiles": [
+        22944.600000000002,
+        29637.0,
+        89346.75,
+        206982.30000000002
+      ],
+      "histogram": [
+        47,
+        105,
+        183,
+        479,
+        62,
+        140,
+        8,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        17,
+        55,
+        261,
+        487,
+        194,
+        8,
+        0
+      ],
+      "label": "6 passes \u00b7 all eight",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 204.1634310039226,
+      "simulations": 0,
+      "depth": 6
+    },
+    "none6-0": {
+      "games": 1024,
+      "mean_score": 93875.279296875,
+      "median_score": 76099.5,
+      "max_score": 613383,
+      "mean_moves": 775.876953125,
+      "positions": 794498,
+      "reached": [
+        690,
+        216,
+        7,
+        0
+      ],
+      "wins": 0,
+      "early": 13,
+      "percentiles": [
+        23227.2,
+        29834.25,
+        90117.0,
+        209612.40000000002
+      ],
+      "histogram": [
+        41,
+        87,
+        206,
+        466,
+        53,
+        164,
+        7,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        10,
+        54,
+        266,
+        474,
+        209,
+        7,
+        0
+      ],
+      "label": "6 passes \u00b7 no extras",
+      "vs_control": [
+        2931.1201171875,
+        -4289.023405285725,
+        10151.263639660725
+      ],
+      "train_seconds": 204.42729609226808,
+      "simulations": 0,
+      "depth": 6
+    },
+    "all6-256": {
+      "games": 1024,
+      "mean_score": 366264.6240234375,
+      "median_score": 259902.0,
+      "max_score": 1614048,
+      "mean_moves": 1343.2783203125,
+      "positions": 1375517,
+      "reached": [
+        948,
+        748,
+        348,
+        21
+      ],
+      "wins": 21,
+      "early": 4,
+      "percentiles": [
+        69525.90000000001,
+        90177.75,
+        616723.5,
+        757817.4
+      ],
+      "histogram": [
+        11,
+        14,
+        51,
+        196,
+        27,
+        377,
+        315,
+        33
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        8,
+        63,
+        200,
+        400,
+        327,
+        21
+      ],
+      "label": "6 passes \u00b7 all eight",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 204.1634310039226,
+      "simulations": 256,
+      "depth": 6
+    },
+    "none6-256": {
+      "games": 1024,
+      "mean_score": 363672.7294921875,
+      "median_score": 259131.0,
+      "max_score": 1616469,
+      "mean_moves": 1330.4853515625,
+      "positions": 1362417,
+      "reached": [
+        949,
+        725,
+        337,
+        25
+      ],
+      "wins": 25,
+      "early": 1,
+      "percentiles": [
+        69034.5,
+        88908.75,
+        618091.5,
+        777495.3
+      ],
+      "histogram": [
+        4,
+        15,
+        56,
+        224,
+        33,
+        355,
+        288,
+        49
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        10,
+        63,
+        224,
+        388,
+        312,
+        25
+      ],
+      "label": "6 passes \u00b7 no extras",
+      "vs_control": [
+        -2591.89453125,
+        -29714.361485486308,
+        24530.572422986308
+      ],
+      "train_seconds": 204.42729609226808,
+      "simulations": 256,
+      "depth": 6
+    }
+  },
+  "short_answer": "No clear difference in mean score.",
+  "conclusion": "On the second training seed, removing all extra losses at three passes changed mean score by -175 points (95% interval -23,399 to +23,049).",
+  "note": "At six passes the change was -2,592 points (95% interval -29,714 to +24,531). Both comparisons use experiment 25\u2019s archived controls and 256 simulations. Intervals capture deal variation within this seed."
+}

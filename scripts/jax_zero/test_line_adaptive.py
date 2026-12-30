@@ -76,3 +76,25 @@ class RoutingTests(unittest.TestCase):
             experiment.fit(np.ones((10, 2)), np.ones(10))
         with self.assertRaises(ValueError):
             ts.Plan.from_settings({"selector": {}}, 8192, 256)
+
+    def test_time_comparison_reuses_original_rule(self):
+        first = tuple(range(len(ts.FEATURES)))
+        saved = ts.Plan("learned", first, first[::-1])
+        data = {
+            "short_answer": "Completed",
+            "settings": {
+                "seed": 123,
+                "study": "deep-routing",
+                "model": "wideq-96000",
+                "check": [47, 48],
+                "calibration": [45, 46],
+                "milestones": [1, 2, 4, 8],
+                "explore": True,
+                "plans": {"learned": saved.settings(8192, 256)},
+            },
+        }
+        arms = experiment.timing_arms(data, 123)
+        self.assertEqual(arms["learned"][-1], saved)
+        self.assertEqual(arms["direct768"][-1], ts.Plan("learned", first, direct=3))
+        with self.assertRaises(ValueError):
+            experiment.timing_arms(data, 124)

@@ -31,5 +31,6 @@
   {"id": "32", "args": ["--study", "visit-budget", "--seed", "11414", "--games", "4096", "--game-seed", "761000000"]},
   {"id": "36", "args": ["--study", "recency", "--seed", "11414", "--games", "4096", "--game-seed", "762000000"]},
   {"id": "37", "args": ["--study", "aux-replication", "--seed", "11416", "--games", "1024", "--game-seed", "754000000"]},
-  {"id": "38", "args": ["--study", "deep-routing", "--seed", "11438"]}
+  {"id": "38", "args": ["--study", "deep-routing", "--seed", "11438"]},
+  {"id": "39", "args": ["--study", "routing-time", "--seed", "11438"]}
 ]

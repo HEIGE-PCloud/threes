@@ -211,6 +211,8 @@ The model without extras beat the full model on 51.9% of deals and the median pa
 
 Experiment 37 checks the exploratory result with a different seed (11416) and 1,024 deals disjoint from 34. Reuse 25’s archived greedy and 256-simulation games at 96k updates for three and six passes. Train one new quarter model per depth with the same initial state, batch sequence and optimizer schedule as 19, removing all eight auxiliary losses. The primary comparison is the paired mean score change at three passes with 256 simulations. Compare within each depth. Six passes is a transfer check and greedy play helps separate policy from search gains. The seed and deals change together between experiments. Both use the same recorded Transformer games.
 
+[37, replication](experiment-37.json) found no clear benefit from removing the extra labels. With 256 simulations, the three-pass difference was −175 (paired 95% interval −23,399 to +23,049) and the six-pass difference was −2,592 (−29,714 to +24,531). The gain in 34 did not repeat. Both tests used score search. The new adaptive search experiment needs the trained tile probabilities for its milestone objective.
+
 ### Depth and throughput
 
 Experiment 19 uses quarter weight on the same 20 generations to compare two, three and six passes between rows and columns. Keep the input and head widths fixed. Compare 96k updates and also compare with the first whole 1k checkpoint at or above the three-pass model's 48k training time. At similar time the learning rates can differ because the schedule follows update count. Use 4,096 new deals with no search and compare the actual timing differences. The matched initialization seed does not imply identical weights at different depths.
@@ -314,6 +316,25 @@ Close votes lost 17.6% versus fixed 256 (paired difference −47,210, 95% interv
 * Both rules use only information available at decision time. Features include changes in leader, visit gap and policy, competing action values, available moves and board occupancy. The search takes a fresh decision at 512. The GPU compacts promoted trees and preserves the existing noise and simulated draws. All replay labels use the visit count of their own tree.
 
 The primary comparison is the disagreement predictor against fixed 512. Compare throughput on the same boards as well as simulation counts. Board samples within a game are correlated. Agreement is a diagnostic for imitation, and changes in gameplay and learning per GPU hour require separate tests. See [the actor API](../../JAX.md#staged-search-for-swipe-line-self-play) for loading a frozen rule.
+
+[38, held-out results](experiment-38.json) found 15,662 agreements between the two independent references on 16,384 boards. Fixed 256 disagreed on 2,276 of those. The disagreement predictor promoted 72.1% of that set while promoting only 25% of all boards, and recovered 63.5%. Net corrections exceeded close votes by 21.3%. The signed-benefit rule finished slightly behind. Timings use four warmed calls per variant on a 5090, excluding compilation and environment transitions.
+
+| Rule | Mean simulations | Recovered | Lost | Net | Agreement | Policy TV ↓ | Time vs 256 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed 256 | 256 | 0 | 0 | 0 | 85.47% | 8.59% | 1.00× |
+| Fixed 368 | 368 | 468 | 139 | 329 | 87.57% | 7.55% | 1.46× |
+| Fixed 512 | 512 | 796 | 138 | 658 | 89.67% | 6.48% | 2.06× |
+| Random | 512 | 361 | 31 | 330 | 87.58% | 7.46% | 4.04× |
+| Close votes | 512 | 1,176 | 77 | 1,099 | 92.48% | 7.79% | 3.70× |
+| Vote drift | 512 | 1,281 | 84 | 1,197 | 93.11% | 7.79% | 3.73× |
+| Predict disagreement | 512 | 1,445 | 112 | 1,333 | 93.98% | 7.60% | 3.82× |
+| Predict net benefit | 512 | 1,379 | 109 | 1,270 | 93.58% | 7.61% | 3.86× |
+| Predict disagreement, smaller deep batch | 368 | 1,021 | 125 | 896 | 91.19% | 7.94% | 3.33× |
+| Continue every tree | 2,048 | 2,124 | 169 | 1,955 | 97.95% | 1.68% | — |
+
+The primary rule matched the consensus 4.31 percentage points more often than fixed 512 at equal simulations but took 1.86× as long. Its full policy was farther from the references. Search concentrates simulations on contested moves, leaving most other targets at 256 visits.
+
+**39 tests elapsed cost.** Reuse the fitted selector, boards, seeds and independent references from 38. Check the same aggregate corrections, losses, consensus and move changes for fixed 256 and the three-stage rule. Add direct extensions of the highest ranked quarter from 256 to 512, 768 or 1,024 with no second ranking. For each adaptive schedule choose the closest measured time from fixed 256, 368, 512, 768, 896 and 1,024. Report the actual time ratio. This reuses the previous evaluation panel and cannot serve as independent confirmation.
 
 **Experiment 33 is held for review.** The dashboard lists a proposed ten-generation online pilot separately from the executable queue. The worker has no pilot command. Wait for the user's review and explicit approval before starting self-play. The proposal measures mean score without search each generation, fixed-checkpoint performance at 256 simulations at generations 0, 5 and 10, the benefit of search and improvement per GPU hour. The pilot configuration depends on the offline results.
 

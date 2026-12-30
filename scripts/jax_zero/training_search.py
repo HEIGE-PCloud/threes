@@ -31,14 +31,19 @@ class Plan:
     first: tuple = ()
     second: tuple = ()
     deep_divisor: int = 8
+    # A nonzero multiple extends the first quarter once, skipping reranking.
+    direct: int = 0
 
     def __post_init__(self):
         if self.mode not in ("margin", "random", "drift", "learned"):
             raise ValueError("unknown selector")
         if self.deep_divisor not in (8, 32):
             raise ValueError("invalid deep quota")
-        for coef in (self.first, self.second):
-            size = len(FEATURES) if self.mode == "learned" else 0
+        if self.direct not in (0, 2, 3, 4) or (self.direct and self.deep_divisor != 8):
+            raise ValueError("invalid direct extension")
+        for i, coef in enumerate((self.first, self.second)):
+            learned = self.mode == "learned" and (i == 0 or not self.direct)
+            size = len(FEATURES) if learned else 0
             if len(coef) != size or not all(math.isfinite(x) for x in coef):
                 raise ValueError("invalid selector weights")
 
@@ -47,13 +52,19 @@ class Plan:
 
     def settings(self, batch, base):
         mid, deep = self.sizes(batch)
+        if self.direct:
+            budgets, lanes = [base, self.direct * base], [batch - mid, mid]
+        else:
+            budgets = [base, 2 * base, 8 * base]
+            lanes = [batch - mid, mid - deep, deep]
         return {
             "tree": "staged",
             "features": list(FEATURES),
             "selector": asdict_json(self),
-            "simulations": base * (batch + mid + 6 * deep) / batch,
-            "budgets": [base, 2 * base, 8 * base],
-            "lanes": [batch - mid, mid - deep, deep],
+            "simulations": sum(n * k for n, k in zip(budgets, lanes, strict=True))
+            / batch,
+            "budgets": budgets,
+            "lanes": lanes,
             "policy_labels": "all",
         }
 
@@ -67,6 +78,7 @@ class Plan:
                 first=tuple(raw["first"]),
                 second=tuple(raw["second"]),
                 deep_divisor=raw["deep_divisor"],
+                direct=raw.get("direct", 0),
             )
         except (TypeError, KeyError) as err:
             raise ValueError("invalid selector settings") from err
@@ -76,7 +88,10 @@ class Plan:
 
 
 def asdict_json(plan):
-    return dict(asdict(plan), first=list(plan.first), second=list(plan.second))
+    data = dict(asdict(plan), first=list(plan.first), second=list(plan.second))
+    if not plan.direct:
+        del data["direct"]
+    return data
 
 
 def features(before, now, boards):
@@ -136,7 +151,7 @@ def select(before, now, boards, keys, count, mode, coef=()):
 
 
 def run(weights, states, keys, base, gamma, explore, plan):
-    """Probe two halves, compact twice, then scatter final normalized labels."""
+    """Probe two halves, compact survivors and scatter normalized labels."""
     if base < 2 or base % 2:
         raise ValueError("staged search requires a positive even base")
     mid, deep = plan.sizes(len(keys))
@@ -152,10 +167,13 @@ def run(weights, states, keys, base, gamma, explore, plan):
     now = search.finish(obs, root, states, keys, vs[1], qs[1], base, False)
     result = search.finish(obs, root, states, keys, vs[1], qs[1], base, explore)
     lanes = jnp.arange(len(keys))
-    for start, stop, keep, coef in (
+    stages = (
         (base, 2 * base, mid, plan.first),
         (2 * base, 8 * base, deep, plan.second),
-    ):
+    )
+    if plan.direct:
+        stages = ((base, plan.direct * base, mid, plan.first),)
+    for start, stop, keep, coef in stages:
         ids = select(before, now, states.board, keys, keep, plan.mode, coef)
         lanes = lanes[ids]
         obs, root, states, keys, before = jax.tree.map(

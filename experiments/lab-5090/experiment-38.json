@@ -1,0 +1,567 @@
+{
+  "settings": {
+    "study": "deep-routing",
+    "seed": 11438,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "calibration": [
+      45,
+      46
+    ],
+    "check": [
+      47,
+      48
+    ],
+    "batch": 8192,
+    "features": [
+      "gap",
+      "log_gap",
+      "leader_share",
+      "recent_gap",
+      "lost_lead",
+      "policy_drift",
+      "retreat",
+      "challenger_advantage",
+      "q_spread",
+      "options",
+      "empty",
+      "rank"
+    ],
+    "model": "wideq-96000",
+    "milestones": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "rounds": 4,
+    "explore": true,
+    "plans": {
+      "random": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "random",
+          "first": [],
+          "second": [],
+          "deep_divisor": 8
+        },
+        "simulations": 512.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1024,
+          1024
+        ],
+        "policy_labels": "all"
+      },
+      "margin": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "margin",
+          "first": [],
+          "second": [],
+          "deep_divisor": 8
+        },
+        "simulations": 512.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1024,
+          1024
+        ],
+        "policy_labels": "all"
+      },
+      "drift": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "drift",
+          "first": [],
+          "second": [],
+          "deep_divisor": 8
+        },
+        "simulations": 512.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1024,
+          1024
+        ],
+        "policy_labels": "all"
+      },
+      "learned": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [
+            0.3576733334689066,
+            -0.7973849610249724,
+            1.6231380676754552,
+            -2.197928392298847,
+            -0.5857061850217931,
+            16.056607282888862,
+            7.079660730685067,
+            111.97481111229762,
+            -0.10374804005076955,
+            0.0360353096087315,
+            -0.05271748561345639,
+            0.04520386093359975
+          ],
+          "deep_divisor": 8
+        },
+        "simulations": 512.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1024,
+          1024
+        ],
+        "policy_labels": "all"
+      },
+      "net": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            0.10895327420177532,
+            -0.1368467218445374,
+            0.21290761771594977,
+            0.07280187237664401,
+            -0.12496121930979116,
+            1.652484030521438,
+            0.7904300482589478,
+            0.12808025189348615,
+            0.047382898385662245,
+            -0.0007674255188828535,
+            -0.006205295382083498,
+            0.008365120221400693
+          ],
+          "second": [
+            0.3069785054107466,
+            -0.15563579907674957,
+            0.3232836012960463,
+            -0.06976743995274733,
+            -0.12285971308724868,
+            3.029213728828735,
+            0.7697816307740543,
+            10.710812320671355,
+            -0.0004829481400925518,
+            -0.005113022313341287,
+            -0.010141498204086948,
+            0.00640782146569587
+          ],
+          "deep_divisor": 8
+        },
+        "simulations": 512.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1024,
+          1024
+        ],
+        "policy_labels": "all"
+      },
+      "small": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [
+            0.3576733334689066,
+            -0.7973849610249724,
+            1.6231380676754552,
+            -2.197928392298847,
+            -0.5857061850217931,
+            16.056607282888862,
+            7.079660730685067,
+            111.97481111229762,
+            -0.10374804005076955,
+            0.0360353096087315,
+            -0.05271748561345639,
+            0.04520386093359975
+          ],
+          "deep_divisor": 32
+        },
+        "simulations": 368.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1792,
+          256
+        ],
+        "policy_labels": "all"
+      }
+    }
+  },
+  "results": {
+    "base": {
+      "label": "Fixed 256",
+      "positions": 16384,
+      "simulations": 256.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.0,
+      "recovered": 0,
+      "lost": 0,
+      "net": 0,
+      "agreement": 0.8546801174818031,
+      "consensus": 15662,
+      "action_changes": 0,
+      "policy_tv": 0.08593641221523285,
+      "timings": [
+        0.3219700511544943,
+        0.3236114881001413,
+        0.3202134999446571,
+        0.3229727840516716
+      ],
+      "positions_per_second": 25403.801865265472,
+      "relative_time": 1.0
+    },
+    "lean": {
+      "label": "Fixed 368",
+      "positions": 16384,
+      "simulations": 368.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.2056239015817223,
+      "recovered": 468,
+      "lost": 139,
+      "net": 329,
+      "agreement": 0.8756863746647938,
+      "consensus": 15662,
+      "action_changes": 719,
+      "policy_tv": 0.07551055656148264,
+      "timings": [
+        0.46884408383630216,
+        0.4727768679149449,
+        0.4670908818952739,
+        0.4725648290477693
+      ],
+      "positions_per_second": 17403.701808820228,
+      "relative_time": 1.4596780698914744
+    },
+    "fixed": {
+      "label": "Fixed 512",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.34973637961335674,
+      "recovered": 796,
+      "lost": 138,
+      "net": 658,
+      "agreement": 0.8966926318477845,
+      "consensus": 15662,
+      "action_changes": 1106,
+      "policy_tv": 0.0648220032453537,
+      "timings": [
+        0.6595762600190938,
+        0.6669102138839662,
+        0.6568060459103435,
+        0.6665367949754
+      ],
+      "positions_per_second": 12354.904386389613,
+      "relative_time": 2.0561714660657966
+    },
+    "random": {
+      "label": "Random",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.24560632688927944,
+      "deep_fraction": 0.1274165202108963,
+      "recovered_fraction": 0.1586115992970123,
+      "recovered": 361,
+      "lost": 31,
+      "net": 330,
+      "agreement": 0.8757502234708211,
+      "consensus": 15662,
+      "action_changes": 456,
+      "policy_tv": 0.07460644841194153,
+      "timings": [
+        1.2825577149633318,
+        1.32327810395509,
+        1.2818133090622723,
+        1.3215823010541499
+      ],
+      "positions_per_second": 6291.520386471421,
+      "relative_time": 4.037784240497886
+    },
+    "margin": {
+      "label": "Close votes",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.617311072056239,
+      "deep_fraction": 0.44112478031634444,
+      "recovered_fraction": 0.5166959578207382,
+      "recovered": 1176,
+      "lost": 77,
+      "net": 1099,
+      "agreement": 0.9248499553058358,
+      "consensus": 15662,
+      "action_changes": 1448,
+      "policy_tv": 0.07787394523620605,
+      "timings": [
+        1.1902658939361572,
+        1.1990618919953704,
+        1.1862652169074863,
+        1.1952879019081593
+      ],
+      "positions_per_second": 6868.006929267855,
+      "relative_time": 3.6988608379248644
+    },
+    "drift": {
+      "label": "Vote drift",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.655536028119508,
+      "deep_fraction": 0.4257469244288225,
+      "recovered_fraction": 0.562829525483304,
+      "recovered": 1281,
+      "lost": 84,
+      "net": 1197,
+      "agreement": 0.9311071382965138,
+      "consensus": 15662,
+      "action_changes": 1585,
+      "policy_tv": 0.07787203788757324,
+      "timings": [
+        1.1917361179366708,
+        1.2189607180189341,
+        1.1874437839724123,
+        1.2149060498923063
+      ],
+      "positions_per_second": 6807.825533440206,
+      "relative_time": 3.7315588862378117
+    },
+    "learned": {
+      "label": "Predict disagreement",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.7210017574692443,
+      "deep_fraction": 0.413884007029877,
+      "recovered_fraction": 0.6348857644991213,
+      "recovered": 1445,
+      "lost": 112,
+      "net": 1333,
+      "agreement": 0.9397905759162304,
+      "consensus": 15662,
+      "action_changes": 1806,
+      "policy_tv": 0.07603438198566437,
+      "timings": [
+        1.2295640280935913,
+        1.236398067092523,
+        1.2279091789387167,
+        1.2341050410177559
+      ],
+      "positions_per_second": 6650.243819438687,
+      "relative_time": 3.819980523271954
+    },
+    "net": {
+      "label": "Predict net benefit",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.6902460456942003,
+      "deep_fraction": 0.4094903339191564,
+      "recovered_fraction": 0.6058875219683656,
+      "recovered": 1379,
+      "lost": 109,
+      "net": 1270,
+      "agreement": 0.9357681011365088,
+      "consensus": 15662,
+      "action_changes": 1732,
+      "policy_tv": 0.07605893909931183,
+      "timings": [
+        1.2487953649833798,
+        1.2414372698403895,
+        1.2472141340840608,
+        1.235350628849119
+      ],
+      "positions_per_second": 6583.485326294972,
+      "relative_time": 3.8587162583625174
+    },
+    "small": {
+      "label": "Learned \u00b7 lower cost",
+      "positions": 16384,
+      "simulations": 368.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.7210017574692443,
+      "deep_fraction": 0.13840070298769772,
+      "recovered_fraction": 0.44859402460456943,
+      "recovered": 1021,
+      "lost": 125,
+      "net": 896,
+      "agreement": 0.9118886476822884,
+      "consensus": 15662,
+      "action_changes": 1329,
+      "policy_tv": 0.07944099605083466,
+      "timings": [
+        1.0660521651152521,
+        1.0877884551882744,
+        1.0629256260581315,
+        1.0847869559656829
+      ],
+      "positions_per_second": 7617.492093860552,
+      "relative_time": 3.3349298630372197
+    },
+    "deep": {
+      "label": "Fixed 2,048 (reference)",
+      "positions": 16384,
+      "simulations": 2048.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 1.0,
+      "recovered_fraction": 0.9332161687170475,
+      "recovered": 2124,
+      "lost": 169,
+      "net": 1955,
+      "agreement": 0.9795045332652279,
+      "consensus": 15662,
+      "action_changes": 2656,
+      "policy_tv": 0.016770899295806885
+    }
+  },
+  "short_answer": "Yes. Agreement rose by 4.31 percentage points.",
+  "conclusion": "The learned rule recovered 63.5% of repeatable changes. It corrected 1445 moves and lost 112 agreements. Search took 3.82\u00d7 the fixed 256 time.",
+  "note": "Compare net corrections, policy distance and elapsed time. Agreement with independent deeper searches is a proxy. It does not establish better scores or faster learning."
+}

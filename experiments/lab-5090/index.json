@@ -271,6 +271,14 @@
       "label": "Adaptive self-play"
     },
     {
+      "id": "39", "kind": "arch", "file": "routing-time/screen.json", "live": "live.json",
+      "process": "arch:results/routing-time", "waiting": "queued", "study": "routing-time",
+      "title": "Does adaptive search still agree more often at similar GPU time?",
+      "question": "Can extending just once keep the improvement at lower GPU cost?",
+      "method": "Freeze experiment 38’s learned selector. Repeat on the same Gen 47–48 boards and verify the controls reproduce. Compare each schedule to the closest warmed fixed search by elapsed time. Test 256, 368, 512, 768, 896 and 1,024 everywhere, or continue the selected quarter directly to 512, 768 or 1,024.",
+      "label": "Adaptive search cost"
+    },
+    {
       "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",
       "waiting": "held", "study": "pilot",
       "title": "Can swipe lines improve through their own self-play?",

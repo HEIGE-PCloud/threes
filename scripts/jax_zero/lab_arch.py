@@ -155,6 +155,7 @@ def main():
             "speed",
             "actor-batch",
             "deep-routing",
+            "routing-time",
             "recency",
             "outcomes",
             "outcome-screen",
@@ -217,7 +218,7 @@ def main():
         from . import line_speed
 
         line_speed.run(a)
-    elif a.study == "deep-routing":
+    elif a.study in ("deep-routing", "routing-time"):
         from . import line_adaptive
 
         line_adaptive.run(a)

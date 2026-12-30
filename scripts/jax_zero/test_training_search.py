@@ -29,6 +29,15 @@ class TrainingSearchTest(unittest.TestCase):
             ts.Plan("learned")
         with self.assertRaises(ValueError):
             ts.Plan("unknown")
+        for cap, mean in [(2, 320), (3, 384), (4, 448)]:
+            plan = ts.Plan("drift", direct=cap)
+            cfg = plan.settings(8192, 256)
+            self.assertEqual(cfg["budgets"], [256, 256 * cap])
+            self.assertEqual(cfg["lanes"], [6144, 2048])
+            self.assertEqual(cfg["simulations"], mean)
+            self.assertEqual(ts.Plan.from_settings(cfg, 8192, 256), plan)
+        with self.assertRaises(ValueError):
+            ts.Plan("margin", direct=1)
 
     @patch.object(search.network, "predict", predict)
     def test_continue_exactly(self):
@@ -41,12 +50,14 @@ class TrainingSearchTest(unittest.TestCase):
         for plan, noise in [
             (ts.Plan(), False),
             (ts.Plan("learned", coef, coef, 32), True),
+            (ts.Plan("learned", coef, direct=3), True),
         ]:
+            budgets = plan.settings(32, 8)["budgets"]
 
-            def run(s, k, plan=plan, noise=noise):
+            def run(s, k, plan=plan, noise=noise, budgets=budgets):
                 return (
                     rollout.policy(None, s, k, 8, 0.995, noise, plan),
-                    budget_search.snapshots(None, s, k, (8, 16, 64), explore=noise),
+                    budget_search.snapshots(None, s, k, budgets, explore=noise),
                 )
 
             (result, mask), refs = jax.jit(run)(states, keys)
@@ -54,14 +65,21 @@ class TrainingSearchTest(unittest.TestCase):
             np.testing.assert_array_equal(
                 np.unique(counts, return_counts=True)[1], plan.settings(32, 8)["lanes"]
             )
-            np.testing.assert_array_equal(mask, counts == 64)
+            np.testing.assert_array_equal(mask, counts == budgets[-1])
             self.assertEqual(counts[0], 8)
-            for n, ref in zip((8, 16, 64), refs, strict=True):
+            for n, ref in zip(budgets, refs, strict=True):
                 for a, b in zip(result, ref, strict=True):
                     np.testing.assert_allclose(
                         a[counts == n], b[counts == n], rtol=1e-6
                     )
-            np.testing.assert_allclose(result.policy.sum(1), 1)
+            # The 3x budget has a non-binary divisor. Allow the final FP32
+            # sum to round by one unit while checking the visit labels.
+            np.testing.assert_allclose(
+                result.policy.sum(1), 1, rtol=np.finfo(np.float32).eps
+            )
+            np.testing.assert_array_equal(
+                np.rint(np.asarray(result.policy) * counts[:, None]), result.visits
+            )
 
     @patch.object(search.network, "predict", predict)
     def test_only_compacted_prefixes_grow(self):

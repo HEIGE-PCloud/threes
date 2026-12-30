@@ -1,5 +1,7 @@
 """Frozen-quarter calibration. The two deep references never vote during play."""
 
+import json
+
 import jax
 import numpy as np
 from jax import random
@@ -79,12 +81,13 @@ def read_panel(s, model, g, full=None):
     path = s.a.root / f"gen-{g:04}"
     distill_trial.verified(path, ["episodes.npy", "replay.zst"])
     states, keys, _ = efficiency.panel(path, SIZE, s.a.seed + g)
-    done = 3 * (g - CALIBRATE[0])
-    s.progress(f"Gen {g} · continued tree", done, 12, "searches")
+    start = CHECK[0] if s.a.study == "routing-time" else CALIBRATE[0]
+    done, total = 3 * (g - start), 3 * (CHECK[-1] - start + 1)
+    s.progress(f"Gen {g} · continued tree", done, total, "searches")
     *data, policy, visits = jax.device_get(prefix(model, states, keys))
     refs = []
     for k in (1, 2):
-        s.progress(f"Gen {g} · deep reference {k} / 2", done + k, 12, "searches")
+        s.progress(f"Gen {g} · deep reference {k} / 2", done + k, total, "searches")
         # Each reference uses distinct draw streams. All three searches use
         # the same root perturbation to isolate the effect of deeper planning.
         other = jax.vmap(lambda key, k=k: random.fold_in(key, 0x50000000 + k))(keys)
@@ -182,6 +185,53 @@ def metrics(records):
     }
 
 
+def timing_arms(report, seed):
+    """Retain the fitted rule and test panels, changing just the search cap."""
+    meta = report["settings"]
+    if (
+        "short_answer" not in report
+        or meta["seed"] != seed
+        or meta["study"] != "deep-routing"
+        or meta["model"] != "wideq-96000"
+        or meta["check"] != list(CHECK)
+        or meta["calibration"] != list(CALIBRATE)
+        or meta["milestones"] != [1, 2, 4, 8]
+        or not meta["explore"]
+    ):
+        raise ValueError("incompatible calibration run")
+    saved = ts.Plan.from_settings(meta["plans"]["learned"], SIZE, 256)
+    arms = {
+        ("base" if n == 256 else f"fixed{n}"): (f"Fixed {n:,}", n, "baseline")
+        for n in (256, 368, 512, 768, 896, 1024)
+    }
+    arms["learned"] = ("Staged to 2,048", 256, saved)
+    for multiple in (2, 3, 4):
+        cap = 256 * multiple
+        rule = ts.Plan("learned", saved.first, direct=multiple)
+        arms[f"direct{cap}"] = (f"Top 25% to {cap:,}", 256, rule)
+    return arms
+
+
+def calibrated_arms(s, model):
+    fit_rows = [read_panel(s, model, g)[1] for g in CALIBRATE]
+    first, second = calibrate(fit_rows)
+    return {
+        "base": ("Fixed 256", 256, "baseline"),
+        "lean": ("Fixed 368", 368, "baseline"),
+        "fixed": ("Fixed 512", 512, "baseline"),
+        "random": ("Random", 256, ts.Plan("random")),
+        "margin": ("Close votes", 256, ts.Plan()),
+        "drift": ("Vote drift", 256, ts.Plan("drift")),
+        "learned": ("Predict disagreement", 256, ts.Plan("learned", first, second)),
+        "net": (
+            "Predict net benefit",
+            256,
+            ts.Plan("learned", *calibrate(fit_rows, signed=True)),
+        ),
+        "small": ("Learned · lower cost", 256, ts.Plan("learned", first, second, 32)),
+    }
+
+
 def run(a):
     s = line_prepare.Study(a)
     del s.settings["games"], s.settings["game_seed"]
@@ -196,22 +246,14 @@ def run(a):
         explore=True,
     )
     model = search.outcome_model(line_prepare.checkpoint(a, "wideq"), milestones=True)
-    fit_rows = [read_panel(s, model, g)[1] for g in CALIBRATE]
-    first, second = calibrate(fit_rows)
-    learned = ts.Plan("learned", first, second)
-    net = ts.Plan("learned", *calibrate(fit_rows, signed=True))
-    small = ts.Plan("learned", first, second, 32)
-    plans = {
-        "base": ("Fixed 256", 256, "baseline"),
-        "lean": ("Fixed 368", 368, "baseline"),
-        "fixed": ("Fixed 512", 512, "baseline"),
-        "random": ("Random", 256, ts.Plan("random")),
-        "margin": ("Close votes", 256, ts.Plan()),
-        "drift": ("Vote drift", 256, ts.Plan("drift")),
-        "learned": ("Predict disagreement", 256, learned),
-        "net": ("Predict net benefit", 256, net),
-        "small": ("Learned · lower cost", 256, small),
-    }
+    timing = a.study == "routing-time"
+    if timing:
+        source = json.loads(
+            (a.output.parent / "deep-routing" / "screen.json").read_text()
+        )
+        plans = timing_arms(source, a.seed)
+    else:
+        plans = calibrated_arms(s, model)
     s.settings["plans"] = {
         name: p.settings(SIZE, n)
         for name, (_, n, p) in plans.items()
@@ -243,9 +285,13 @@ def run(a):
                     np.unique(counts, return_counts=True),
                     [cfg["budgets"], cfg["lanes"]],
                 )
-                np.testing.assert_array_equal(mask, counts == 2048)
+                np.testing.assert_array_equal(mask, counts == cfg["budgets"][-1])
             records.append(evaluate(r, panel, 256))
         s.rows[name] = {"label": title, **metrics(records)}
+        if timing and name in ("base", "learned"):
+            for metric in ("recovered", "lost", "consensus", "action_changes"):
+                if s.rows[name][metric] != source["results"][name][metric]:
+                    raise ValueError("control did not reproduce on the paired panel")
         ev.save(a.output / "screen.json", s.info)
     for i in range(ROUNDS):
         args = checks[i % len(checks)][0]
@@ -267,7 +313,18 @@ def run(a):
         )
     s.rows["deep"] = {"label": "Fixed 2,048 (reference)", **metrics(full)}
     m = s.rows["learned"]
-    control = s.rows["fixed"]
+    control = s.rows.get("fixed")
+    if timing:
+        controls = [s.rows[key] for key, (_, _, p) in plans.items() if p == "baseline"]
+        for key in s.settings["plans"]:
+            row = s.rows[key]
+            t = row["relative_time"]
+            nearest = min(controls, key=lambda r: abs(r["relative_time"] - t))
+            row["closest_fixed"] = nearest["simulations"]
+            row["time_ratio"] = t / nearest["relative_time"]
+            row["net_difference"] = row["net"] - nearest["net"]
+            if key == "learned":
+                control = nearest
     diff = m["net"] - control["net"]
     verdict = "Tied on agreement with both deep searches."
     if diff:
@@ -275,6 +332,16 @@ def run(a):
         verdict = (
             f"{direction} by {abs(diff) / m['consensus'] * 100:.2f} percentage points."
         )
+    if timing:
+        verdict += f" GPU time differed by {abs(m['time_ratio'] - 1):.1%}."
+        s.finish(
+            verdict,
+            f"Fixed {int(control['simulations'])} was closest in GPU time. The staged rule took {m['time_ratio']:.2f}× as long and gained {diff:+,} net agreements.",
+            "Same panels, keys, teacher and fitted rule as experiment 38. Each comparison uses the fixed search closest in warmed GPU time. It does not measure game scores.",
+            len(plans) * ROUNDS,
+            "timings",
+        )
+        return
     s.finish(
         verdict,
         f"The learned rule recovered {m['recovered_fraction']:.1%} of repeatable changes. It corrected {m['recovered']} moves and lost {m['lost']} agreements. Search took {m['relative_time']:.2f}× the fixed 256 time.",

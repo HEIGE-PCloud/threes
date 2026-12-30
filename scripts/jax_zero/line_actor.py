@@ -37,7 +37,7 @@ def prepare(root, *, report=None, variant=None):
         screen = v1.read(report)
         meta = screen["settings"]
         if (
-            meta["study"] != "deep-routing"
+            meta["study"] not in ("deep-routing", "routing-time")
             or meta["model"] != "wideq-96000"
             or meta["milestones"] != UTILITY
             or not meta["explore"]
