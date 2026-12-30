@@ -1,0 +1,244 @@
+"""Incremental, verified Mac copies, pulled over the existing SSH connection."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def load(path, default=None):
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+def publish(path, value):
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(value, indent=2))
+    tmp.replace(path)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(2**20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def send(last, previous, force):
+    root = Path("run")
+    latest = load(root / "progress.json")["latest"]
+    live = load(root / "live.json", {})
+    stopped = live.get("phase") == "Stopped" or load(root / "failure.json", {}).get(
+        "time", 0
+    ) > live.get("time", 0)
+    full = latest if force or stopped else max(previous, latest // 25 * 25)
+    if latest == last and full == previous and not force:
+        return
+    if latest > 5 and latest // 10 <= last // 10 and full <= previous and not force:
+        return
+    if full < previous or latest < last:
+        raise RuntimeError("remote run moved backwards")
+
+    def line(x):
+        sys.stdout.buffer.write(json.dumps(x).encode() + b"\n")
+
+    def transfer(path, name, checksum=None):
+        with path.open("rb") as src:
+            line([name, os.fstat(src.fileno()).st_size, checksum or sha(path)])
+            shutil.copyfileobj(src, sys.stdout.buffer, 2**20)
+
+    line([latest, full])
+    if last < 0:
+        transfer(root / "settings.json", "settings.json")
+        base = Path("../scale-399")
+        for name in [
+            "data.sha256",
+            "data/positions.npz",
+            "data/risk.csv",
+            "data/settings.json",
+        ]:
+            transfer(base / name, "source/" + name)
+    for i in range(last + 1, latest + 1):
+        sub = root / f"gen-{i:04}"
+        hashes = load(sub / "hashes.json")
+        transfer(sub / "hashes.json", f"{sub.name}/hashes.json")
+        for key, value in hashes.items():
+            if key in ("replay.zst", "stream.zst"):
+                continue
+            if key == "state.npz" and not (sub / key).exists() and i < full:
+                continue
+            transfer(sub / key, f"{sub.name}/{key}", value)
+    if full > previous:
+        for i in range(max(1, full - 19), full + 1):
+            sub = root / f"gen-{i:04}"
+            transfer(
+                sub / "replay.zst",
+                f"{sub.name}/replay.zst",
+                load(sub / "hashes.json")["replay.zst"],
+            )
+        sub = root / f"gen-{full:04}"
+        transfer(
+            sub / "stream.zst",
+            f"{sub.name}/stream.zst",
+            load(sub / "hashes.json")["stream.zst"],
+        )
+    for path in sorted((root / "scaling").glob("*/search-*.json")):
+        for p in (path, path.with_suffix(".csv")):
+            transfer(p, str(p.relative_to(root)))
+    line(None)
+
+
+def receive(f, directory):
+    header = f.readline()
+    if not header:
+        return None
+    latest, full = json.loads(header)
+    while True:
+        spec = json.loads(f.readline())
+        if spec is None:
+            break
+        name, n, expected = spec
+        if (
+            not re.fullmatch(
+                r"(?:source/(?:data/)?[\w.]+|settings\.json|gen-\d+/[\w.]+|scaling/\d+/search-\d+\.(?:csv|json))",
+                name,
+            )
+            or ".." in name
+            or n < 0
+        ):
+            raise ValueError(name)
+        path = directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        h = hashlib.sha256()
+        tmp = path.with_suffix(".part")
+        with tmp.open("wb") as out:
+            while n:
+                chunk = f.read(min(n, 2**20))
+                if not chunk:
+                    raise EOFError(name)
+                out.write(chunk)
+                h.update(chunk)
+                n -= len(chunk)
+        if h.hexdigest() != expected:
+            raise OSError("checksum failure " + name)
+        tmp.replace(path)
+    return latest, full
+
+
+def source_files(base, cnn):
+    for line in (base / "source/data.sha256").read_text().splitlines():
+        expected, rel = line.split()
+        if not re.fullmatch(r"data/(?:gen-\d+/)?[\w.]+", rel) or ".." in rel:
+            raise ValueError(rel)
+        dst = base / "source" / rel
+        if not dst.exists():
+            original = cnn / Path(rel).relative_to("data")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.link(original, dst)
+        if sha(dst) != expected:
+            raise OSError(rel)
+
+
+def pull(args):
+    base = args.directory.resolve()
+    before = load(base / "verified.json", {"generation": -1, "full": -1})
+    last, previous = before["generation"], before["full"]
+    ssh = [
+        "/usr/bin/ssh",
+        "-T",
+        "-oBatchMode=yes",
+        "-oIdentitiesOnly=yes",
+        "-oStrictHostKeyChecking=yes",
+        "-oForwardAgent=no",
+        "-oConnectTimeout=15",
+        "-oServerAliveInterval=20",
+        "-oServerAliveCountMax=3",
+        "-i",
+        str(args.identity),
+        "-p",
+        str(args.port),
+        args.host,
+    ]
+    remote = "cd " + shlex.quote(args.remote) + " && "
+    cmd = f"python3 -Bu ops/backup.py send {last} {previous}" + (
+        " --force" if args.force else ""
+    )
+    with subprocess.Popen(ssh + [remote + cmd], stdout=subprocess.PIPE) as p:
+        got = receive(p.stdout, base)
+    if p.returncode:
+        raise OSError("transfer failed")
+    if got:
+        generation, full = got
+        if previous < 0:
+            source_files(base, args.cnn)
+        if full != previous or args.force:
+            for i in range(max(0, full - 19), full + 1):
+                sub = base / f"gen-{i:04}"
+                hashes = load(sub / "hashes.json")
+                for name, expected in hashes.items():
+                    if i != full and name != "replay.zst":
+                        continue
+                    if sha(sub / name) != expected:
+                        raise OSError(name)
+            progress = load(base / f"gen-{full:04}" / "progress.json")
+            if progress["latest"] != full or progress["steps"] != 432000 + 48000 * full:
+                raise ValueError("optimizer age")
+            publish(base / "progress.json", progress)
+        status = {"generation": generation, "full": full, "time": time.time()}
+        publish(base / "verified.json", status)
+        print("verified", status, flush=True)
+        # Only age out bulk replay and actor data from superseded snapshots.
+        if full > previous > 0:
+            for i in range(max(1, previous - 19), previous + 1):
+                sub = base / f"gen-{i:04}"
+                if i < full - 19:
+                    (sub / "replay.zst").unlink(missing_ok=True)
+                (sub / "stream.zst").unlink(missing_ok=True)
+    status = load(base / "verified.json")
+    if status and (got or load(base / "last-announced.json") != status):
+        data = shlex.quote(json.dumps(status))
+        subprocess.run(
+            ssh
+            + [
+                remote
+                + "printf '%s' "
+                + data
+                + " >run/backup.part && mv run/backup.part run/backup.json"
+            ],
+            check=True,
+        )
+        publish(base / "last-announced.json", status)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    command = parser.add_subparsers(dest="command", required=True)
+    s = command.add_parser("send")
+    s.add_argument("last", type=int)
+    s.add_argument("previous", type=int)
+    s.add_argument("--force", action="store_true")
+    a = command.add_parser("pull")
+    a.add_argument("directory", type=Path)
+    a.add_argument("--host", required=True)
+    a.add_argument("--port", type=int, required=True)
+    a.add_argument("--remote", required=True)
+    a.add_argument("--identity", type=Path, required=True)
+    a.add_argument("--cnn", type=Path, required=True)
+    a.add_argument("--force", action="store_true")
+    options = parser.parse_args()
+    if options.command == "send":
+        send(options.last, options.previous, options.force)
+    else:
+        os.umask(0o077)
+        options.directory.mkdir(parents=True, exist_ok=True)
+        with (options.directory / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            pull(options)
