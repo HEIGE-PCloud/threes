@@ -49,12 +49,30 @@ class Plan:
         mid, deep = self.sizes(batch)
         return {
             "tree": "staged",
+            "features": list(FEATURES),
             "selector": asdict_json(self),
             "simulations": base * (batch + mid + 6 * deep) / batch,
             "budgets": [base, 2 * base, 8 * base],
             "lanes": [batch - mid, mid - deep, deep],
             "policy_labels": "all",
         }
+
+    @classmethod
+    def from_settings(cls, settings, batch, base):
+        """Restore a hashable JIT argument. Reject changes to the actor layout."""
+        try:
+            raw = settings["selector"]
+            plan = cls(
+                mode=raw["mode"],
+                first=tuple(raw["first"]),
+                second=tuple(raw["second"]),
+                deep_divisor=raw["deep_divisor"],
+            )
+        except (TypeError, KeyError) as err:
+            raise ValueError("invalid selector settings") from err
+        if plan.settings(batch, base) != settings:
+            raise ValueError("incompatible search schedule or features")
+        return plan
 
 
 def asdict_json(plan):

@@ -263,6 +263,14 @@
       "label": "Auxiliary loss replication"
     },
     {
+      "id": "38", "kind": "arch", "file": "deep-routing/screen.json", "live": "live.json",
+      "process": "arch:results/deep-routing", "waiting": "queued", "study": "deep-routing",
+      "title": "Does predicting when deeper search changes a move beat 512 everywhere?",
+      "question": "Which early search signals identify repeatable corrections, and what does each cost on the GPU?",
+      "method": "Quarter with milestone search. Fit on Gen 45–46 and check Gen 47–48, each with 8,192 frozen positions. Two independent 2,048-simulation searches share root noise. Compare fixed 256, 368 and 512 to random allocation, vote margins, vote drift, predicted disagreement and predicted net benefit. Measure net corrections and policy distance separately from throughput.",
+      "label": "Adaptive self-play"
+    },
+    {
       "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",
       "waiting": "held", "study": "pilot",
       "title": "Can swipe lines improve through their own self-play?",

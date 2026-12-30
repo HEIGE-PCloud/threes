@@ -217,6 +217,11 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="deep-routing"){
+  return table(["Method","Mean sims","Corrections","Lost","Net","Recovered","Policy TV ↓","Moves / s","Time vs 256"],
+   rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),fmt(v.recovered),fmt(v.lost),fmt(v.net),ratio(v.recovered_fraction),ratio(v.policy_tv),fmt(v.positions_per_second),v.relative_time==null?"–":fmt(v.relative_time,2)+"×"]))+
+   '<p class="subtitle">A correction matches two independent deep searches where 256 votes disagreed. Lost counts the reverse. Policy TV measures distance from their average visit distribution.</p>';
+ }
  if(job.study==="actor-batch"){
   return table(["Passes","Parallel games","Search moves / s","vs 8,192","Range","Changed moves"],
    rows.map(([,v])=>[false,fmt(v.passes),fmt(v.lanes),fmt(v.positions_per_second),ratio(v.relative_rate),
