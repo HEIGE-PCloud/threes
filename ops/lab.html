@@ -228,12 +228,12 @@ function results(job){
    rows.map(([,v])=>[false,esc(v.label),fmt(v.simulations),fmt(v.mean_score),interval(v.vs_control),interval(v.vs_tiles),fmt(v.median_score),
     ratio(v.early/v.games),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),fmt(v.train_seconds,1)+" s"]));
  }
- if(["tile-weights","tile-confirm","tile-control","play-budget","visit-budget","update-grid"].includes(job.study)){
-  const grid=job.study==="update-grid",student=job.study==="visit-budget",cost=job.study==="play-budget",cross=job.study==="tile-control";
+ if(["tile-weights","tile-confirm","tile-control","play-budget","visit-budget","update-grid","recency"].includes(job.study)){
+  const grid=["update-grid","recency"].includes(job.study),student=job.study==="visit-budget",cost=job.study==="play-budget",cross=job.study==="tile-control";
   const extra=grid?["Round","Sims"]:cross?["Sims"]:[],detail=grid?["Train time","Gain / min","Policy loss","Win Brier loss"]:
     student?["Agreement","Held-out KL","Visit distance","Train time"]:cost?["Search moves / s","Speedup"]:cross?["vs quarter with milestones · 95% CI"]:["Weights"];
   const best=Math.max(...rows.map(([,v])=>v.mean_score));
-  return table([grid?"Updates · rate":student||cost?"Simulations":"Model",...extra,"Mean score","vs control · 95% CI","Median","6,144+","Wins / games",...detail],
+  return table([job.study==="recency"?"Replay":grid?"Updates · rate":student||cost?"Simulations":"Model",...extra,"Mean score","vs control · 95% CI","Median","6,144+","Wins / games",...detail],
    rows.map(([k,v])=>[!grid&&!cross&&v.mean_score===best,esc(v.label),...(grid?[fmt(v.round),fmt(v.simulations)]:cross?[fmt(v.simulations)]:[]),
     fmt(v.mean_score),interval(v.vs_control),fmt(v.median_score),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),
     ...(grid?[v.train_seconds?fmt(v.train_seconds,1)+" s":"–",v.gain_per_minute==null?"–":signed(v.gain_per_minute),v.policy_loss==null?"–":fmt(v.policy_loss,4),v.win_brier==null?"–":fmt(v.win_brier,5)]:

@@ -227,6 +227,14 @@
       "label": "Learning from search"
     },
     {
+      "id": "36", "kind": "arch", "file": "recency/screen.json", "live": "live.json",
+      "process": "arch:results/recency", "waiting": "queued", "study": "recency",
+      "title": "Does sampling recent games more often improve the policy?",
+      "question": "Can we learn faster by giving recent positions more weight while retaining the full replay history?",
+      "method": "Compare uniform position sampling across 20 generations with equal draws from the newest five and the previous 15. Both arms start at the same three-pass multi-task checkpoint. Train four rounds of 24k updates at 0.000064 with rolling Transformer replay ending at Gen 45–48. Compare greedy mean on 4,096 paired deals after round four. Check 32 simulations on the first 1,024 deals.",
+      "label": "Replay sampling"
+    },
+    {
       "id": "33", "kind": "pilot", "file": "pilot/screen.json", "live": "live.json",
       "waiting": "held", "study": "pilot",
       "title": "Can swipe lines improve through their own self-play?",

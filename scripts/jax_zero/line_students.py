@@ -29,6 +29,20 @@ HELD_PANELS = 4
 STUDENT_STEPS = 4000
 
 
+def sample_bounds(start, count, split=None):
+    """One randint range per draw, with the same compiled shape in both arms."""
+    size = scale_trial.BATCH
+    if split is None:
+        return np.full(size, start, np.int32), np.full(size, count, np.int32)
+    if size % 2 or not start < split < start + count:
+        raise ValueError("invalid replay split")
+    low = np.repeat(np.array([start, split], np.int32), size // 2)
+    width = np.repeat(
+        np.array([split - start, start + count - split], np.int32), size // 2
+    )
+    return low, width
+
+
 def fit(
     s,
     state,
@@ -43,10 +57,13 @@ def fit(
     offset,
     total,
     label,
+    *,
+    strata=None,
 ):
     if not 0 <= start < start + count <= len(boards):
         raise ValueError("invalid replay bounds")
     age = int(state[-1])
+    low, width = (np.int32(start), np.int32(count)) if strata is None else strata
 
     def block(state):
         return jax.block_until_ready(
@@ -57,8 +74,8 @@ def fit(
                 key,
                 bf16=True,
                 online=True,
-                valid_rows=np.int32(count),
-                row_start=np.int32(start),
+                valid_rows=width,
+                row_start=low,
                 lr_scale=np.float32(mult),
                 outcome=mode,
             )
@@ -97,10 +114,12 @@ def grid(s):
         a.root, a.game_seed, a.games, s.progress
     )
     initial = prep.restore(a)
-    total = sum(n * ROUNDS for n, _ in GRID)
+    recency = a.study == "recency"
+    schedules = ((24000, 4), (24000, 4)) if recency else GRID
+    total = sum(n * ROUNDS for n, _ in schedules)
     s.settings.update(
         rounds=ROUNDS,
-        schedules=GRID,
+        schedules=schedules,
         held=len(valid),
         batch=scale_trial.BATCH,
         start_age=int(initial[-1]),
@@ -112,27 +131,41 @@ def grid(s):
     s.record("start", "Starting policy", base, base, round=0, simulations=0)
     controls = {}
     offset = 0
-    for index, (updates, mult) in enumerate(GRID):
+    if recency:
+        s.settings.update(newest_generations=5, recent_fraction=0.5, window=20)
+    for index, (updates, mult) in enumerate(schedules):
         tag = f"{updates // 1000}k-{mult}x"
         name = f"{updates // 1000}k · {mult}×"
+        if recency:
+            tag, name = (
+                ("recent", "Half from newest five")
+                if index
+                else ("uniform", "Uniform replay")
+            )
         state = initial
         seconds = 0.0
         for r in range(1, ROUNDS + 1):
             first, last = 25 + r, 44 + r
+            start = edges[first]
+            count = edges[last + 1] - start
+            strata = None
+            if recency:
+                strata = sample_bounds(start, count, edges[last - 4] if index else None)
             state, sec = fit(
                 s,
                 state,
                 boards,
                 other,
                 jax.random.key(a.seed + 1),
-                edges[first],
-                edges[last + 1] - edges[first],
+                start,
+                count,
                 updates,
                 mult,
                 "multi",
                 offset,
                 total,
                 f"{name} · round {r}",
+                strata=strata,
             )
             seconds += sec
             offset += updates
@@ -191,6 +224,17 @@ def grid(s):
             train_seconds=seconds,
             vs_greedy=efficiency_trial.paired(searched, games[: len(searched)]),
         )
+    if recency:
+        ref = s.rows["uniform-4"]
+        challenger = s.rows["recent-4"]
+        s.finish(
+            prep.difference(challenger, ref),
+            f"After four rounds, allocating half of each batch to the newest five groups changed greedy mean score by {replay.pair_text(challenger['vs_control'])}.",
+            f"At 32 simulations, the difference was {replay.pair_text(s.rows['recent-search']['vs_control'])}. One seed, recorded Transformer games. Completion order can also change the mix of game lengths.",
+            total,
+            "updates",
+        )
+        return
     ref = s.rows["48k-4x-search"]
     winner = max(
         (r for r in s.rows.values() if r["simulations"] and r is not ref),

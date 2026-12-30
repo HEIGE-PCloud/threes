@@ -294,6 +294,8 @@ def run(a):
     else:
         from . import line_students
 
-        {"update-grid": line_students.grid, "visit-budget": line_students.distill}[
-            a.study
-        ](s)
+        {
+            "update-grid": line_students.grid,
+            "recency": line_students.grid,
+            "visit-budget": line_students.distill,
+        }[a.study](s)

@@ -154,6 +154,7 @@ def main():
             "capacity",
             "speed",
             "actor-batch",
+            "recency",
             "outcomes",
             "outcome-screen",
             "outcome-full",
@@ -191,6 +192,7 @@ def main():
         "tile-confirm",
         "tile-control",
         "update-grid",
+        "recency",
         "play-budget",
         "visit-budget",
     ):

@@ -124,7 +124,7 @@ def run(a):
         )
 
     s.finish(
-        f"With three and six passes, 4,096 games kept {rate(4096)} of the speed. 2,048 kept {rate(2048)}.",
+        f"With three and six passes, half the games kept {rate(4096)} of the speed. One quarter kept {rate(2048)}.",
         f"Compared with 8,192 games, 4,096 retained {rate(4096)} of throughput for three and six passes respectively. At 2,048 it was {rate(2048)}.",
         "Identical boards and search keys, split into one, two or four batches. Ranges cover 12 paired rounds. Action changes can arise from BF16 rounding. Excludes compilation, environment steps and training. This measures search speed only.",
         total,

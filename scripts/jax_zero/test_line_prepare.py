@@ -185,8 +185,14 @@ class PreparationTests(unittest.TestCase):
     def test_four_round_grid(self):
         a = self.args("update-grid")
         calls = []
+        strata = []
 
         def block(state, boards, other, key, **kwargs):
+            if kwargs["row_start"].ndim:
+                strata.append(
+                    (int(state[-1]), kwargs["row_start"], kwargs["valid_rows"])
+                )
+                return (*state[:4], state[-1] + 1000), np.ones((1, 3))
             calls.append(
                 (
                     int(state[-1]),
@@ -213,6 +219,8 @@ class PreparationTests(unittest.TestCase):
             patch.object(p.scale_trial, "block", block),
         ):
             p.run(a)
+            recent = self.args("recency")
+            p.run(recent)
         rows = self.read(a)["results"]
         self.assertEqual(len(rows), 31)
         self.assertEqual(len(calls), 673)
@@ -220,6 +228,27 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(sum(x[0] == 96000 for x in calls), 7)
         self.assertEqual({x[2] for x in calls}, {4.0, 8.0})
         self.assertEqual({x[3] for x in calls}, {"multi"})
+        report = self.read(recent)["results"]
+        self.assertEqual(len(report), 11)
+        self.assertEqual(report["recent-4"]["vs_control"], [0, 0, 0])
+        self.assertEqual(len(strata), 193)
+        for index, (age, low, width) in enumerate(strata[1:]):
+            r = (index % 96) // 24 + 1
+            self.assertEqual(age, 96000 + (index % 96) * 1000)
+            if index < 96:
+                np.testing.assert_array_equal(low, r)
+                np.testing.assert_array_equal(width, 20)
+            else:
+                np.testing.assert_array_equal(low, np.repeat([r, r + 15], 1024))
+                np.testing.assert_array_equal(width, np.repeat([15, 5], 1024))
+
+    def test_recency_bounds_support_per_draw_jax_sampling(self):
+        low, width = students.sample_bounds(15, 300, 258)
+        draws = jax.random.randint(jax.random.key(33), (2048,), 0, width) + low
+        self.assertTrue(np.all((draws[:1024] >= 15) & (draws[:1024] < 258)))
+        self.assertTrue(np.all((draws[1024:] >= 258) & (draws[1024:] < 315)))
+        with self.assertRaises(ValueError):
+            students.sample_bounds(15, 300, 315)
 
     def test_four_students_share_untouched_start(self):
         a = self.args("visit-budget")
