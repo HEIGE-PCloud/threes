@@ -61,7 +61,18 @@ def snapshot(root, running, now):
         finished = bool(report) and (not live or live.get("phase") == "Completed")
         if finished:
             state = "complete"
-            if report.get("conclusion") and not entry.get("conclusion"):
+            if item.get("study") == "outcome-full" and not entry.get("conclusion"):
+                # Keep the original win-rate analysis in the saved report.
+                rows = report["results"]
+                mean = rows["milestone"]["mean_score"]
+                ref = rows["score"]["mean_score"]
+                delta, lo, hi = rows["milestone"]["vs_control"]
+                entry["conclusion"] = (
+                    f"Milestone search averaged {mean:,.0f} versus {ref:,.0f} for quarter. "
+                    f"Paired difference {delta:+,.0f} points (95% interval {lo:+,.0f} to {hi:+,.0f})."
+                )
+                entry["note"] = report.get("conclusion", "")
+            elif report.get("conclusion") and not entry.get("conclusion"):
                 entry["conclusion"] = report["conclusion"]
                 if report.get("note"):
                     entry["note"] = report["note"]

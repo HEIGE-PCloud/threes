@@ -160,6 +160,10 @@ Experiment 22 reuses the quarter control from 15. Fit two new swipe-line models 
 
 At 24k, 48k and 96k updates, compare each greedy policy on the same 4,096 deals. Compare the multi-task mean with quarter weight at 96k first. Report policy cross entropy and win Brier loss on 65,536 held-out positions. Positions in a game are correlated and long games contribute more observations.
 
+[22, removing score supervision](experiment-22.json) found an improvement in the greedy policy. At 96k updates the multi-task model averaged 92,095 against quarter’s 78,160, a gain of 17.8% (+13,935, paired 95% interval +10,787 to +17,082). The win-only model averaged 92,101. Comparing multi-task against win-only gave −6 points (−3,455 to +3,442). All three fits took 115–116 seconds. The multi-task model reached 3,072 on 811 deals versus 610 for quarter. Each score-free model reached 6,144 on 25 deals versus 5 for quarter. None won a game.
+
+At 48k the multi-task model already led the 96k control by 9.8% (+7,653, +4,696 to +10,609), an exploratory comparison at roughly half the training time. At 96k the two score-free models had slightly lower held-out policy loss but slightly higher win Brier loss than quarter. Long games have more positions in this holdout, and only 84 distinct games supplied the positions. A better greedy policy alone cannot establish better value estimates or better search.
+
 Experiments 23 and 24 use the 96k checkpoints with no exploration. Each runs the same four variants regardless of the earlier ranking.
 
 | Variant | Training targets in addition to moves | Search value |
@@ -170,6 +174,12 @@ Experiments 23 and 24 use the 96k checkpoints with no exploration. Each runs the
 | Multi · win | Same checkpoint as Multi · milestones | Probability of reaching 12,288 |
 
 For outcome search, use the expected terminal utility directly in PUCT, with no intermediate points or discount. Credit achieved milestones with certainty. The exploration constant stays at 0.14, so differences in the scale of values can also affect behavior. Use 1,024 paired deals at 32 simulations to screen, then 2,048 separate paired deals at 256. The primary test compares Multi · win against quarter on wins at 256 using exact two-sided McNemar. Other comparisons are exploratory. Report the win counts unique to each model, paired score differences and the 6,144 rate. Sparse wins may leave the comparison inconclusive.
+
+[23, outcome search](experiment-23.json) produced only one win across the four arms, by quarter. The win objective remains unresolved. With 32 simulations the multi-task model averaged 177,569 using milestones and 107,949 using win probability alone. Switching the search objective while keeping identical weights added 69,620 points (+64.5%, paired 95% interval +59,177 to +80,062). Against quarter at 132,364, milestones added 34.2% (+32,881 to +57,527 points). The median rose from 86,718 to 181,467 and the number reaching 6,144 rose from 40 to 68. Win-only training with win search averaged 116,278. This exploratory panel measures fixed-policy performance with a small search budget.
+
+**Training decisions use mean score.** After 23, before any arm of 24 completed, we chose the paired mean difference for milestones versus quarter at 256 simulations as the decision metric. Preserve the original win-rate test above in the aggregate report. Track the median, frequency of 6,144 and frequency of 12,288 alongside the mean. Score is an evaluation metric even when a model learns only from policy and outcome labels.
+
+Experiment 26 tests whether the relative scale of values and the PUCT exploration bonus explains the results of 23. Hold the multi-task model fixed on 1,024 fresh paired deals at 32 simulations. The planned comparison is mean score using milestones with exploration constant 0.035 versus 0.14. Also test both objectives at 0.00875, 0.035, 0.14 and 0.56. Treat the parameter sweep as exploratory. The constant changes the search bonus for underexplored moves even with random root noise and random move selection disabled.
 
 ### Depth and throughput
 

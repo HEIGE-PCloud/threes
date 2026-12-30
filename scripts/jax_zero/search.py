@@ -16,6 +16,7 @@ from jax import lax, random
 from . import game, network
 
 OUTCOMES = 4 * 3 * 12
+PUCT = 0.14
 
 
 class OutcomeModel(NamedTuple):
@@ -24,11 +25,16 @@ class OutcomeModel(NamedTuple):
     weights: dict
     # Weights for the events of reaching 1,536, 3,072, 6,144 and 12,288.
     utility: jax.Array
+    exploration: jax.Array
 
 
-def outcome_model(weights, *, milestones=False):
+def outcome_model(weights, *, milestones=False, exploration=PUCT):
     utility = (1, 2, 4, 8) if milestones else (0, 0, 0, 1)
-    return OutcomeModel(weights, jnp.asarray(utility, dtype=jnp.float32) / sum(utility))
+    return OutcomeModel(
+        weights,
+        jnp.asarray(utility, dtype=jnp.float32) / sum(utility),
+        jnp.float32(exploration),
+    )
 
 
 def outcome_value(board, utility, predictions=None):
@@ -89,10 +95,10 @@ def last_max(x):
     return 3 - jnp.argmax(x[..., ::-1], axis=-1)
 
 
-def select(node, visits, total, root, *, probability=False):
+def select(node, visits, total, root, *, probability=False, exploration=PUCT):
     q = jnp.where(visits > 0, total / jnp.maximum(1, visits), node.value)
     prior = node.prior
-    u = 0.14 * jnp.sqrt(visits.sum() + 1) * prior / (1 + visits)
+    u = exploration * jnp.sqrt(visits.sum() + 1) * prior / (1 + visits)
     puct = (q if probability else q / (q + 128.0 + node.points / 12.0)) + u
     uncovered = (prior > 0) & (visits == 0)
     coverage = jnp.where(uncovered, prior, -jnp.inf)
@@ -103,14 +109,19 @@ def select(node, visits, total, root, *, probability=False):
     )
 
 
-def descend(tree, root, key, *, probability=False):
+def descend(tree, root, key, *, probability=False, exploration=PUCT):
     """Vmap masks lanes as soon as they hit an unseen outcome or terminate."""
 
     def step(carry):
         idx, state, rng, _, _, _ = carry
         node = jax.tree.map(lambda x: x[idx], tree.nodes)
         action = select(
-            node, tree.visits[idx], tree.total[idx], idx == 0, probability=probability
+            node,
+            tree.visits[idx],
+            tree.total[idx],
+            idx == 0,
+            probability=probability,
+            exploration=exploration,
         )
         forced = node.win >= 0
         action = jnp.where(forced, node.win, action)
@@ -186,7 +197,8 @@ def initialize(root, keys, simulations, explore):
 def grow(weights, states, keys, tree, start, stop, gamma):
     """Continue after start completed simulations until stop are complete."""
     probability = isinstance(weights, OutcomeModel)
-    walk = jax.vmap(partial(descend, probability=probability))
+    exploration = weights.exploration if probability else PUCT
+    walk = jax.vmap(partial(descend, probability=probability, exploration=exploration))
 
     def simulate(i, tree):
         sub = jax.vmap(random.fold_in, in_axes=(0, None))(keys, i)

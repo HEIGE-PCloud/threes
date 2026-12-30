@@ -218,16 +218,23 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="outcome-puct"){
+  return table(["Objective","PUCT constant","Mean score","vs standard milestones · 95% CI","vs own default · 95% CI","vs milestones at same setting · 95% CI","6,144+","Wins"],
+   rows.map(([k,v])=>[false,esc(v.label),fmt(v.bonus,5),fmt(v.mean_score),k==="milestone-base"?"–":interval(v.vs_control),
+    k.endsWith("-base")?"–":interval(v.vs_default),k.startsWith("win-")?interval(v.vs_milestone):"–",ratio(v.reached[2]/v.games),fmt(v.wins)]));
+ }
  if(job.study==="outcomes"){
   return table(["Training target","Updates","Mean score","vs ¼ · 95% CI","6,144+","Wins","Win Brier loss","Policy loss","Train time"],
    rows.map(([k,v])=>[false,esc(v.label),fmt(v.step),fmt(v.mean_score),k.startsWith("score-")?"–":interval(v.vs_control),
     ratio(v.reached[2]/v.games),fmt(v.wins),fmt(v.win_brier,5),fmt(v.policy_loss,4),fmt(v.train_seconds,1)+" s"]));
  }
  if(["outcome-screen","outcome-full"].includes(job.study)){
-  return table(["Search target","Wins / games","Win rate","Only this one won","Only ¼ won","Paired p","6,144+","Median","Mean score","vs ¼ · 95% CI","Time"],
-   rows.map(([k,v])=>[false,esc(v.label),fmt(v.wins)+" / "+fmt(v.games),ratio(v.wins/v.games),
+  const peak=Math.max(...rows.map(([,v])=>v.mean_score));
+  return table(["Search target","Mean score","vs ¼ · 95% CI","Median","6,144+","Wins / games","Win rate","Only this one won","Only ¼ won","Paired p","Time"],
+   rows.map(([k,v])=>[v.mean_score===peak,esc(v.label),gauge(v.mean_score,peak,fmt(v.mean_score)),k==="score"?"–":interval(v.vs_control),
+    fmt(v.median_score),ratio(v.reached[2]/v.games),fmt(v.wins)+" / "+fmt(v.games),ratio(v.wins/v.games),
     ...(k==="score"?["–","–","–"]:[fmt(v.paired.only),fmt(v.paired.control_only),esc(v.paired.p.toPrecision(3))]),
-    ratio(v.reached[2]/v.games),fmt(v.median_score),fmt(v.mean_score),k==="score"?"–":interval(v.vs_control),fmt(v.elapsed,1)+" s"]));
+    fmt(v.elapsed,1)+" s"]));
  }
  if(job.study==="speed"){
   const peak=Math.max(...rows.map(([,v])=>v.positions_per_second));

@@ -75,6 +75,29 @@ class LabFeedTest(unittest.TestCase):
         (self.root / "search.json").write_text('{"results":[]}')
         self.assertEqual(states(), ["complete", "pending", "complete", "manual"])
 
+    def test_outcome_decision_keeps_win_test(self):
+        job = {
+            "id": "24",
+            "kind": "arch",
+            "study": "outcome-full",
+            "file": "screen.json",
+        }
+        (self.root / "index.json").write_text(json.dumps({"jobs": [job]}))
+        result = {
+            "results": {
+                "score": {"mean_score": 100},
+                "milestone": {"mean_score": 125, "vs_control": [25, 20, 30]},
+            },
+            "conclusion": "Win test",
+        }
+        path = self.root / "screen.json"
+        path.write_text(json.dumps(result))
+        data = lab_feed.snapshot(self.root, set(), 0)
+        self.assertIn("125 versus 100", data["jobs"][0]["conclusion"])
+        self.assertEqual(data["jobs"][0]["note"], "Win test")
+        self.assertIn("25%", data["findings"][0]["text"])
+        self.assertEqual(json.loads(path.read_text()), result)
+
     def test_supplement_is_merged_without_touching_trainer(self):
         job = {
             "id": "06",

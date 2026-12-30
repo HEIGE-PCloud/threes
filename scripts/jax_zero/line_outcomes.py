@@ -216,12 +216,68 @@ def match(a, info, progress, budget):
     )
 
 
+BONUS_SCALES = {"base": 1.0, "quarter": 0.25, "sixteenth": 0.0625, "fourfold": 4.0}
+
+
+def calibrate(a, info, progress):
+    """Cross exploration bonuses and utilities with one fixed policy."""
+    source(a, "outcomes")
+    source(a, "outcome-screen")
+    model = attention.mixed(
+        trial.load(a.output.parent / "outcomes" / "multi-96000.npz", "lines")
+    )
+    panels = {}
+    rows = info["results"]
+    info["settings"]["bonus_scales"] = BONUS_SCALES
+    for scale, factor in BONUS_SCALES.items():
+        for arm in ("milestone", "win"):
+            tag = f"{arm}-{scale}"
+            bonus = search.PUCT * factor
+            label = "Milestones" if arm == "milestone" else "Win"
+
+            def report(_, turn, done, count, name=label, c=bonus):
+                progress(
+                    f"{name} · bonus {c:g} · move {turn:,}", len(rows) * count + done
+                )
+
+            report(32, 0, 0, a.games)
+            net = search.outcome_model(
+                model, milestones=arm == "milestone", exploration=bonus
+            )
+            start = time.monotonic()
+            games = ev.play(net, 32, a.games, report, seed=a.game_seed)
+            panels[tag] = games
+            row = ev.summary(games)
+            row.update(
+                label=label,
+                bonus=bonus,
+                elapsed=time.monotonic() - start,
+                vs_control=efficiency_trial.paired(games, panels["milestone-base"]),
+                vs_default=efficiency_trial.paired(games, panels[f"{arm}-base"]),
+                vs_milestone=efficiency_trial.paired(
+                    games, panels[f"milestone-{scale}"]
+                ),
+            )
+            np.save(a.output / f"{tag}.npy", games)
+            rows[tag] = row
+            ev.save(a.output / "screen.json", info)
+            print(tag, row["mean_score"], row["vs_control"], flush=True)
+    pair = rows["milestone-quarter"]
+    info.update(
+        conclusion=f"Cutting the exploration bonus to a quarter changed the mean score of milestone search by {replay.pair_text(pair['vs_control'])}.",
+        note=f"For win search, the same change shifted the mean by {replay.pair_text(rows['win-quarter']['vs_default'])}. All variants share one checkpoint. The other settings are exploratory.",
+    )
+
+
 def run(a):
-    budget = BUDGET[a.study]
+    sweep = a.study == "outcome-puct"
+    budget = 32 if sweep else BUDGET[a.study]
     control = source(a, "weights")
     a.output.mkdir(parents=True)
     started = time.time()
     total = len(LABELS) * a.games if budget else 2 * STEPS[-1]
+    if sweep:
+        total = 2 * len(BONUS_SCALES) * a.games
 
     def progress(phase, done=0, **extra):
         ev.save(
@@ -256,7 +312,9 @@ def run(a):
         },
         "results": {},
     }
-    if budget:
+    if sweep:
+        calibrate(a, info, progress)
+    elif budget:
         match(a, info, progress, budget)
     else:
         fit(a, info, progress, control)

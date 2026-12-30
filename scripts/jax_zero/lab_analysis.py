@@ -82,6 +82,16 @@ def short_answer(job):
     study = job.get("study")
     rows = job.get("report", {}).get("results", {})
     uncertain = "Too close to tell."
+    if study == "outcome-puct" and "milestone-quarter" in rows:
+        delta, lo, hi = rows["milestone-quarter"]["vs_control"]
+        if lo <= 0 <= hi:
+            return "Too close to tell at one quarter of the usual exploration bonus."
+        change = percent(delta, rows["milestone-base"]["mean_score"])
+        return (
+            ("Yes. Mean score rose " if lo > 0 else "No. Mean score fell ")
+            + change
+            + "."
+        )
     if study == "depth-search" and "deep0-256" in rows:
         delta, lo, hi = rows["deep0-256"]["vs_control"]
         if lo <= 0 <= hi:
@@ -94,17 +104,14 @@ def short_answer(job):
             return "Too close to tell without search."
         change = percent(delta, rows["score-96000"]["mean_score"])
         return ("Yes. Up " if lo > 0 else "No. Down ") + change + " without search."
-    if study in ("outcome-screen", "outcome-full") and "multi" in rows:
-        pair = rows["multi"]["paired"]
-        if pair["p"] >= 0.05:
-            return "No clear difference in wins."
-        baseline = rows["score"]["wins"]
-        diff = pair["only"] - pair["control_only"]
-        if not baseline:
-            return "Yes. Only the multi-task model won in this pair."
+    if study in ("outcome-screen", "outcome-full") and "milestone" in rows:
+        delta, lo, hi = rows["milestone"]["vs_control"]
+        if lo <= 0 <= hi:
+            return "No clear difference in mean score."
+        change = percent(delta, rows["score"]["mean_score"])
         return (
-            ("Yes. Wins up " if diff > 0 else "No. Wins down ")
-            + percent(diff, baseline)
+            ("Yes. Mean score rose " if lo > 0 else "No. Mean score fell ")
+            + change
             + "."
         )
     if study in ("weights", "weight-search", "full-search"):

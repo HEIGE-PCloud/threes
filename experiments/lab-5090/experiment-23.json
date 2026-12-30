@@ -1,0 +1,293 @@
+{
+  "settings": {
+    "study": "outcome-screen",
+    "seed": 11414,
+    "game_seed": 752000000,
+    "games": 1024,
+    "steps": [
+      24000,
+      48000,
+      96000
+    ],
+    "batch": 2048,
+    "simulations": 32,
+    "explore": false,
+    "outcome_discount": 1.0,
+    "score_discount": 0.995,
+    "milestone_weights": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2"
+  },
+  "results": {
+    "score": {
+      "games": 1024,
+      "mean_score": 132364.458984375,
+      "median_score": 86718.0,
+      "max_score": 1596819,
+      "mean_moves": 883.3017578125,
+      "positions": 904501,
+      "reached": [
+        777,
+        329,
+        40,
+        1
+      ],
+      "wins": 1,
+      "early": 6,
+      "percentiles": [
+        27477.9,
+        61956.75,
+        204290.25,
+        262911.3
+      ],
+      "histogram": [
+        23,
+        63,
+        161,
+        444,
+        56,
+        237,
+        39,
+        1
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        5,
+        33,
+        207,
+        448,
+        289,
+        39,
+        1
+      ],
+      "label": "\u00bc score",
+      "elapsed": 42.90602739714086,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "paired": {
+        "only": 0,
+        "control_only": 0,
+        "p": 1.0,
+        "delta_pp": 0.0
+      }
+    },
+    "win": {
+      "games": 1024,
+      "mean_score": 116278.0869140625,
+      "median_score": 85692.0,
+      "max_score": 752784,
+      "mean_moves": 849.400390625,
+      "positions": 869786,
+      "reached": [
+        782,
+        296,
+        21,
+        0
+      ],
+      "wins": 0,
+      "early": 6,
+      "percentiles": [
+        26996.7,
+        62464.5,
+        190553.25,
+        245851.5
+      ],
+      "histogram": [
+        27,
+        67,
+        148,
+        478,
+        64,
+        219,
+        21,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        8,
+        38,
+        196,
+        486,
+        275,
+        21,
+        0
+      ],
+      "label": "Win only",
+      "elapsed": 39.836307428078726,
+      "vs_control": [
+        -16086.3720703125,
+        -26861.78609168749,
+        -5310.958048937511
+      ],
+      "paired": {
+        "only": 0,
+        "control_only": 1,
+        "p": 1.0,
+        "delta_pp": -0.09765625
+      }
+    },
+    "milestone": {
+      "games": 1024,
+      "mean_score": 177568.6083984375,
+      "median_score": 181467.0,
+      "max_score": 800052,
+      "mean_moves": 1015.4228515625,
+      "positions": 1039793,
+      "reached": [
+        907,
+        547,
+        68,
+        0
+      ],
+      "wins": 0,
+      "early": 3,
+      "percentiles": [
+        30496.800000000003,
+        82059.0,
+        243736.5,
+        265670.1
+      ],
+      "histogram": [
+        9,
+        31,
+        77,
+        345,
+        141,
+        352,
+        68,
+        1
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        3,
+        14,
+        99,
+        360,
+        479,
+        68,
+        0
+      ],
+      "label": "Multi \u00b7 milestones",
+      "elapsed": 25.462486024945974,
+      "vs_control": [
+        45204.1494140625,
+        32881.48811922277,
+        57526.81070890223
+      ],
+      "paired": {
+        "only": 0,
+        "control_only": 1,
+        "p": 1.0,
+        "delta_pp": -0.09765625
+      }
+    },
+    "multi": {
+      "games": 1024,
+      "mean_score": 107948.94140625,
+      "median_score": 82293.0,
+      "max_score": 772899,
+      "mean_moves": 817.4833984375,
+      "positions": 837103,
+      "reached": [
+        743,
+        261,
+        18,
+        0
+      ],
+      "wins": 0,
+      "early": 8,
+      "percentiles": [
+        25290.6,
+        31032.0,
+        179680.5,
+        241821.9
+      ],
+      "histogram": [
+        25,
+        75,
+        181,
+        477,
+        70,
+        178,
+        18,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        8,
+        31,
+        241,
+        482,
+        243,
+        18,
+        0
+      ],
+      "label": "Multi \u00b7 win",
+      "elapsed": 23.34790513687767,
+      "vs_milestone_wins": {
+        "only": 0,
+        "control_only": 0,
+        "p": 1.0,
+        "delta_pp": 0.0
+      },
+      "vs_milestone": [
+        -69619.6669921875,
+        -80061.95613623217,
+        -59177.37784814282
+      ],
+      "vs_control": [
+        -24415.517578125,
+        -34697.21420922545,
+        -14133.820947024546
+      ],
+      "paired": {
+        "only": 0,
+        "control_only": 1,
+        "p": 1.0,
+        "delta_pp": -0.09765625
+      }
+    }
+  },
+  "conclusion": "Multi-task win search won 0 of 1,024 games versus 1 for quarter weight. Difference -0.10 percentage points, paired p = 1.",
+  "note": "Using the same weights, win search won 0 deals that milestone search lost and lost 0 that milestone search won. Only the 256-simulation multi-task win comparison against quarter is primary. Other comparisons are exploratory. Timings include compilation. One fit per model."
+}

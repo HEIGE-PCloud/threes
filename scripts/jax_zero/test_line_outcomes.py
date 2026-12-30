@@ -23,6 +23,59 @@ from .test_line_model import examples
 
 
 class OutcomeTest(unittest.TestCase):
+    def test_bonus_changes_selection(self):
+        node = search.Evaluation(jnp.array([0.9, 0.1, 0.0, 0.0]), 0.0, 0.0, -1)
+        visits = jnp.array([1, 1, 0, 0])
+        total = jnp.array([0.01, 0.05, 0.0, 0.0])
+        self.assertEqual(search.select(node, visits, total, True, probability=True), 0)
+        self.assertEqual(
+            search.select(
+                node, visits, total, True, probability=True, exploration=search.PUCT / 4
+            ),
+            1,
+        )
+
+    def test_calibration(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = SimpleNamespace(
+                study="outcome-puct",
+                output=Path(d) / "probe",
+                games=3,
+                seed=11414,
+                game_seed=102,
+            )
+            seen = []
+
+            def play(net, sims, count, report, seed):
+                self.assertEqual((sims, count, seed), (32, 3, 102))
+                bonus = round(float(net.exploration) * 100000)
+                milestone = float(net.utility[0]) > 0
+                seen.append((milestone, bonus))
+                report(sims, 12, count, count)
+                return np.array(
+                    [
+                        [seed + i, 40, bonus + 100 * int(milestone), 11]
+                        for i in range(count)
+                    ]
+                )
+
+            with (
+                patch.object(trial, "source", return_value={}),
+                patch.object(
+                    trial.trial, "load", return_value=line_model.initialize(0)
+                ),
+                patch.object(trial.ev, "play", play),
+            ):
+                trial.run(a)
+            rows = json.loads((a.output / "screen.json").read_text())["results"]
+            self.assertEqual(len(set(seen)), 8)
+            self.assertEqual(rows["win-quarter"]["vs_control"], [-10600] * 3)
+            self.assertEqual(rows["win-quarter"]["vs_default"], [-10500] * 3)
+            self.assertEqual(rows["win-quarter"]["vs_milestone"], [-100] * 3)
+            self.assertEqual(
+                json.loads((a.output / "live.json").read_text())["done"], 24
+            )
+
     def test_paired_win_counts(self):
         baseline = np.zeros((10, 4), int)
         baseline[:, 0] = np.arange(10)
@@ -116,7 +169,7 @@ class OutcomeTest(unittest.TestCase):
                             lab_analysis.short_answer(
                                 {"study": study, "report": report}
                             ),
-                            "No clear difference in wins.",
+                            "No clear difference in mean score.",
                         )
                 with self.assertRaisesRegex(ValueError, "overlapping"):
                     trial.source(args("outcome-full", 202), "outcome-screen")

@@ -88,6 +88,9 @@
       "id": "22", "kind": "arch", "file": "outcomes/screen.json", "live": "live.json",
       "process": "arch:results/outcomes", "waiting": "queued", "study": "outcomes",
       "title": "Does dropping score prediction improve the multi-task policy?",
+      "tldr": "Yes. Both score-free policies improved by 18% without search.",
+      "conclusion": "At 96k updates, the multi-task model gained 17.8% over quarter weight and the win-only model gained 17.8%. Training each took about 116 seconds. Both reached 6,144 five times as often, but no policy won a game without search.",
+      "note": "The multi-task model gained 13,935 points over quarter (paired 95% interval +10,787 to +17,082). Versus win-only the difference was −6 points (−3,455 to +3,442). The multi-task policy already beat the 96k control by 9.8% at 48k updates. Both score-free models had slightly worse held-out win probability error. These games test the learned moves alone.",
       "question": "How much do the moves improve when we train on only wins or on wins plus milestones and survival?",
       "method": "Train two swipe-line models for 96k updates from the same start and batches as the quarter-weight control in experiment 15. Use recorded Transformer visits from Gen 25–44. Test all three policies on 4,096 paired deals without search. Check probability error and policy loss on held-out Gen 45–48 positions.",
       "label": "Value targets"
@@ -95,7 +98,11 @@
     {
       "id": "23", "kind": "arch", "file": "outcome-screen/screen.json", "live": "live.json",
       "process": "arch:results/outcome-screen", "waiting": "queued", "study": "outcome-screen",
-      "title": "Does multi-task win search beat quarter at 32 simulations?",
+      "title": "Did aiming for tile milestones help at 32 simulations?",
+      "tldr": "Yes. Mean score rose 34% over quarter and 64% over aiming only for wins.",
+      "followup": {"question": "Does multi-task win search beat quarter at 32 simulations?", "answer": "No. Mean score fell 18%. Too few wins to compare win rates."},
+      "conclusion": "With the same multi-task model, rewarding milestones raised mean score 64.5% over searching for wins alone. Milestones beat quarter weight by 34.2% and reached 6,144 in 68 games versus 40. Only quarter won a game.",
+      "note": "Milestone search gained 45,204 points over quarter (paired 95% interval +32,881 to +57,527). Multi-task win search lost 24,416 and win-only training lost 16,086. These are exploratory results from 1,024 deals. A fixed exploration constant can favor one value scale. The win rate comparison needs more evidence.",
       "question": "Do win probabilities or rough measures of progress give search better guidance than score?",
       "method": "Screen all four variants on 1,024 fresh paired deals with 32 simulations. Compare quarter score, win-only training, and the same multi-task model searching either for milestones or for wins. Milestones award increasing credit for 1,536 through 12,288. No exploration or further training.",
       "label": "Outcome screen"
@@ -103,9 +110,9 @@
     {
       "id": "24", "kind": "arch", "file": "outcome-full/screen.json", "live": "live.json",
       "process": "arch:results/outcome-full", "waiting": "queued", "study": "outcome-full",
-      "title": "Does multi-task win search beat quarter at 256 simulations?",
-      "question": "Can we win more often by aiming directly for 12,288 and learning from smaller achievements?",
-      "method": "Run all four variants on 2,048 new paired deals at 256 simulations regardless of screen results. Compare the multi-task win rate with quarter weight first. Count deals where just one of the pair wins and use a two-sided exact paired test. Also compare milestone search and win-only training. Fixed policies, no exploration.",
+      "title": "Does milestone search beat quarter on mean score at 256 simulations?",
+      "question": "Does rewarding progress toward 12,288 still help when search has eight times as many simulations?",
+      "method": "Compare mean score for milestones versus quarter on 2,048 new paired deals. Also track median, 6,144 and wins. The original win-rate test compares multi-task win search with quarter. We chose mean score for training decisions after the 32-simulation screen, before any full-budget model completed. Fixed policies, no exploration.",
       "label": "Outcome confirmation"
     },
     {
@@ -131,6 +138,14 @@
       "question": "Will the deeper model’s stronger moves translate into better search, and what happens if we cut its training updates in half?",
       "method": "Replay 1,024 new paired deals with zero and 256 simulations, without exploration. Compare six and three passes at 96k updates by mean score with search. Also check six passes at 48k and two passes at 96k. Use experiment 19’s frozen models and read search cost separately in experiment 20.",
       "label": "Depth with search"
+    },
+    {
+      "id": "26", "kind": "arch", "file": "outcome-puct/screen.json", "live": "live.json",
+      "process": "arch:results/outcome-puct", "waiting": "queued", "study": "outcome-puct",
+      "title": "Does a smaller exploration bonus help milestone search?",
+      "question": "How sensitive is the gap between milestones and win probability to the amount of exploration inside search?",
+      "method": "Compare mean score for milestone search at one quarter of the usual exploration constant with its default. Use the same multi-task checkpoint and 1,024 new paired deals at 32 simulations. Test both objectives at four settings to check sensitivity. No random move selection or model updates.",
+      "label": "Search calibration"
     },
     {
       "id": "11", "kind": "arch", "file": "line-search/screen.json", "live": "live.json",

@@ -156,6 +156,7 @@ def main():
             "outcomes",
             "outcome-screen",
             "outcome-full",
+            "outcome-puct",
         ),
         default="architecture",
     )
@@ -173,7 +174,7 @@ def main():
         p.error("requires GPU")
     if a.study == "architecture":
         fit(a)
-    elif a.study in ("outcomes", "outcome-screen", "outcome-full"):
+    elif a.study in ("outcomes", "outcome-screen", "outcome-full", "outcome-puct"):
         from . import line_outcomes
 
         line_outcomes.run(a)
