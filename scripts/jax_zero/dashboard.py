@@ -32,7 +32,12 @@ def gpu_status():
 
 
 def phase(root, latest, rounds):
-    if latest >= rounds:
+    monitor = root / "monitor.json"
+    if monitor.exists():
+        state = json.loads(monitor.read_text())["phase"]
+        if state in ("failed", "stopped"):
+            return state.capitalize()
+    if rounds is not None and latest >= rounds:
         return "Complete"
     status = Path(str(root) + ".exit")
     if status.exists():
@@ -83,10 +88,13 @@ def snapshot(root):
                 "validation_games",
                 "validation_simulations",
                 "continuous",
+                "forever",
             )
         },
         "progress": p,
-        "phase": phase(root, p["latest"], settings["rounds"]),
+        "phase": phase(
+            root, p["latest"], None if settings.get("forever") else settings["rounds"]
+        ),
         "history": history,
     }
 

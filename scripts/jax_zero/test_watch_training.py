@@ -151,6 +151,49 @@ class WatchTest(unittest.TestCase):
                 )
                 self.assertEqual(len(np.unique(ids)), 32)
 
+    def test_forever_ignores_plateau_and_stops_after_checkpoint(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            cfg = {
+                "continuous": True,
+                "prune_replay": True,
+                "validation_simulations": 0,
+                "seed": 1,
+                "games": 2,
+                "batch": 2,
+                "chunk": 1,
+                "discount": 0.995,
+            }
+            cli.write(root / "settings.json", cfg)
+            cli.write(root / "monitor.json", {"phase": "stopped"})
+            cli.write(root / "progress.json", {"latest": 100})
+            targets = []
+
+            def cycle(args, *unused, after_cycle):
+                targets.append(args.rounds)
+                i = args.rounds if len(targets) == 1 else targets[0] + 1
+                cli.write(root / "progress.json", {"latest": i})
+                if len(targets) >= 2:
+                    (root / "STOP_AFTER_GENERATION").touch()
+                after_cycle(row(i))
+                return (), None
+
+            with (
+                patch.object(jax, "default_backend", return_value="gpu"),
+                patch.object(watch, "restore", return_value=((), None, None)),
+                patch.object(watch.actor, "Actor") as actor,
+                patch.object(watch, "review", return_value={"plateau": True}),
+                patch.object(cli, "generations", side_effect=cycle),
+                self.assertRaisesRegex(InterruptedError, "stop requested"),
+            ):
+                watch.supervise(root, False, forever=True)
+            actor.assert_called_once()
+            self.assertEqual(targets, [148, 184])
+            self.assertTrue(watch.read(root / "settings.json")["forever"])
+            self.assertTrue(watch.read(root / "review-148.json")["plateau"])
+            self.assertEqual(watch.read(root / "progress.json")["latest"], 149)
+            self.assertFalse((root / "successor").exists())
+
     def test_choose_rate(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

@@ -202,7 +202,7 @@ def restore(root, cfg, p):
     return weights, window, best
 
 
-def extend(parent, cfg, p, *, fraction=None):
+def extend(parent, cfg, p, *, fraction=None, forever=False):
     """Keep the actor alive across reviews. Training RNG stays on its old clock."""
     check(parent)
     first = p["latest"]
@@ -234,6 +234,7 @@ def extend(parent, cfg, p, *, fraction=None):
             warm_start_replay=None,
             output=str(root),
         )
+    cfg["forever"] = forever
     cfg["validation_interval"] = SPAN
     cfg["rounds"] = first + SPAN + BLOCK
     cli.write(root / "settings.json", cfg)
@@ -245,7 +246,7 @@ def extend(parent, cfg, p, *, fraction=None):
             parent,
             "successor" if fraction else "continuing",
             generation=i,
-            target=cfg["rounds"],
+            target=None if forever else cfg["rounds"],
             validation=metrics["validation"]["mean_score"],
             wins=metrics["self_play"]["wins"],
             root=str(root),
@@ -286,13 +287,13 @@ def extend(parent, cfg, p, *, fraction=None):
             decision = review(root, p["latest"])
             cli.write(root / f"review-{p['latest']}.json", decision)
             status(parent, "review", root=str(root), **decision)
-            if decision["plateau"]:
+            if not forever and decision["plateau"]:
                 return p
             cfg["rounds"] += BLOCK
             cli.write(root / "settings.json", cfg)
 
 
-def supervise(root, successor):
+def supervise(root, successor, *, forever=False):
     import jax
 
     cfg = read(root / "settings.json")
@@ -305,6 +306,27 @@ def supervise(root, successor):
         raise ValueError("expected a continuous zero-search validation run")
     if (root / "successor").exists():
         raise ValueError("successor already exists")
+    if forever:
+        # Resume a supervised job only at a validated boundary. The monitor
+        # lock excludes other supervisors, but not the original trainer.
+        p = read(root / "progress.json")
+        phase = read(root / "monitor.json")["phase"]
+        if (
+            phase not in ("stopped", "plateau")
+            or (root / f"gen-{p['latest'] + 1:04}").exists()
+        ):
+            raise RuntimeError("expected a stopped run with no partial generation")
+        check(root)
+        if jax.default_backend() != "gpu":
+            raise RuntimeError("GPU unavailable")
+        marker = Path(f"{root}.exit")
+        if marker.exists():
+            if marker.read_text().strip() != "0":
+                raise RuntimeError("unsuccessful exit")
+            marker.rename(root / f"exit-{p['latest']}")
+        status(root, "resuming", generation=p["latest"])
+        extend(root, cfg, p, forever=True)
+        return
     p = wait_for_exit(root, cfg)
     check(root)
     decision = review(root, p["latest"])
@@ -345,19 +367,24 @@ if __name__ == "__main__":
         action="store_true",
         help="run an LR trial and start one successor on a broad plateau",
     )
+    parser.add_argument(
+        "--forever",
+        action="store_true",
+        help="resume a stopped supervised run until STOP_AFTER_GENERATION",
+    )
     opt = parser.parse_args()
+    if opt.forever and (opt.watch or opt.successor):
+        parser.error("--forever cannot be combined with --watch or --successor")
     root = opt.run.resolve()
-    if opt.watch:
+    if opt.watch or opt.forever:
         with (root / "monitor.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             try:
-                supervise(root, opt.successor)
+                supervise(root, opt.successor, forever=opt.forever)
+            except InterruptedError as exc:
+                status(root, "stopped", reason=str(exc))
             except Exception as exc:
-                status(
-                    root,
-                    "stopped" if isinstance(exc, InterruptedError) else "failed",
-                    error=str(exc),
-                )
+                status(root, "failed", error=str(exc))
                 raise
     else:
         print(

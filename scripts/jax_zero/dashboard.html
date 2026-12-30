@@ -283,8 +283,13 @@
       const { history: h, settings: s, progress: p, phase, gpu } = data;
       const last = h.at(-1),
         best = h.find((d) => d.generation === p.best);
-      $("stage").textContent =
-        `${phase === "Complete" ? "Completed" : "Gen " + Math.min(p.latest + 1, s.rounds) + " / " + s.rounds + "   ·   " + phase}`;
+      const stage = s.forever
+        ? "Gen " + (p.latest + 1) + "  ·  Open-ended"
+        : "Gen " + Math.min(p.latest + 1, s.rounds) + " / " + s.rounds;
+      $("stage").textContent = phase === "Complete" ? "Completed"
+        : ["Stopped", "Failed"].includes(phase) ? phase + " after Gen " + p.latest
+        : stage + "   ·   " + phase;
+      $("progress").hidden = !!s.forever;
       $("gpu").textContent = gpu || "";
       $("config").textContent =
         `${s.architecture}  ·  ${num(s.parameters)} parameters  ·  γ ${s.discount}  ·  ${num(s.steps)} updates/gen`;

@@ -244,6 +244,31 @@ generations without restarting lanes. To conserve space, supervised runs
 keep metrics and weights every generation and raw validation replays every
 12 generations. A free-space check stops the supervised job below 1 GiB.
 
+### Open-ended training with manual review
+
+For an existing supervised run, request a stop with
+`touch cnn-134k/STOP_AFTER_GENERATION`. Wait until `monitor.json` reports
+`stopped` and the supervisor exits. Check that the latest checkpoint was
+validated. Move the stop marker out of the run directory before resuming.
+
+```sh
+python -u -m scripts.jax_zero.watch_training cnn-134k --forever
+```
+
+This resumes a stopped supervised run or one paused at a plateau. The
+dashboard shows an open-ended run. The internal `rounds` field marks the
+next review, which advances automatically. Reviews are informational and
+cannot stop the trainer or start a successor. To stop, use the same marker.
+Operational checks for disk space, seed exhaustion and errors still apply.
+
+Validation runs every generation. In this mode we keep its metrics without
+raw validation replays to limit disk growth. Every generation still saves
+weights, metrics and episode IDs, so monitor disk usage. The training replay
+window stays bounded. After a restart the earliest self-play results skew
+short because all lanes start fresh. Use fixed-deal validation during warmup.
+
+### Optional successor
+
 With --successor, a broad plateau triggers one offline rate trial. This
 option targets the 24-collection, 12k-update, 2048-batch configuration.
 It trains on 23 retained collections with identical draws and checks loss

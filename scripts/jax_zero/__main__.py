@@ -312,7 +312,8 @@ def generations(
             args.validation_simulations,
             False,
             folder / "validation.bin"
-            if i % getattr(args, "validation_interval", 1) == 0
+            if not getattr(args, "forever", False)
+            and i % getattr(args, "validation_interval", 1) == 0
             else None,
         )
         metrics = {

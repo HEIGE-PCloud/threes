@@ -28,6 +28,14 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(result["history"], [{"generation": 1}])
         self.assertNotIn("model", result["settings"])
 
+    def test_open_ended_review_and_monitor_state(self):
+        (self.root / "settings.json").write_text('{"forever":true,"rounds":2}')
+        (self.root / "progress.json").write_text('{"latest":2}')
+        self.assertEqual(dashboard.snapshot(self.root)["phase"], "Waiting for results")
+        for state in ("failed", "stopped"):
+            (self.root / "monitor.json").write_text(json.dumps({"phase": state}))
+            self.assertEqual(dashboard.snapshot(self.root)["phase"], state.capitalize())
+
     def test_live_phase(self):
         log = self.root.with_suffix(".log")
         log.write_text(
