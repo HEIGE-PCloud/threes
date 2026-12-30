@@ -70,6 +70,8 @@ Both score losses improved on held-out games even with less emphasis during trai
 
 [11](experiment-11.json) retested the same weights on 1,024 new paired deals without exploration. With 32 simulations the quarter model averaged 116,466 versus 50,416 (+66,049, 95% interval +59,146 to +72,952). The median rose from 30,021 to 85,004. Games ending before 200 moves fell from 34 to 9 and games reaching 3,072 rose from 51 to 320. Correction beat its own control by +7,131 (+2,858 to +11,404). These are two separate training seeds, each with its own matched control.
 
+The [paired score checks](contrasts-10-11.json) show that the differences extend beyond a few high-scoring games. On 4,096 deals without search the quarter model scored higher on 3,061 and lasted 213 moves longer on average. At 32 simulations it scored higher on 754 of 1,024 deals, tied once and lasted 255 moves longer (95% interval +230 to +280). Even after capping both scores at 177,147, the 32-simulation advantage was +45,740 (+41,202 to +50,279). Reproduce with `python -m scripts.jax_zero.lab_contrasts results --quarter` using the private per-game arrays.
+
 ### Scaling to changing replay
 
 Experiments 12 and 13 require the saved training and holdout games from Gen 25–48. Reserve 65,536 evaluation positions from the 84 holdout games in Gen 45–48. All training windows exclude all holdout games. Each study uses a different set of 4,096 paired deals with zero search.
@@ -78,6 +80,17 @@ Experiments 12 and 13 require the saved training and holdout games from Gen 25�
 * 13 restores the same 96k quarter-weight checkpoint, Adam moments and EMA in all three arms. Keep the initial 20 generations fixed or replace one generation after every 48k updates, starting with Gen 45 before the first update. Also test a fourfold learning-rate increase on the changing data. Compare the endpoint after 192k more updates with the common start and the fixed-data control. Inspect intermediate evaluations for regressions.
 
 These are recorded Transformer games. Improvements on this sequence show adaptation to changing data. Only self-play by the new model can test whether its own searches produce increasingly useful training targets.
+
+[12, replay comparison](experiment-12.json) used 4,096 new paired deals. Training time for the four fits was between 115.1 and 115.6 seconds each. All numbers below refer to 96k updates without search.
+
+| Training games | Score weight | Mean | Median | Ended before 200 moves | Reached 3,072 | Search agreement | Held-out gain loss |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6,144 | 1 | 30,050 | 24,004 | 247 | 26 | 74.85% | 1.2245 |
+| 6,144 | ¼ | 71,536 | 67,206 | 66 | 486 | 78.72% | 1.1827 |
+| 40,960 | 1 | 55,881 | 31,658 | 108 | 252 | 77.85% | 1.1717 |
+| 40,960 | ¼ | 75,907 | 68,906 | 58 | 555 | 79.19% | 1.1732 |
+
+The [paired interaction](contrasts-12.json) shows that quarter weight added 41,486 points on the small window and 20,026 on the larger one. Its advantage shrank by 21,460 points (paired 95% interval 18,182 to 24,738). Expanding replay helped both, especially the full-weight model. At 20 generations the quarter model agreed more often with the search move, while its held-out score losses were slightly higher. The effect on game scores and the effect on prediction losses can diverge. The aggregate intervals only cover variation over deals for this set of fits. Reproduce with `python -m scripts.jax_zero.lab_contrasts results/window --window`.
 
 Experiment 14 runs between 12 and 13. On the saved averaged weights from 10 and 12, compare equal samples of 65,536 training and 65,536 held-out positions from the same generations. Report the difference in discounted gain plus half the final score loss, always using the original coefficients for measurement. A larger gap as training continues is evidence of poorer generalization. Compare the two components of the shared gradient on 32 training minibatches. The score component uses the actual training weight. The other component includes policy and auxiliary terms. A high ratio indicates large relative gradients. A negative cosine indicates opposing directions. Neither statistic reflects Adam preconditioning or establishes causation.
 

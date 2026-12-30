@@ -109,7 +109,18 @@ def overview(jobs):
                     "interim": True,
                 }
             )
-    for key in sorted(complete, reverse=True):
+    for key in sorted(
+        complete, key=lambda k: complete[k].get("modified", 0), reverse=True
+    ):
+        if key in ("10", "11") and {"10", "11"} <= complete.keys():
+            if "10" not in covered:
+                add(
+                    "Quarter weight improves play with and without search",
+                    "We gave the two score predictions a quarter of their usual training weight, keeping the move targets and rewards unchanged. With three generations of replay, mean score rose from 31,849 to 71,799 without search and from 50,416 to 116,466 at 32 simulations. Prior correction also helped at 32 simulations on a separate training seed.",
+                    "10",
+                    "11",
+                )
+            continue
         if key >= "10" and complete[key].get("conclusion"):
             add(complete[key]["title"], complete[key]["conclusion"], key)
     if "04" in complete:

@@ -9,6 +9,37 @@ from . import lab_analysis, lab_queue
 
 
 class QueueTest(unittest.TestCase):
+    def test_queue_order_matches_dashboard(self):
+        folder = Path(__file__).resolve().parents[2] / "experiments/lab-5090"
+        plan = [item["id"] for item in json.loads((folder / "queue.json").read_text())]
+        registry = json.loads((folder / "index.json").read_text())["jobs"]
+        ids = [item["id"] for item in registry]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(plan), len(set(plan)))
+        self.assertTrue(set(plan) <= set(ids))
+        # Older completed entries are sorted by result time. Only compare the
+        # new studies, which may run out of numerical order.
+        self.assertEqual(
+            [key for key in ids if int(key) >= 12],
+            [key for key in plan if int(key) >= 12],
+        )
+
+    def test_merged_findings_count_each_source_once(self):
+        jobs = [
+            {
+                "id": x,
+                "state": "complete",
+                "modified": t,
+                "title": "Q",
+                "conclusion": "A",
+            }
+            for x, t in [("10", 0), ("11", 1), ("18", 2), ("13", 3)]
+        ]
+        self.assertEqual(
+            [x["ids"] for x in lab_analysis.overview(jobs)],
+            [["13"], ["18"], ["10", "11"]],
+        )
+
     def test_queue_runs_sequentially_once_preserving_partial_work(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

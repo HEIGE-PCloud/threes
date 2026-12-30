@@ -1,0 +1,65 @@
+{
+  "games": 4096,
+  "training_seed": 11410,
+  "game_seed": 744000000,
+  "interval": "paired mean difference, lower 95%, upper 95% over deals for these fixed fits",
+  "results": {
+    "24000": {
+      "quarter_effect_3_generations": [
+        29851.461181640625,
+        28262.835173019113,
+        31440.087190262137
+      ],
+      "quarter_effect_20_generations": [
+        22783.629638671875,
+        21051.94180080337,
+        24515.31747654038
+      ],
+      "interaction_20_minus_3": [
+        -7067.83154296875,
+        -9417.67741486946,
+        -4717.98567106804
+      ],
+      "quarter_higher_3": 3010,
+      "quarter_higher_20": 2762
+    },
+    "48000": {
+      "quarter_effect_3_generations": [
+        37232.775146484375,
+        35329.32813501279,
+        39136.22215795596
+      ],
+      "quarter_effect_20_generations": [
+        21280.77099609375,
+        19095.477966091894,
+        23466.064026095606
+      ],
+      "interaction_20_minus_3": [
+        -15952.004150390625,
+        -18839.83609292897,
+        -13064.17220785228
+      ],
+      "quarter_higher_3": 3091,
+      "quarter_higher_20": 2548
+    },
+    "96000": {
+      "quarter_effect_3_generations": [
+        41486.45654296875,
+        39420.67060182998,
+        43552.24248410752
+      ],
+      "quarter_effect_20_generations": [
+        20026.279541015625,
+        17532.897939239585,
+        22519.661142791665
+      ],
+      "interaction_20_minus_3": [
+        -21460.177001953125,
+        -24737.939006228044,
+        -18182.414997678206
+      ],
+      "quarter_higher_3": 3140,
+      "quarter_higher_20": 2474
+    }
+  }
+}

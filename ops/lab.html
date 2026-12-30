@@ -308,7 +308,8 @@ function render(){
  $("summary").textContent=`${count('running')} running · ${count('queued')} queued · ${count('complete')} completed · Dedicated 5090`;
  $("count").textContent=jobs.length;
  const order={running:0,interrupted:1,failed:1,queued:2,complete:3,pending:4};
- const shown=jobs.filter(j=>filter==="all"||filter===j.state).sort((a,b)=>order[a.state]-order[b.state]||(a.state==="complete"?b.modified-a.modified:Number(a.id)-Number(b.id)));
+ // The registry lists pending experiments in actual worker order. A diagnostic can run before an older experiment.
+ const shown=jobs.filter(j=>filter==="all"||filter===j.state).sort((a,b)=>order[a.state]-order[b.state]||(a.state==="complete"?b.modified-a.modified:0));
  const key=JSON.stringify([shown,online,filter]);
  if(key===lastRender)return;
  lastRender=key;
