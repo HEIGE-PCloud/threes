@@ -149,6 +149,8 @@ def main():
             "weight-search",
             "full-search",
             "swap",
+            "capacity",
+            "speed",
         ),
         default="architecture",
     )
@@ -170,6 +172,10 @@ def main():
         from . import line_search_trial
 
         line_search_trial.run(a)
+    elif a.study == "speed":
+        from . import line_speed
+
+        line_speed.run(a)
     elif a.study == "swap":
         from . import line_swap
 

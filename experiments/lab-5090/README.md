@@ -89,6 +89,12 @@ Experiment 15 holds 20 generations of replay, initialization, sample order, augm
 
 Experiment 16 uses the same saved models with 0 and 32 simulations on 1,024 separate paired deals. Select the highest mean at 32 simulations among the three challengers, even if the quarter control wins. In 17 the primary comparison is that challenger versus quarter weight at 256 simulations on 1,024 further deals. Retest greedy play on those same deals. All comparisons exclude exploration. The final comparison is independent of the selection deals but conditional on these trained weights.
 
+### Depth and throughput
+
+Experiment 19 uses quarter weight on the same 20 generations to compare two, three and six passes between rows and columns. Keep the input and head widths fixed. Compare 96k updates and also compare with the first whole 1k checkpoint at or above the three-pass model's 48k training time. At similar time the learning rates can differ because the schedule follows update count. Use 4,096 new deals with no search and compare the actual timing differences. The matched initialization seed does not imply identical weights at different depths.
+
+Experiment 20 times 256-simulation searches with exploration enabled on the same 8,192 held-out Gen 48 positions and random keys. Compare the three 96k models from 19 against the original Gen 40 Transformer. Run eight synchronized timing rounds after warmup, rotating and reversing the order to balance measurement position. Report search throughput separately from game scores. Estimate the cost per million moves without assuming equal game length across policies.
+
 ## Running the lab
 
 The worker expects a private Linux workspace with the repository's Python modules, JAX CUDA 0.6.2 and NumPy, an isolated virtual environment, and verified snapshots under `data/gen-0040` through `data/gen-0043`. Copy [index.json](index.json) to `results/index.json`. The following commands reproduce the first four experiments in a fresh workspace.

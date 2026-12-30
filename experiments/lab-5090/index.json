@@ -57,6 +57,22 @@
       "label": "Full search"
     },
     {
+      "id": "19", "kind": "arch", "file": "capacity/screen.json", "live": "live.json",
+      "process": "arch:results/capacity", "waiting": "queued", "study": "capacity",
+      "title": "Is a deeper swipe-line model worth its training cost?",
+      "question": "Can more passes between rows and columns improve results at equal updates and at similar training time?",
+      "method": "Use 20 generations, quarter score weight and a new training seed. Compare 2, 3 and 6 passes through the board. The reference has 3. Compare 4,096 paired games at 96k updates without search and at the first 1k checkpoint reaching the reference’s 48k training time. Exclude compilation and evaluation.",
+      "label": "Capacity"
+    },
+    {
+      "id": "20", "kind": "arch", "file": "speed/screen.json", "live": "live.json",
+      "process": "arch:results/speed", "waiting": "queued", "study": "speed",
+      "title": "How much does each model cost at the self-play search budget?",
+      "question": "How many 256-simulation searches per second does the 5090 finish for each depth?",
+      "method": "Use the same 8,192 held-out positions and random keys with exploration enabled. Compare three 96k swipe-line models and the original Gen 40 Transformer. Discard warmup and alternate the order for eight rounds. Only time search.",
+      "label": "Throughput"
+    },
+    {
       "id": "11", "kind": "arch", "file": "line-search/screen.json", "live": "live.json",
       "process": "arch:results/line-search", "waiting": "queued", "study": "policy-search",
       "title": "Do the training changes help once search is on?",

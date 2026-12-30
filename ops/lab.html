@@ -212,6 +212,18 @@ function atTime(rows){
 function results(job){
  const rows=Object.entries(job.report?.results||{}),s=job.kind==="search",arch=job.kind==="arch";
  if(!rows.length)return "";
+ if(job.study==="speed"){
+  const peak=Math.max(...rows.map(([,v])=>v.positions_per_second));
+  return table(["Model","Parameters","Search moves / s","vs Transformer","Range","Seconds / 1M moves"],
+   rows.map(([,v])=>[v.positions_per_second===peak,esc(v.label),fmt(v.params),gauge(v.positions_per_second,peak,fmt(v.positions_per_second)),
+    fmt(v.speedup,2)+"×",v.speedup_range.map(x=>fmt(x,2)+"×").join(" – "),fmt(v.seconds_per_million,1)]));
+ }
+ if(job.study==="capacity"){
+  const peak=Math.max(...rows.map(([,v])=>v.mean_score));
+  return table(["Model","Parameters","Updates","Train time","Mean score","Equal updates · 95% CI","Similar time · 95% CI","3,072+","Policy loss","Gain loss"],
+   rows.map(([,v])=>[v.mean_score===peak,esc(v.label),fmt(v.params),fmt(v.step),fmt(v.train_seconds,1)+" s",gauge(v.mean_score,peak,fmt(v.mean_score)),
+    interval(v.vs_control),interval(v.vs_time),ratio(v.reached[1]/v.games),fmt(v.loss.policy,4),fmt(v.loss.gain,4)]));
+ }
  if(job.study==="swap"){
   const peak=Math.max(...rows.map(([,v])=>v.mean_score));
   return table(["Policy · value","Mean score","vs full · 95% CI","Median","Under 200 moves","1,536+","3,072+","6,144+"],

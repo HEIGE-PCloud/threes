@@ -13,12 +13,14 @@ import numpy as np
 
 from . import architecture_trial as trial
 from . import distill_trial as dt
-from . import efficiency_trial, scale_trial, v1_metrics, v1_stream
+from . import efficiency_trial, line_model, scale_trial, v1_metrics, v1_stream
 from . import v1_eval as ev
 
 FIRST, BASE, LAST = 25, 44, 48
 PER_GENERATION = 48000
+DEPTH = {"base": 3, "shallow": 2, "deep": 6}
 ARM_NAMES = {
+    **{arm: f"{n} passes" for arm, n in DEPTH.items()},
     "short": "3 gen · 1×",
     "smallq": "3 gen · ¼",
     "wide": "20 gen · 1×",
@@ -32,6 +34,7 @@ ARM_NAMES = {
 }
 MULTIPLIERS = {"wideq": 0.25, "half": 0.5, "eighth": 0.125, "sixteenth": 0.0625}
 STUDIES = {
+    "capacity": (tuple(DEPTH), (24000, 48000, 96000)),
     "weights": (tuple(MULTIPLIERS), (24000, 48000, 96000)),
     "window": (("short", "smallq", "wide", "wideq"), (24000, 48000, 96000)),
     "rotation": (("frozen", "rolling", "faster"), (48000, 96000, 144000, 192000)),
@@ -40,7 +43,7 @@ STUDIES = {
 
 def window(arm, step):
     """Inclusive generation range for a one-based additional optimizer step."""
-    if arm in MULTIPLIERS:
+    if arm in MULTIPLIERS or arm in DEPTH:
         arm = "wide"
     if arm == "smallq":
         arm = "short"
@@ -119,6 +122,20 @@ def pair_text(delta):
 
 
 def findings(study, rows, step):
+    if study == "capacity":
+        summary = ", ".join(
+            f"{depth} passes {rows[f'{arm}-{step}']['mean_score']:,.0f}"
+            for arm, depth in DEPTH.items()
+        )
+        timed = [r for r in rows.values() if "vs_time" in r]
+        similar = ", ".join(
+            f"{r['label']} {pair_text(r['vs_time'])} at {r['step']:,} updates"
+            for r in timed
+        )
+        return (
+            f"At {step:,} updates the mean scores were {summary}.",
+            f"Compared with three passes at 48k using similar training time, {similar}. One seed. Timings exclude compilation and evaluation.",
+        )
     if study == "weights":
         base = rows[f"wideq-{step}"]
         challenger = max(
@@ -156,7 +173,7 @@ def findings(study, rows, step):
 
 def start_state(study, seed, output):
     fresh = scale_trial.initial(trial.init("lines", seed))
-    if study in ("window", "weights"):
+    if study in ("window", "weights", "capacity"):
         return fresh
     source = output.parent / "window"
     settings = json.loads((source / "screen.json").read_text())["settings"]
@@ -245,6 +262,7 @@ def run(a):
     progress("Compiling training step")
     block(initial, arms[0], 1)
     refs = {}
+    budget = None
     if online:
         progress("Evaluating shared starting policy")
         base, row = dt.measure(initial[3], valid, a.game_seed, a.games)
@@ -254,6 +272,11 @@ def run(a):
         ev.save(a.output / "screen.json", info)
     for i, arm in enumerate(arms):
         state = initial
+        if a.study == "capacity" and i:
+            progress("Compiling training step", i * max(steps), method=ARM_NAMES[arm])
+            state = scale_trial.initial(line_model.initialize(a.seed, depth=DEPTH[arm]))
+            block(state, arm, 1)
+        matched = False
         sec = 0.0
         for step in range(1000, max(steps) + 1, 1000):
             start = time.monotonic()
@@ -265,18 +288,32 @@ def run(a):
             ):
                 raise FloatingPointError(arm)
             first, last = window(arm, step)
+            at_time = budget is not None and i > 0 and not matched and sec >= budget
+            evaluate = step in steps or at_time
             progress(
-                ("Evaluating" if step in steps else "Training")
-                + f" · Gen {first}–{last}",
+                ("Evaluating" if evaluate else "Training") + f" · Gen {first}–{last}",
                 i * max(steps) + step,
                 method=ARM_NAMES[arm],
                 step=step,
                 rate=step / sec,
                 loss=float(stats[:, 0].mean()),
             )
-            if step not in steps:
+            if not evaluate:
                 continue
             games, row = dt.measure(state[3], valid, a.game_seed, a.games)
+            if a.study == "capacity":
+                row.update(
+                    params=sum(x.size for x in jax.tree.leaves(state[3])),
+                    depth=DEPTH[arm],
+                )
+                if not i and step == 48000:
+                    budget = sec
+                if at_time:
+                    matched = True
+                    row.update(
+                        time_control_seconds=budget,
+                        vs_time=efficiency_trial.paired(games, refs[48000]),
+                    )
             refs[arm, step] = games
             if a.study == "window" and arm in ("smallq", "wideq"):
                 full = "short" if arm == "smallq" else "wide"
@@ -292,6 +329,8 @@ def run(a):
                 )
             if online:
                 row["vs_start"] = efficiency_trial.paired(games, base)
+            if step in refs:
+                row["vs_control"] = efficiency_trial.paired(games, refs[step])
             row.update(
                 label=ARM_NAMES[arm],
                 score_weight=score_weight(arm),
@@ -301,7 +340,6 @@ def run(a):
                 step=step,
                 positions=edges[last + 1] - edges[first],
                 lr=float(stats[-1, 2]),
-                vs_control=efficiency_trial.paired(games, refs[step]),
             )
             tag = f"{arm}-{step}"
             info["results"][tag] = row
@@ -313,7 +351,7 @@ def run(a):
             print(
                 tag,
                 round(row["mean_score"]),
-                row["vs_control"],
+                row.get("vs_control", row.get("vs_time")),
                 round(sec, 1),
                 flush=True,
             )

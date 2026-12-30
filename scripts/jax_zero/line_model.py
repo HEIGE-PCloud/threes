@@ -13,7 +13,9 @@ from jax import nn
 from .attention import linear, lookup, normalize
 
 
-def initialize(seed):
+def initialize(seed, *, depth=3):
+    if depth < 1:
+        raise ValueError("positive line depth required")
     rng = np.random.default_rng(seed)
     width = 32
 
@@ -41,7 +43,7 @@ def initialize(seed):
         {
             "lines": rng.normal(0, 0.5, (16, width)).astype("f"),
             "context": dense(21, width),
-            "blocks": tuple(block() for _ in range(3)),
+            "blocks": tuple(block() for _ in range(depth)),
             "norm": norm(width),
             "pool": dense(4 * width, 96),
             "direction": dense(3 * 96, 160),

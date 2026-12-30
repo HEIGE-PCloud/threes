@@ -12,5 +12,7 @@
   {"id": "13", "args": ["--study", "rotation", "--seed", "11410", "--game-seed", "745000000"]},
   {"id": "15", "args": ["--study", "weights", "--seed", "11414", "--game-seed", "746000000"]},
   {"id": "16", "args": ["--study", "weight-search", "--games", "1024", "--game-seed", "747000000"]},
-  {"id": "17", "args": ["--study", "full-search", "--games", "1024", "--game-seed", "748000000"]}
+  {"id": "17", "args": ["--study", "full-search", "--games", "1024", "--game-seed", "748000000"]},
+  {"id": "19", "args": ["--study", "capacity", "--seed", "11416", "--game-seed", "749000000"]},
+  {"id": "20", "args": ["--study", "speed", "--seed", "11418"]}
 ]
