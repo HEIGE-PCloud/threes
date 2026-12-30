@@ -18,6 +18,37 @@ position encodings. The two architectures allocate equal parameter budgets
 differently, so this is a comparison of designs, not a single layer ablation.
 All models see the legal action mask and use the existing losses.
 
+## Results
+
+Averages over three training seeds. Both gameplay columns use the same
+2,048 additional deals without search. The two risk columns show mean counts
+of flagged decisions at 24k, first without search and then with 256 simulations.
+
+| Model | Score at 12k | Score at 24k | Held-out loss | Policy loss | Gain loss | Risky, 0 | Risky, 256 | Inferences/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| CNN 134K | 1,071 | 1,331 | 3.2706 | 1.1440 | 1.3087 | 363.7 | 28.3 | 7.73M |
+| CNN 268K | 1,461 | 2,226 | 3.2506 | 1.1298 | 1.3036 | 317.0 | 29.3 | 5.07M |
+| Hybrid 268K | 3,686 | 6,227 | 3.2197 | 1.1066 | 1.2966 | 229.3 | 29.3 | 1.52M |
+| Transformer 268K | 2,495 | 7,713 | 3.2061 | 1.0986 | 1.2916 | 211.7 | 40.0 | 0.99M |
+
+The hybrid led at 12k in every fit. By 24k the Transformer scored 7,007,
+9,924 and 6,210 against 6,099, 6,084 and 6,497 for the hybrid. On the fixed
+512 deals the averages were 7,622 and 6,279 respectively. The hybrid
+made fewer risky decisions with search in every fit (26/28/34 versus
+44/41/35). Three seeds leave considerable uncertainty about the size of
+the score difference.
+
+Mean steady training seconds per thousand updates were 1.19, 1.58, 3.11
+and 4.31 in table order, averaging the per-fit medians after the first
+block. The 12k hybrid and 24k larger CNN thus took about the same training
+time, excluding compilation and evaluation. This study compares early
+offline learning. It cannot establish which model sustains the highest
+score in online self-play or isolate the effect of the optimizer change.
+
+![Learning curves and gameplay](comparison.png)
+
+[Per-fit summary](summary.csv) · [Loss curves](curves.csv) · [12k games](midpoint.csv) · [24k games](games.csv)
+
 ## Protocol
 
 - Gen 376–395 supplied 44,046,125 positions from 40,960 completed games.
