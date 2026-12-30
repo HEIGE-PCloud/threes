@@ -1,5 +1,7 @@
 # A ceiling below 99.9% for optimal play
 
+For the next improvement, see [consecutive swipes](consecutive.md).
+
 For the [standard rules and assumptions](README.md), the probability of
 creating 12,288 from a normal deal under **any** strategy using game
 information satisfies
@@ -178,12 +180,13 @@ bounds hold conditional on the same pre-hint board and the bonus event.
 ## Reproduce and check
 
 Run from this directory with Python 3.9+ (assertions enabled) and a recent
-Rust compiler supporting edition 2024 and integer `is_multiple_of`. No
+Rust compiler supporting edition 2024 with let chains and integer `is_multiple_of`. No
 external packages, game simulations, GPU or model files are involved.
 
 ```sh
 mkdir -p ../../target
 python3 -B geometry.py
+python3 -B consecutive.py
 rustc --edition=2024 -O -C overflow-checks=yes prefix.rs -o ../../target/prefix
 ../../target/prefix
 rustc --edition=2024 -O -C overflow-checks=yes --test prefix.rs -o ../../target/check

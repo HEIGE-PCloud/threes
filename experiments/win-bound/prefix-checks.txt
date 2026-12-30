@@ -4,8 +4,11 @@
 4 windows: [2, 2, 3, 3, 3, 3, 2]
 5 windows: [2, 3, 4, 4, 4, 4, 4, 3]
 6 windows: [3, 3, 4, 5, 4, 4, 5, 4, 3]
+Consecutive misses (small, 3, 6, ..., 768): [5, 5, 4, 5, 6, 5, 5, 6, 5, 6]
 Capacity X=1544 r=-18 M=384 loss >= 984130385872/10^15 P(win) <= 0.999015869614128
 Swipe X=1544 r=-20 M=384 loss >= 1026146604017/10^15 P(win) <= 0.998973853395983
 Edge X=1544 r=-18 M=384 loss >= 1106845394973/10^15 P(win) <= 0.998893154605027
 Geometry X=1544 r=-10 M=384 loss >= 1192778011223/10^15 P(win) <= 0.998807221988777
-Verified 39019700 entries, minimum loss numerator 1192778011223
+Consecutive X=1544 r=-10 M=384 loss >= 1198614125669/10^15 P(win) <= 0.998801385874331
+Geometry verified 39019700 entries and 0 conditional entries, minimum loss numerator 1192778011223
+Consecutive verified 39019700 entries and 1968 conditional entries, minimum loss numerator 1198614125669

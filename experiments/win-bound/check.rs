@@ -1,7 +1,7 @@
 //! Check the strongest table in place before the rolling buffer reuses each row.
 //! Work from remaining ordinary cards and total X instead of drawn cards and
 //! base. Bound the unrounded Bellman update with a single integer inequality.
-use super::{Geometry, MISSES, solve};
+use super::{Consecutive, Geometry, Linked, MISSES, Model, NEXT, solve};
 
 const SCALE: u64 = 10_u64.pow(15);
 
@@ -14,7 +14,7 @@ struct State {
 }
 
 impl State {
-    fn value(self, table: &[[u64; 5]], m: usize) -> u64 {
+    fn value(self, table: &[[u64; 5]], m: usize, prior: Option<&Linked>) -> u64 {
         if self.x >= 4096 {
             return 0;
         }
@@ -23,6 +23,14 @@ impl State {
         assert!(base.is_multiple_of(2) && base >= 1026);
         let row = (base % 258) / 2;
         let prefix = 124 - ((a * 5 + b) * 5 + c);
+        if let Some(linked) = prior
+            && self.x.count_ones() as usize + a.abs_diff(b) == 15
+        {
+            // A real 15-to-15 transition has a canonical maximum of 6144.
+            assert_eq!(m, 2048);
+            let sign = if self.pending { 1 } else { -1 };
+            return linked[&(base, prefix, sign * self.slots as i32)];
+        }
         let cycle = if self.pending {
             self.slots - 1
         } else {
@@ -55,7 +63,7 @@ impl State {
         child
     }
 
-    fn check(self, t: &[[u64; 5]], m: usize, claim: u64) {
+    fn check(self, t: &[[u64; 5]], m: usize, claim: u64, rows: Option<&Linked>, consecutive: bool) {
         assert!(claim <= SCALE);
         if self.x >= 4096 {
             assert_eq!(claim, 0);
@@ -84,11 +92,12 @@ impl State {
             }
             v
         };
+        let prior = if k == 15 { rows } else { None };
         let mut ordinary = 0;
         for (i, count) in self.left.into_iter().enumerate() {
             if count > 0 {
                 let child = self.draw(i);
-                ordinary += count as u64 * best(&|cap| child.value(t, cap));
+                ordinary += count as u64 * best(&|cap| child.value(t, cap, prior));
             }
         }
         let n = self.left.iter().sum::<usize>() as u64;
@@ -106,7 +115,7 @@ impl State {
                                 x: self.x + delta,
                                 ..after
                             }
-                            .value(t, cap)
+                            .value(t, cap, prior)
                         })
                         .sum()
                 });
@@ -122,6 +131,15 @@ impl State {
                     }
                 }
                 window_sum = window_sum.max(SCALE * MISSES[w - 2][column]);
+                if consecutive {
+                    assert_eq!(w, 6);
+                    let arrival = if small == 3 {
+                        0
+                    } else {
+                        (0..=8).find(|i| self.x & (1 << i) == 0).unwrap() + 1
+                    };
+                    window_sum = window_sum.max(SCALE * NEXT[arrival]);
+                }
             }
             let slots = self.slots as u64;
             let outcomes = 3 * w as u64;
@@ -138,12 +156,12 @@ impl State {
     }
 }
 
-#[test]
-fn verify_geometry_bound() {
+fn verify(model: Model, expected: u64) {
+    let mut additional = 0;
     let mut checked = 0;
     let mut minimum = SCALE;
     let mut next = 4094;
-    let result = solve(Geometry, |base, table| {
+    let result = solve(model, |base, table, linked| {
         assert_eq!(base, next);
         next -= 2;
         for code in 1..=124 {
@@ -160,7 +178,23 @@ fn verify_geometry_bound() {
                     // Read even the terminal entries without short-circuiting.
                     let claim = table[((base % 258) / 2 * 124 + (124 - code)) * 41 + slot - 1]
                         [(m / 128_usize).ilog2() as usize];
-                    s.check(table, m, claim);
+                    let rows = (model == Consecutive).then_some(linked);
+                    s.check(table, m, claim, rows, false);
+                    if m == 2048
+                        && let Some(rows) = rows
+                    {
+                        let r = if slot <= 21 {
+                            slot as i32
+                        } else {
+                            21 - slot as i32
+                        };
+                        if let Some(&v) = rows.get(&(base, 124 - code, r)) {
+                            assert_eq!(x.count_ones() as usize + a.abs_diff(b), 15);
+                            assert!((3839..4096).contains(&x));
+                            s.check(table, m, v, Some(rows), true);
+                            additional += 1;
+                        }
+                    }
                     checked += 1;
                     if code == 124 && x <= 1024 + 8 + 2 * 256 {
                         minimum = minimum.min(claim);
@@ -172,6 +206,14 @@ fn verify_geometry_bound() {
     assert_eq!(next, 1024);
     assert_eq!(checked, 39_019_700);
     assert_eq!(minimum, result.0);
-    assert_eq!(minimum, 1_192_778_011_223);
-    println!("Verified {checked} entries, minimum loss numerator {minimum}");
+    assert_eq!(minimum, expected);
+    println!(
+        "{model:?} verified {checked} entries and {additional} conditional entries, minimum loss numerator {minimum}"
+    );
+}
+
+#[test]
+fn verify_bounds() {
+    verify(Geometry, 1_192_778_011_223);
+    verify(Consecutive, 1_198_614_125_669);
 }

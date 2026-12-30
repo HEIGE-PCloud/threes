@@ -2,7 +2,7 @@
 
 For a normal start, under the shuffled-deck probability law implemented by the
 project, let P★ be the supremum over policies of the probability of creating
-12,288. The strongest result here is **P★ ≤ 0.998807221988777**.
+12,288. The strongest result here is **P★ ≤ 0.998801385874331**.
 
 1. There is a positive-probability event on which **every** player loses.
    Everything can be sampled in advance, even the choices which go unused.
@@ -12,7 +12,8 @@ project, let P★ be the supremum over policies of the probability of creating
    forced losses.
 3. The [card-by-card calculation](prefix.md) adds swipe and placement
    constraints. It rules out a 99.9% win rate even under generous assumptions.
-   The attainable win rate remains unknown.
+4. [Consecutive swipes](consecutive.md) constrain which matches are possible
+   after an edge insertion. The attainable win rate remains unknown.
 
 The [Rust rules](https://github.com/HEIGE-PCloud/threes/tree/5e5a5aaafbf2d907aa3e314e0c1724bb74e1095a/src/game) are from commit `5e5a5aa`, especially `state.rs`, `board.rs`, `block.rs` and `deck.rs`. This is a statement about the ideal
 independent shuffles and conditional uniform choices described by those rules.

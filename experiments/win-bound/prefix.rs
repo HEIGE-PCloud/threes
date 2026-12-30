@@ -1,5 +1,11 @@
 //! Card-by-card upper bound on the probability of winning standard Threes.
 //! Standalone, no crates required. See prefix.md for the relaxation.
+use std::collections::HashMap;
+
+// Conditional on the preceding position also requiring 15 cells. Such
+// transitions can end only near 4095, at a maximum of 6144.
+const NEXT: [u64; 10] = include!("consecutive.rs");
+type Linked = HashMap<(usize, usize, i32), u64>;
 const ONE: u64 = 1_000_000_000_000_000;
 const MISSES: [&[u64]; 5] = include!("misses.rs");
 type Values = [u64; 5];
@@ -26,7 +32,7 @@ fn deck(a: usize, b: usize, c: usize) -> usize {
 fn reset(r: i32) -> i32 {
     if r.abs() == 1 { 21 } else { r - r.signum() }
 }
-fn child(t: &[Values], base: usize, d: usize, r: i32) -> Values {
+fn child(t: &[Values], linked: Option<&Linked>, base: usize, d: usize, r: i32) -> Values {
     let (base, d) = if d == PREFIXES {
         (base + 8, 0)
     } else {
@@ -35,7 +41,11 @@ fn child(t: &[Values], base: usize, d: usize, r: i32) -> Values {
     if base >= 4096 {
         WON
     } else {
-        t[idx(base, d, r)]
+        let mut v = t[idx(base, d, r)];
+        if let Some(&bound) = linked.and_then(|rows| rows.get(&(base, d, r))) {
+            v[4] = bound;
+        }
+        v
     }
 }
 
@@ -45,6 +55,7 @@ enum Model {
     Swipe,
     Edge,
     Geometry,
+    Consecutive,
 }
 use Model::*;
 
@@ -55,6 +66,7 @@ fn decision(
     ordinary: &[Values],
     bonus: &[Values],
     r: i32,
+    arrival: Option<usize>,
 ) -> Values {
     let mut output = LOST;
     let k = cells(x, diff, 4096);
@@ -105,6 +117,13 @@ fn decision(
                 let missing = (0..windows + 2).find(|&i| x & (2 << i) == 0);
                 MISSES[j][missing.map_or(0, |i| i + 1)]
             };
+            let misses = if j == 4
+                && let Some(i) = arrival
+            {
+                misses.max(NEXT[i])
+            } else {
+                misses
+            };
             // These are two bounds on the same event. Do not add them.
             sum = sum.max(misses * ONE);
         }
@@ -116,8 +135,12 @@ fn decision(
 
 // The three card counts are drawn counts. A child either has a larger
 // base or more cards drawn at the same base. A full deck adds eight units.
-fn solve(model: Model, mut inspect: impl FnMut(usize, &[Values])) -> (u64, usize, i32, usize) {
+fn solve(
+    model: Model,
+    mut inspect: impl FnMut(usize, &[Values], &Linked),
+) -> (u64, usize, i32, usize) {
     let mut t = vec![WON; RING * ROW];
+    let mut linked = Linked::new();
     let mut worst = (ONE, 0, 0, 0);
     for base in (1026..4096).step_by(2).rev() {
         for a in (0..5).rev() {
@@ -129,6 +152,7 @@ fn solve(model: Model, mut inspect: impl FnMut(usize, &[Values])) -> (u64, usize
                     }
                     let x = base + c + a.min(b);
                     let diff = a.abs_diff(b);
+                    let tight = model >= Consecutive && x < 4096 && cells(x, diff, 4096) == 15;
                     for r in -20..=21 {
                         if r == 0 {
                             continue;
@@ -136,11 +160,12 @@ fn solve(model: Model, mut inspect: impl FnMut(usize, &[Values])) -> (u64, usize
                         let value = if x >= 4096 {
                             WON
                         } else {
+                            let prior = tight.then_some(&linked);
                             let mut ordinary = [WON; 12];
                             let mut i = 0;
                             for (drawn, stride) in [(a, 25), (b, 5), (c, 1)] {
                                 if drawn < 4 {
-                                    let v = child(&t, base, d + stride, reset(r));
+                                    let v = child(&t, prior, base, d + stride, reset(r));
                                     ordinary[i..i + 4 - drawn].fill(v);
                                     i += 4 - drawn;
                                 }
@@ -149,10 +174,22 @@ fn solve(model: Model, mut inspect: impl FnMut(usize, &[Values])) -> (u64, usize
                             if r > 0 {
                                 let next = if r == 1 { 21 } else { 1 - r };
                                 for (i, entry) in bonus.iter_mut().enumerate() {
-                                    *entry = child(&t, base + (2 << i), d, next);
+                                    *entry = child(&t, prior, base + (2 << i), d, next);
                                 }
                             }
-                            decision(model, x, diff, &ordinary[..i], &bonus, r)
+                            let at = |arrival| {
+                                decision(model, x, diff, &ordinary[..i], &bonus, r, arrival)
+                            };
+                            let v = at(None);
+                            if tight && x >= 4095 - 256 {
+                                // For d=3 the last card was a minority small.
+                                // For d=4 the missing bit gives its rank.
+                                let kind = (4095 - x).checked_ilog2().map_or(0, |k| k as usize + 1);
+                                let improved = at(Some(kind))[4];
+                                assert!(improved >= v[4]);
+                                linked.insert((base, d, r), improved);
+                            }
+                            v
                         };
                         t[idx(base, d, r)] = value;
                         if d == 0 && base <= 1544 {
@@ -164,13 +201,13 @@ fn solve(model: Model, mut inspect: impl FnMut(usize, &[Values])) -> (u64, usize
                 }
             }
         }
-        inspect(base, &t);
+        inspect(base, &t, &linked);
     }
     worst
 }
 fn main() {
-    for model in [Capacity, Swipe, Edge, Geometry] {
-        let (loss, x, r, j) = solve(model, |_, _| {});
+    for model in [Capacity, Swipe, Edge, Geometry, Consecutive] {
+        let (loss, x, r, j) = solve(model, |_, _, _| {});
         println!(
             "{model:?} X={x} r={r} M={} loss >= {loss}/10^15 P(win) <= 0.{:015}",
             3 * MAXIMA[j],
