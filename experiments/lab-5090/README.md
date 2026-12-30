@@ -106,6 +106,17 @@ At full weight on Gen 41–43, the gap grew from 0.132 to 0.247 between 24k and 
 
 Experiment 18 also runs before 13. Reuse the two 32-simulation controls from 11. Recombine the networks by calling one for move probabilities and the other for expected discounted score gain at each search node. Keep the same deals and random streams. Compare both crossed combinations with full weight and estimate the interaction by subtracting both single changes from the joint change within each deal. This separates the impact of each output on fixed search. It cannot identify why the networks learned different outputs. The two-model probes use extra compute.
 
+[18, crossed predictions](experiment-18.json) isolated how the two models from 10 affect search on the same 1,024 deals. Search consumes the predicted discounted gain. The final score head contributes to training only.
+
+| Move probabilities | Discounted gain estimate | Mean | Median | Change from full · paired 95% interval |
+| --- | --- | ---: | ---: | ---: |
+| Full | Full | 50,416 | 30,021 | Reference |
+| Quarter | Full | 86,041 | 79,376 | +35,625 [+30,813, +40,436] |
+| Full | Quarter | 64,112 | 40,934 | +13,696 [+9,198, +18,193] |
+| Quarter | Quarter | 116,466 | 85,004 | +66,049 [+59,146, +72,952] |
+
+Changing the move probabilities had the larger isolated effect. Both outputs helped. With the quarter policy the benefit of changing value grew to +30,424 points (+23,214 to +37,635). The interaction was +16,729 (+8,224 to +25,233). These results concern one matched pair trained on Gen 41–43 and tested at 32 simulations. They do not identify the optimal loss weights on a longer online run.
+
 ### Choosing score weights for search
 
 Experiment 15 holds 20 generations of replay, initialization, sample order, augmentation and training time budget fixed across four loss scales. It uses a different training seed from 12. Compare half, eighth and sixteenth weights against quarter weight on 4,096 fresh paired deals after 96k updates. Track held-out losses at their original coefficients. Earlier checkpoints show learning speed.

@@ -22,6 +22,8 @@
       "id": "18", "kind": "arch", "file": "swap/screen.json", "live": "live.json",
       "process": "arch:results/swap", "waiting": "queued", "study": "swap",
       "title": "Did quarter improve the moves, the score estimates, or both?",
+      "conclusion": "Both improved search. Starting at 50,416, using quarter’s move probabilities alone raised the mean to 86,041. Using its score estimates alone reached 64,112. Using both reached 116,466.",
+      "note": "The joint gain exceeded the sum of the two isolated gains by 16,729 points (paired 95% interval +8,224 to +25,233). These tests used the small replay window and 32 simulations per move. The crossed combinations require two networks per search node.",
       "question": "If we change only the model that recommends moves or only the model that predicts future score, how much of the search improvement survives?",
       "method": "Reuse the two original 32-simulation results from experiment 11. On those same 1,024 deals, run two more versions. At each node one network supplies move probabilities and the other predicts discounted gain. Swap their roles. Compare each combination with the full-weight model.",
       "label": "Search diagnostics"
