@@ -163,6 +163,7 @@ def main():
             "update-grid",
             "play-budget",
             "visit-budget",
+            "auxiliary",
         ),
         default="architecture",
     )
@@ -180,6 +181,10 @@ def main():
         p.error("requires GPU")
     if a.study == "architecture":
         fit(a)
+    elif a.study == "auxiliary":
+        from . import line_auxiliary
+
+        line_auxiliary.run(a)
     elif a.study in (
         "tile-weights",
         "tile-confirm",

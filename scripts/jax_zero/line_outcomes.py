@@ -24,7 +24,7 @@ LABELS = {
 }
 
 
-def source(a, study):
+def source(a, study, *, reuse_panel=False):
     directory = a.output.parent / study
     report = json.loads((directory / "screen.json").read_text())
     meta = report["settings"]
@@ -36,7 +36,11 @@ def source(a, study):
         or meta["batch"] != scale_trial.BATCH
     ):
         raise ValueError(f"incompatible source {study}")
-    comparison.independent(meta, a)
+    if reuse_panel:
+        if (meta["game_seed"], meta["games"]) != (a.game_seed, a.games):
+            raise ValueError("mismatched reference deals")
+    else:
+        comparison.independent(meta, a)
     return report
 
 

@@ -134,6 +134,10 @@
       "id": "21", "kind": "arch", "file": "rates/screen.json", "live": "live.json",
       "process": "arch:results/rates", "waiting": "queued", "study": "rates",
       "title": "Does the higher learning rate hold up on another training seed?",
+      "tldr": "Yes. Mean score rose 17% at 4× the rate and 26% at 8×.",
+      "followup": {"question":"Does changing the replay window help at 4× the rate?", "answer":"Yes. Rotating replay raised mean score by 4.5% on this seed."},
+      "conclusion": "At equal training time, the 4× rate improved mean score 17.2% over the original rate, following 21.1% on the first seed. Raising it to 8× added another 7.6%. This was the first test at 8×.",
+      "note": "At 192k additional updates, 4× gained 15,545 points (paired 95% interval +11,831 to +19,258). The 8× rate beat 4× by 8,084 (+3,894 to +12,275). Rotating replay beat fixed data at 4× by 4,572 (+745 to +8,398). Greedy play on fixed checkpoints trained from recorded Transformer games.",
       "question": "Does 4× still beat the original rate, does 8× help further, and does rotating replay matter at 4×?",
       "method": "Restore experiment 15’s quarter-weight model, Adam and EMA at 96k. Compare 0.000016, 0.000064 and 0.000128 on the same rotating replay from the Transformer. Also keep the original 20 generations fixed at 0.000064. Compare 4,096 new paired deals without search at 192k extra updates. The control is rotating replay at the original rate.",
       "label": "Learning rate replication"
@@ -145,6 +149,14 @@
       "question": "Will the deeper model’s stronger moves translate into better search, and what happens if we cut its training updates in half?",
       "method": "Replay 1,024 new paired deals with zero and 256 simulations, without exploration. Compare six and three passes at 96k updates by mean score with search. Also check six passes at 48k and two passes at 96k. Use experiment 19’s frozen models and read search cost separately in experiment 20.",
       "label": "Depth with search"
+    },
+    {
+      "id": "34", "kind": "arch", "file": "auxiliary/screen.json", "live": "live.json",
+      "process": "arch:results/auxiliary", "waiting": "queued", "study": "auxiliary",
+      "title": "Does removing survival prediction improve mean score?",
+      "question": "Does the quarter model play better with all eight extra targets, just the seven tile targets, or none?",
+      "method": "Train from the same initial weights on the same batches for 96k updates. Keep the policy, score losses and weight of each retained tile target unchanged. Compare 2,048 paired deals at zero and 256 simulations. Reuse experiment 24’s quarter control at 256. The main test drops only survival.",
+      "label": "Auxiliary losses"
     },
     {
       "id": "26", "kind": "arch", "file": "outcome-puct/screen.json", "live": "live.json",

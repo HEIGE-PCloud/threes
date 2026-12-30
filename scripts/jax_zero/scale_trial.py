@@ -48,15 +48,18 @@ def online_rate(age):
     return 1.6e-5 / jnp.sqrt(1 + jnp.maximum(0, age - 432000) / 4800000.0)
 
 
-def weighted_loss(w, rows, score_weight):
-    """Scale score supervision only. Use the standard objective for evaluation."""
-    policy, gain, final, aux = learn.loss_terms(w, rows)
+def weighted_loss(w, rows, score_weight, *, aux_count=8):
+    """Change the training objective only. Keep standard evaluation targets."""
+    policy, gain, final, aux = learn.loss_terms(w, rows, aux_count=aux_count)
     return (
         policy + score_weight * gain + 0.5 * score_weight * final + 0.25 * aux
     ).mean()
 
 
-@partial(jax.jit, static_argnames=("batch", "steps", "bf16", "online", "outcome"))
+@partial(
+    jax.jit,
+    static_argnames=("batch", "steps", "bf16", "online", "outcome", "aux_count"),
+)
 def block(
     state,
     boards,
@@ -72,7 +75,10 @@ def block(
     row_start=None,
     lr_scale=None,
     outcome=None,
+    aux_count=8,
 ):
+    if aux_count != 8 and score_weight is None:
+        raise ValueError("auxiliary ablation requires a score model")
     perms = jnp.asarray(learn.permutations())
 
     def objective(w, rows):
@@ -83,7 +89,7 @@ def block(
             return learn.outcome_loss(net, rows, outcome)
         if score_weight is None:
             return learn.loss(net, rows)
-        return weighted_loss(net, rows, score_weight)
+        return weighted_loss(net, rows, score_weight, aux_count=aux_count)
 
     def update(carry, _):
         weights, m, v, ema, age = carry

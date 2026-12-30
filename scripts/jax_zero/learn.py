@@ -60,7 +60,7 @@ def outcome_loss(w, rows, mode):
     return (policy + 0.25 * binary).mean()
 
 
-def loss_terms(w, rows):
+def loss_terms(w, rows, *, aux_count=8):
     logits, y = network.forward(w, rows)
 
     def ce(logits, target):
@@ -69,8 +69,15 @@ def loss_terms(w, rows):
     policy = ce(logits, rows[:, 26:30])
     gain = ce(y[:, 8:33], score_targets(rows[:, 33]))
     final = ce(y[:, 33:], score_targets(rows[:, 32]))
-    targets = outcome_targets(rows)
-    aux = (nn.softplus(y[:, :8]) - targets * y[:, :8]).mean(1)
+    if aux_count not in (8, 7, 0):
+        raise ValueError("choose all, tile-only or no auxiliary targets")
+    if aux_count:
+        targets = outcome_targets(rows)[:, :aux_count]
+        logits = y[:, :aux_count]
+        # Keep each remaining label at its original weight when dropping survival.
+        aux = (nn.softplus(logits) - targets * logits).sum(1) / 8
+    else:
+        aux = jnp.zeros_like(policy)
     return policy, gain, final, aux
 
 
