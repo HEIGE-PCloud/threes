@@ -5,10 +5,19 @@
 5 windows: [2, 3, 4, 4, 4, 4, 4, 3]
 6 windows: [3, 3, 4, 5, 4, 4, 5, 4, 3]
 Consecutive misses (small, 3, 6, ..., 768): [5, 5, 4, 5, 6, 5, 5, 6, 5, 6]
+Verified at least 3 misses in 15 outcomes for the split maximum
+Verified 496 subsets of bonus ranks
 Capacity X=1544 r=-18 M=384 loss >= 984130385872/10^15 P(win) <= 0.999015869614128
 Swipe X=1544 r=-20 M=384 loss >= 1026146604017/10^15 P(win) <= 0.998973853395983
 Edge X=1544 r=-18 M=384 loss >= 1106845394973/10^15 P(win) <= 0.998893154605027
 Geometry X=1544 r=-10 M=384 loss >= 1192778011223/10^15 P(win) <= 0.998807221988777
 Consecutive X=1544 r=-10 M=384 loss >= 1198614125669/10^15 P(win) <= 0.998801385874331
+Weighted X=1544 r=-10 M=384 loss >= 1206411282287/10^15 P(win) <= 0.998793588717713
+Pressure X=1544 r=-10 M=384 loss >= 1206449191548/10^15 P(win) <= 0.998793550808452
 Geometry verified 39019700 entries and 0 conditional entries, minimum loss numerator 1192778011223
 Consecutive verified 39019700 entries and 1968 conditional entries, minimum loss numerator 1198614125669
+Weighted verified 39019700 entries and 1968 conditional entries, minimum loss numerator 1206411282287
+Pressure verified 39019700 entries and 1968 conditional entries, minimum loss numerator 1206449191548
+Verified all 78 entry cases. Layout counts [76, 1, 1]
+Loss upper bounds at entry range from 5479659804134/10^15 to 5697963299367/10^15
+Relaxed policy win probability >= 0.994302036700633

@@ -1,7 +1,9 @@
 //! Check the strongest table in place before the rolling buffer reuses each row.
 //! Work from remaining ordinary cards and total X instead of drawn cards and
 //! base. Bound the unrounded Bellman update with a single integer inequality.
-use super::{Consecutive, Geometry, Linked, MISSES, Model, NEXT, solve};
+use super::{
+    Consecutive, Geometry, Linked, MISSES, Model, NEXT, Pressure, SUBSETS, Weighted, solve,
+};
 
 const SCALE: u64 = 10_u64.pow(15);
 
@@ -63,7 +65,15 @@ impl State {
         child
     }
 
-    fn check(self, t: &[[u64; 5]], m: usize, claim: u64, rows: Option<&Linked>, consecutive: bool) {
+    fn check(
+        self,
+        t: &[[u64; 5]],
+        m: usize,
+        claim: u64,
+        rows: Option<&Linked>,
+        consecutive: bool,
+        model: Model,
+    ) {
         assert!(claim <= SCALE);
         if self.x >= 4096 {
             assert_eq!(claim, 0);
@@ -122,6 +132,7 @@ impl State {
                 top *= 2;
                 w += 1;
             }
+            let mut required = 0;
             if k == 15 {
                 let mut column = 0;
                 for rank in 1..=w + 2 {
@@ -130,7 +141,10 @@ impl State {
                         column = rank;
                     }
                 }
-                window_sum = window_sum.max(SCALE * MISSES[w - 2][column]);
+                required = MISSES[w - 2][column];
+                if model >= Weighted && m == 1024 && grow {
+                    required = required.max(3);
+                }
                 if consecutive {
                     assert_eq!(w, 6);
                     let arrival = if small == 3 {
@@ -138,8 +152,67 @@ impl State {
                     } else {
                         (0..=8).find(|i| self.x & (1 << i) == 0).unwrap() + 1
                     };
-                    window_sum = window_sum.max(SCALE * NEXT[arrival]);
+                    required = required.max(NEXT[arrival]);
                 }
+                window_sum = window_sum.max(SCALE * required);
+            }
+            if (model >= Weighted && k == 15)
+                || (model >= Pressure
+                    && self.slots > 1
+                    && k < 15
+                    && stay
+                    && grow
+                    && !possible(m, 14))
+            {
+                // Independent integration by thresholds. Rebuild the selected
+                // subset directly for every distinct positive cost.
+                let mut penalties = [0; 8];
+                let mut outcomes = [0; 8];
+                let mut weighted = 0;
+                for i in 0..w + 2 {
+                    let delta = 2 << i;
+                    let child = State {
+                        x: self.x + delta,
+                        ..after
+                    };
+                    let ordinary = best(&|cap| child.value(t, cap, prior));
+                    let miss = if k == 15 {
+                        SCALE
+                    } else {
+                        child.value(t, 2 * m, None)
+                    };
+                    let copies = (0..w)
+                        .filter(|&start| (start..start + 3).contains(&i))
+                        .count() as u64;
+                    outcomes[i] = copies;
+                    if self.x & delta == 0 {
+                        weighted += copies * miss;
+                    } else {
+                        weighted += copies * ordinary;
+                        penalties[i] = miss - ordinary;
+                    }
+                }
+                for (i, &limit) in penalties.iter().enumerate() {
+                    if limit == 0 || penalties[..i].contains(&limit) {
+                        continue;
+                    }
+                    let lower = penalties
+                        .iter()
+                        .filter(|&&p| p < limit)
+                        .copied()
+                        .max()
+                        .unwrap_or(0);
+                    let mask = penalties.iter().enumerate().fold(0, |acc, (i, &p)| {
+                        if p >= limit { acc | (1 << i) } else { acc }
+                    });
+                    let outside = (0..w + 2)
+                        .filter(|&i| penalties[i] < limit)
+                        .map(|i| outcomes[i])
+                        .sum();
+                    let forced = required.saturating_sub(outside).max(SUBSETS[w - 2][mask]);
+                    weighted += (limit - lower) * forced;
+                }
+                window_sum = window_sum.max(weighted);
             }
             let slots = self.slots as u64;
             let outcomes = 3 * w as u64;
@@ -178,8 +251,8 @@ fn verify(model: Model, expected: u64) {
                     // Read even the terminal entries without short-circuiting.
                     let claim = table[((base % 258) / 2 * 124 + (124 - code)) * 41 + slot - 1]
                         [(m / 128_usize).ilog2() as usize];
-                    let rows = (model == Consecutive).then_some(linked);
-                    s.check(table, m, claim, rows, false);
+                    let rows = (model >= Consecutive).then_some(linked);
+                    s.check(table, m, claim, rows, false, model);
                     if m == 2048
                         && let Some(rows) = rows
                     {
@@ -191,7 +264,7 @@ fn verify(model: Model, expected: u64) {
                         if let Some(&v) = rows.get(&(base, 124 - code, r)) {
                             assert_eq!(x.count_ones() as usize + a.abs_diff(b), 15);
                             assert!((3839..4096).contains(&x));
-                            s.check(table, m, v, Some(rows), true);
+                            s.check(table, m, v, Some(rows), true, model);
                             additional += 1;
                         }
                     }
@@ -216,4 +289,6 @@ fn verify(model: Model, expected: u64) {
 fn verify_bounds() {
     verify(Geometry, 1_192_778_011_223);
     verify(Consecutive, 1_198_614_125_669);
+    verify(Weighted, 1_206_411_282_287);
+    verify(Pressure, 1_206_449_191_548);
 }

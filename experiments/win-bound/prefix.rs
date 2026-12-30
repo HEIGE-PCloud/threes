@@ -56,8 +56,53 @@ enum Model {
     Edge,
     Geometry,
     Consecutive,
+    Weighted,
+    Pressure,
 }
 use Model::*;
+
+const SUBSETS: [&[u64]; 5] = include!("subsets.rs");
+
+// Sum a base cost on every outcome, then integrate the lower bound on
+// miss counts over increasing levels of the additional cost of a miss.
+fn weighted(x: usize, j: usize, bonus: &[Values], fatal: bool, minimum: u64) -> u64 {
+    let w = j + 2;
+    let mut penalties = [(0u64, 0usize); 8];
+    let mut value = 0;
+    let mut available = 0;
+    let mut absent = 0;
+    for i in 0..w + 2 {
+        let freq = (i + 1).min(3).min(w + 2 - i) as u64;
+        let (normal, miss) = if fatal {
+            // A k=15 swipe has exactly one possible maximum after sliding.
+            (bonus[i][(x.ilog2() - 7) as usize], ONE)
+        } else {
+            (bonus[i][j].min(bonus[i][j + 1]), bonus[i][j + 1])
+        };
+        if x & (2 << i) == 0 {
+            penalties[i] = (0, i);
+            absent += freq;
+            value += freq * miss;
+        } else {
+            value += freq * normal;
+            penalties[i] = (miss - normal, i);
+            available |= 1 << i;
+        }
+    }
+    let mut left = minimum.saturating_sub(absent);
+    let mut previous = 0;
+    penalties[..w + 2].sort_unstable();
+    for &(cost, i) in &penalties[..w + 2] {
+        if available & (1 << i) == 0 {
+            continue;
+        }
+        value += (cost - previous) * left.max(SUBSETS[j][available]);
+        previous = cost;
+        available ^= 1 << i;
+        left = left.saturating_sub((i + 1).min(3).min(w + 2 - i) as u64);
+    }
+    value
+}
 
 fn decision(
     model: Model,
@@ -117,6 +162,13 @@ fn decision(
                 let missing = (0..windows + 2).find(|&i| x & (2 << i) == 0);
                 MISSES[j][missing.map_or(0, |i| i + 1)]
             };
+            // When the highest bit is split, neither its halves nor
+            // their merge can be bonus matches. See pressure.py.
+            let misses = if model >= Weighted && j == 3 && x >= 2 * cap {
+                misses.max(3)
+            } else {
+                misses
+            };
             let misses = if j == 4
                 && let Some(i) = arrival
             {
@@ -126,6 +178,13 @@ fn decision(
             };
             // These are two bounds on the same event. Do not add them.
             sum = sum.max(misses * ONE);
+            if model >= Weighted {
+                sum = sum.max(weighted(x, j, bonus, true, misses));
+            }
+        } else if model >= Pressure && r > 1 && cells(x, diff, cap) == 15 {
+            // Keeping this maximum twice requires a match on this swipe.
+            assert!(allowed[j] && allowed[j + 1]);
+            sum = sum.max(weighted(x, j, bonus, false, 0));
         }
         let bl = sum / (3 * windows as u64);
         output[j] = (ordinary_loss * (r - 1) as u64 + bl) / r as u64;
@@ -206,7 +265,15 @@ fn solve(
     worst
 }
 fn main() {
-    for model in [Capacity, Swipe, Edge, Geometry, Consecutive] {
+    for model in [
+        Capacity,
+        Swipe,
+        Edge,
+        Geometry,
+        Consecutive,
+        Weighted,
+        Pressure,
+    ] {
         let (loss, x, r, j) = solve(model, |_, _, _| {});
         println!(
             "{model:?} X={x} r={r} M={} loss >= {loss}/10^15 P(win) <= 0.{:015}",
