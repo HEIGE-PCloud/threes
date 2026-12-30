@@ -188,12 +188,15 @@ mkdir -p ../../target
 python3 -B geometry.py
 python3 -B consecutive.py
 python3 -B pressure.py
+python3 -B positions.py
 rustc --edition=2024 -O -C overflow-checks=yes prefix.rs -o ../../target/prefix
 ../../target/prefix
 rustc --edition=2024 -O -C overflow-checks=yes --test prefix.rs -o ../../target/check
 ../../target/check --nocapture
 rustc --edition=2024 -O -C overflow-checks=yes barrier.rs -o ../../target/barrier
 ../../target/barrier
+rustc --edition=2024 -O -C overflow-checks=yes anchors.rs -o ../../target/anchors
+../../target/anchors
 ```
 
 The [solver](prefix.rs) rounds down in units of 10⁻¹⁵. Every operation

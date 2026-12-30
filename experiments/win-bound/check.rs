@@ -2,7 +2,8 @@
 //! Work from remaining ordinary cards and total X instead of drawn cards and
 //! base. Bound the unrounded Bellman update with a single integer inequality.
 use super::{
-    Consecutive, Geometry, Linked, MISSES, Model, NEXT, Pressure, SUBSETS, Weighted, solve,
+    Consecutive, Geometry, Linked, MISSES, Model, NEXT, Positions, Pressure, RANKED, SUBSETS,
+    Weighted, solve,
 };
 
 const SCALE: u64 = 10_u64.pow(15);
@@ -144,6 +145,12 @@ impl State {
                 required = MISSES[w - 2][column];
                 if model >= Weighted && m == 1024 && grow {
                     required = required.max(3);
+                }
+                if model >= Positions {
+                    let row = (0..12)
+                        .find(|i| self.x & (1 << i) == 0)
+                        .map_or(0, |i| i + 1);
+                    required = required.max(RANKED[row][usize::from(stay)]);
                 }
                 if consecutive {
                     assert_eq!(w, 6);
@@ -291,4 +298,5 @@ fn verify_bounds() {
     verify(Consecutive, 1_198_614_125_669);
     verify(Weighted, 1_206_411_282_287);
     verify(Pressure, 1_206_449_191_548);
+    verify(Positions, 1_221_221_079_223);
 }

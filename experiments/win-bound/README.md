@@ -2,7 +2,7 @@
 
 For a normal start, under the shuffled-deck probability law implemented by the
 project, let P★ be the supremum over policies of the probability of creating
-12,288. The strongest result here is **P★ ≤ 0.998793550808452**.
+12,288. The strongest result here is **P★ ≤ 0.998778778920777**.
 
 1. There is a positive-probability event on which **every** player loses.
    Everything can be sampled in advance, even the choices which go unused.
@@ -16,7 +16,9 @@ project, let P★ be the supremum over policies of the probability of creating
    after an edge insertion.
 5. [Weighted misses and forced doubling](pressure.md) also account for
    positions in which keeping a lower maximum leaves too little room.
-   The attainable win rate remains unknown.
+6. [Tracking the split pair and its output](positions.md) tightens the
+   bound by fixing the values at their post-swipe positions. The
+   attainable win rate remains unknown.
 
 [A limit of this method](barrier.md) shows why extending the geometry
 calculation only to k ≥ 14 cannot get the ceiling below 99%. It uses

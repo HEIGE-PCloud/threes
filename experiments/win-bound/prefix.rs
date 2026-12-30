@@ -58,9 +58,11 @@ enum Model {
     Consecutive,
     Weighted,
     Pressure,
+    Positions,
 }
 use Model::*;
 
+const RANKED: [[u64; 2]; 13] = include!("positions.rs");
 const SUBSETS: [&[u64]; 5] = include!("subsets.rs");
 
 // Sum a base cost on every outcome, then integrate the lower bound on
@@ -169,6 +171,12 @@ fn decision(
             } else {
                 misses
             };
+            let misses = if model >= Positions {
+                let row = (4095 - x).checked_ilog2().map_or(0, |bit| bit as usize + 1);
+                misses.max(RANKED[row][usize::from(x < 2 * cap)])
+            } else {
+                misses
+            };
             let misses = if j == 4
                 && let Some(i) = arrival
             {
@@ -273,6 +281,7 @@ fn main() {
         Consecutive,
         Weighted,
         Pressure,
+        Positions,
     ] {
         let (loss, x, r, j) = solve(model, |_, _, _| {});
         println!(
