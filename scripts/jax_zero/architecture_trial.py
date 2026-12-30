@@ -31,12 +31,15 @@ def save(path, w):
 
 
 def load(path, name):
-    template = init(name, 0)
+    return restore(path, init(name, 0))
+
+
+def restore(path, template):
     leaves, structure = jax.tree.flatten(template)
     with np.load(path, allow_pickle=False) as f:
         a = [f[f"arr_{i}"] for i in range(len(leaves))]
         if len(f) != len(a) or any(
-            x.shape != y.shape or not np.isfinite(y).all()
+            x.shape != y.shape or x.dtype != y.dtype or not np.isfinite(y).all()
             for x, y in zip(leaves, a, strict=True)
         ):
             raise ValueError(path)

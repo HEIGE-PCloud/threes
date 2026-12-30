@@ -17,6 +17,7 @@ from . import architecture_trial as trial
 MODELS = ("cnn-134k", "cnn-268k", "hybrid-268k", "transformer-268k")
 BATCH = 2048
 STEPS = 24000
+EXTENDED = 96000
 WARMUP = 2000
 PEAK = 4e-4
 EMA = 0.999
@@ -26,11 +27,16 @@ SAMPLES = 131072
 
 def rate(step):
     progress = jnp.maximum(step - WARMUP, 0) / (STEPS - WARMUP)
-    return (
+    original = (
         PEAK
         * jnp.minimum(step / WARMUP, 1.0)
         * (0.6 + 0.4 * jnp.cos(jnp.pi * progress))
     )
+
+    # Continue smoothly from the 24k floor without a second warmup.
+    phase = jnp.clip((step - STEPS) / (EXTENDED - STEPS), 0.0, 1.0)
+    tail = PEAK * 0.2 * (0.6 + 0.4 * jnp.cos(jnp.pi * phase))
+    return jnp.where(step <= STEPS, original, tail)
 
 
 def initial(weights):
@@ -85,11 +91,19 @@ def data(source, last):
     return jax.device_put((boards, other, probes)), len(hold)
 
 
-def fit(out, name, seed, inputs):
+def fit(out, name, seed, inputs, *, state=None, until=STEPS):
     boards, other, probes = inputs
-    state = initial(trial.init(name, seed))
+    if state is None:
+        state = initial(trial.init(name, seed))
+    start_step = int(state[-1])
+    if (
+        not 0 <= start_step < until <= EXTENDED
+        or start_step % INTERVAL
+        or until % INTERVAL
+    ):
+        raise ValueError("invalid training range")
     with (out / f"{name}.jsonl").open("x") as log:
-        for end in range(INTERVAL, STEPS + 1, INTERVAL):
+        for end in range(start_step + INTERVAL, until + 1, INTERVAL):
             start = time.perf_counter()
             state, stats = block(state, boards, other, random.key(seed + 1))
             stats = np.asarray(stats)
@@ -126,7 +140,7 @@ def fit(out, name, seed, inputs):
                 round(line["valid_total"], 6),
                 flush=True,
             )
-            if end in (12000, STEPS):
+            if end in (12000, STEPS, until) or end % 24000 == 0:
                 trial.save(out / f"{name}-{end}.npz", state[3])
                 trial.save(out / f"{name}-state-{end}.npz", state)
 

@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 import jax
 import jax.numpy as jnp
@@ -21,6 +23,14 @@ class ScaleTest(unittest.TestCase):
         self.assertTrue((np.diff(rates[1999:]) <= 0).all())
         np.testing.assert_allclose(rates[[1999, -1]], [4e-4, 8e-5], rtol=1e-6)
 
+    def test_extension(self):
+        steps = jnp.arange(24000, 96001)
+        lr = np.asarray(scale.rate(steps))
+        np.testing.assert_allclose(
+            lr[[0, 24000, -1]], [8e-5, 6.4e-5, 1.6e-5], rtol=1e-6
+        )
+        self.assertLess(np.max(np.diff(lr)), 1e-10)
+
     def test_state_crosses_cycle(self):
         # A single call and two blocks must consume the same random stream and
         # retain raw weights, both moments, EMA and bias-correction age.
@@ -33,11 +43,15 @@ class ScaleTest(unittest.TestCase):
             jnp.asarray(rows[:, 16:]),
             jax.random.key(10),
         )
-        state = scale.initial(trial.init("cnn-134k", 1))[:-1] + (jnp.int32(11998),)
+        state = scale.initial(trial.init("cnn-134k", 1))[:-1] + (jnp.int32(23998),)
         single, stats = scale.block(state, *args, batch=16, steps=4)
         split, left = scale.block(state, *args, batch=16, steps=2)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "state.npz"
+            trial.save(path, split)
+            split = trial.restore(path, scale.initial(trial.init("cnn-134k", 2)))
         split, right = scale.block(split, *args, batch=16, steps=2)
-        self.assertEqual(int(split[-1]), 12002)
+        self.assertEqual(int(split[-1]), 24002)
         np.testing.assert_allclose(stats, np.concatenate([left, right]), rtol=1e-5)
         for x, y in zip(jax.tree.leaves(single), jax.tree.leaves(split), strict=True):
             np.testing.assert_allclose(x, y, atol=1e-6)
