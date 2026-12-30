@@ -2,14 +2,17 @@
 
 For a normal start, under the shuffled-deck probability law implemented by the
 project, let P★ be the supremum over policies of the probability of creating
-12,288. There are two results here.
+12,288. The strongest result here is **P★ ≤ 0.998807221988777**.
 
 1. There is a positive-probability event on which **every** player loses.
    Everything can be sampled in advance, even the choices which go unused.
    The argument works with any placements, even with advance knowledge.
 2. A separate finite calculation proves **P★ ≤ 0.999205681839841** for
    players with the game's information. This counts just one family of
-   forced losses. It does not estimate the attainable win rate.
+   forced losses.
+3. The [card-by-card calculation](prefix.md) adds swipe and placement
+   constraints. It rules out a 99.9% win rate even under generous assumptions.
+   The attainable win rate remains unknown.
 
 The [Rust rules](https://github.com/HEIGE-PCloud/threes/tree/5e5a5aaafbf2d907aa3e314e0c1724bb74e1095a/src/game) are from commit `5e5a5aa`, especially `state.rs`, `board.rs`, `block.rs` and `deck.rs`. This is a statement about the ideal
 independent shuffles and conditional uniform choices described by those rules.
@@ -133,7 +136,7 @@ alleged win would have to be at least 4,096, contradicting the final count.
 Every strategy must lose by the given deadline. This proves the strict
 impossibility of a sure win independently of the numerical computation.
 
-## 3. A much stronger probability bound
+## 3. The original deck-level probability bound
 
 The calculation below gives the player advantages that can only help it
 avoid the trap. It discards all positional losses, grants victory as soon
@@ -247,6 +250,5 @@ chosen maximum gives the weaker lower bound 555447414957 / 10^15.
 
 This yields an upper bound, not a solved game. The exact optimum requires
 accounting for the geometry of legal swipes, information available when
-choosing them, and other ways to lose. In particular, 99% and 99.9% remain
-undecided. The current agent's observed performance is not an upper bound
-on optimal play.
+choosing them, and other ways to lose. The [stronger calculation](prefix.md) rules
+out 99.9% and leaves 99% open.
