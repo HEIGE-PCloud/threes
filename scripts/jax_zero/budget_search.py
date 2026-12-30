@@ -15,13 +15,25 @@ MODES = ("random", "adaptive", "endgame")
 
 
 def snapshots(
-    weights, states, keys, budgets=(32, 64, 128, 256), gamma=0.995, explore=False
+    weights,
+    states,
+    keys,
+    budgets=(32, 64, 128, 256),
+    gamma=0.995,
+    explore=False,
+    *,
+    root_keys=None,
+    greedy=False,
 ):
-    """Read multiple policy targets from one trajectory of PUCT expansions."""
+    """Read targets along one trajectory. Optional shared root noise lets
+    independent chance simulations assess repeatability of a changed move.
+    """
     if not budgets or any(a >= b for a, b in zip((0, *budgets), budgets)):
         raise ValueError("expected strictly increasing positive budgets")
     obs, root = search.evaluate(weights, states)
-    root, tree = search.initialize(root, keys, budgets[-1], explore)
+    root, tree = search.initialize(
+        root, keys if root_keys is None else root_keys, budgets[-1], explore
+    )
 
     def step(tree, span):
         start, stop = span
@@ -32,7 +44,9 @@ def snapshots(
     spans = (jnp.asarray((0, *budgets[:-1])), jnp.asarray(budgets))
     _, (visits, totals) = lax.scan(step, tree, spans)
     return tuple(
-        search.finish(obs, root, states, keys, visits[i], totals[i], n, explore)
+        search.finish(
+            obs, root, states, keys, visits[i], totals[i], n, explore and not greedy
+        )
         for i, n in enumerate(budgets)
     )
 

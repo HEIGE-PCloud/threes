@@ -12,7 +12,16 @@ import jax
 import numpy as np
 
 from . import architecture_trial as trial
-from . import attention, budget, fast_inference, fast_tree, learn, network, rollout
+from . import (
+    attention,
+    budget,
+    fast_inference,
+    fast_tree,
+    learn,
+    network,
+    rollout,
+    training_search,
+)
 from . import scale_trial as scale
 from . import v1_eval as ev
 from . import v1_metrics as metrics
@@ -72,6 +81,10 @@ def replay(root, source, g):
 def self_play_settings(inference, tree):
     """Pin experimental choices on resume. Preserve the baseline settings file."""
     info = {"simulations": SIMULATIONS}
+    if isinstance(tree, training_search.Plan):
+        if inference != "baseline":
+            raise ValueError("staged search expects native inference")
+        return tree.settings(BATCH, SIMULATIONS)
     if inference != "baseline":
         info["inference"] = inference
     if tree != "baseline":
