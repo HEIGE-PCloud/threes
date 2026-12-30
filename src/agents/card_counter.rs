@@ -64,7 +64,13 @@ impl CardCounter {
     /// Only the opening board is counted as ordinary cards. Later boards
     /// contain merges, so only the new hint tells us which card was drawn.
     #[must_use]
-    pub fn after_move(mut self, board: Board, hint: Hint) -> Self {
+    pub fn after_move(self, board: Board, hint: Hint) -> Self {
+        self.after_move_max(board.largest_block(), hint)
+    }
+
+    // Packed search already knows the maximum. Share the posterior and the
+    // probability law without converting simulated boards back to Board.
+    pub(super) fn after_move_max(mut self, largest: Option<Block>, hint: Hint) -> Self {
         self.moves += 1;
         if let Some(block) = hint.ordinary_block() {
             self.take_ordinary(block)
@@ -75,7 +81,7 @@ impl CardCounter {
                 self.bonus_slots = BONUS_PERIOD as u8;
             } else if hint.is_bonus() {
                 self.bonus_slots = 0;
-            } else if self.bonus_slots > 0 && board.largest_block() >= Some(Block::B48) {
+            } else if self.bonus_slots > 0 && largest >= Some(Block::B48) {
                 // Below 48 an ordinary hint tells us nothing, so skip it.
                 self.bonus_slots -= 1;
             }
@@ -86,8 +92,15 @@ impl CardCounter {
     /// Predict the next hint from the board *after* the current spawn.
     /// Call only for a continuing game, before observing the new hint.
     pub fn next_hints(self, board: Board) -> impl Iterator<Item = HintProbability> {
+        self.next_hints_max(board.largest_block())
+    }
+
+    pub(super) fn next_hints_max(
+        self,
+        largest: Option<Block>,
+    ) -> impl Iterator<Item = HintProbability> {
         let largest = if self.moves + 1 >= BONUS_START && self.bonus_slots > 0 {
-            board.largest_block()
+            largest
         } else {
             None
         };

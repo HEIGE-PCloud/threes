@@ -3,7 +3,10 @@ use std::num::NonZeroUsize;
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use threes::{
     Start,
-    agents::{ExpectimaxAgent, ExpectimaxConfig, GreedyAgent, GreedyConfig, RandomAgent},
+    agents::{
+        ExpectimaxAgent, ExpectimaxConfig, FastExpectimaxAgent, FastExpectimaxConfig, GreedyAgent,
+        GreedyConfig, RandomAgent,
+    },
     evaluation::evaluate_batch,
 };
 
@@ -35,6 +38,8 @@ enum AgentCommand {
     Greedy(GreedyConfig),
     /// Search with the visible hint and an optional count of both decks.
     Expectimax(ExpectimaxConfig),
+    /// Search packed boards with deck counting and probability cutoffs.
+    FastExpectimax(FastExpectimaxConfig),
 }
 
 fn main() {
@@ -73,6 +78,16 @@ fn main() {
             println!("Count cards {}", config.count_cards);
             println!("Heuristic {:?}", config.heuristic);
             evaluate_batch::<ExpectimaxAgent>(games, seed, Start::Normal, &config)
+        }
+        AgentCommand::FastExpectimax(config) => {
+            println!("Agent     fast-expectimax");
+            if let Some(depth) = config.depth {
+                println!("Fixed depth {depth} swipes");
+            } else {
+                println!("Adaptive cap {} additional swipes", config.depth_cap);
+            }
+            println!("Cutoff    {}", config.cutoff);
+            evaluate_batch::<FastExpectimaxAgent>(games, seed, Start::Normal, &config)
         }
         AgentCommand::Greedy(config) => {
             println!("Agent     greedy");

@@ -1,10 +1,12 @@
 mod card_counter;
 mod expectimax;
+mod fast_expectimax;
 mod greedy;
 mod random;
 
 pub use card_counter::{CardCounter, HintProbability};
 pub use expectimax::{ExpectimaxAgent, ExpectimaxConfig};
+pub use fast_expectimax::{FastExpectimaxAgent, FastExpectimaxConfig};
 pub use greedy::{GreedyAgent, GreedyConfig, Heuristic, TieBreaking};
 pub use random::RandomAgent;
 
