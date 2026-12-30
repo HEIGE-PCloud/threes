@@ -209,7 +209,16 @@ Experiment 20 times 256-simulation searches with exploration enabled on the same
 
 [20, search throughput](experiment-20.json) measured 11,214 searches per second for the Transformer. Two, three and six swipe-line passes achieved 30,718, 24,709 and 15,945 respectively. Three passes took 40.5 seconds per million moves versus 89.2 for the Transformer, a median 2.20× throughput advantage (2.20× to 2.22× across rounds). Relative to three passes, six took 55% longer per search and two took 20% less time. The test covers warmed search only. Full training speed also depends on game lengths, data collection and gradient updates.
 
-Experiment 25 compares the frozen 96k checkpoints from 19 on 1,024 new paired deals. Test six versus three passes by mean score with 256 simulations. Also test two passes, the six-pass 48k checkpoint and greedy play for each. The paired intervals reflect deal variation. Equal simulation counts can consume different amounts of GPU time.
+[25, depth with search](experiment-25.json) compares frozen checkpoints from 19 on 1,024 new paired deals at 256 simulations. All models trained on recorded Transformer games. Intervals measure deal variation for one training seed.
+
+| Passes and updates | Greedy mean | Search mean | Paired gain over three passes, 95% interval | Search median | 6,144+ | Wins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Three, 96k | 80,091 | 305,794 | Reference | 244,625 | 278 | 6 |
+| Six, 96k | 90,944 | 366,265 | +60,471 [+35,139, +85,803] | 259,902 | 348 | 21 |
+| Six, 48k | 77,806 | 337,123 | +31,329 [+6,645, +56,013] | 257,362 | 304 | 18 |
+| Two, 96k | 70,961 | 269,297 | −36,497 [−57,840, −15,154] | 221,368 | 217 | 3 |
+
+Six passes at 48k used slightly less training time than three at 96k (102 versus 115 seconds) and scored 10% higher with search despite a lower greedy mean. Six passes at 96k scored another 8.6% above six at 48k. Search time per move rose 55% from three to six passes in 20. Longer games add further cost. These rankings could change at equal total GPU time or after online learning.
 
 ### Experiments before the online pilot
 

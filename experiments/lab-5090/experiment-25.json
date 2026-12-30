@@ -1,0 +1,560 @@
+{
+  "settings": {
+    "study": "depth-search",
+    "games": 1024,
+    "game_seed": 754000000,
+    "simulations": [
+      0,
+      256
+    ],
+    "groups": [
+      [
+        "capacity",
+        [
+          [
+            "3 passes \u00b7 96k",
+            "base"
+          ],
+          [
+            "6 passes \u00b7 96k",
+            "deep"
+          ],
+          [
+            "6 passes \u00b7 48k",
+            "halfdeep"
+          ],
+          [
+            "2 passes \u00b7 96k",
+            "shallow"
+          ]
+        ]
+      ]
+    ],
+    "discount": 0.995,
+    "explore": false
+  },
+  "results": {
+    "base0-0": {
+      "games": 1024,
+      "mean_score": 80091.1552734375,
+      "median_score": 69006.0,
+      "max_score": 606198,
+      "mean_moves": 726.2666015625,
+      "positions": 743697,
+      "reached": [
+        635,
+        149,
+        5,
+        0
+      ],
+      "wins": 0,
+      "early": 7,
+      "percentiles": [
+        23001.9,
+        29537.25,
+        88128.0,
+        201464.10000000003
+      ],
+      "histogram": [
+        40,
+        105,
+        244,
+        479,
+        46,
+        105,
+        5,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        9,
+        61,
+        318,
+        486,
+        144,
+        5,
+        0
+      ],
+      "label": "3 passes \u00b7 96k",
+      "simulations": 0,
+      "elapsed": 2.8031237691175193,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "base0-256": {
+      "games": 1024,
+      "mean_score": 305793.7236328125,
+      "median_score": 244624.5,
+      "max_score": 1601079,
+      "mean_moves": 1242.474609375,
+      "positions": 1272294,
+      "reached": [
+        926,
+        671,
+        278,
+        6
+      ],
+      "wins": 6,
+      "early": 1,
+      "percentiles": [
+        62601.6,
+        88613.25,
+        559410.0,
+        734254.8
+      ],
+      "histogram": [
+        11,
+        25,
+        62,
+        249,
+        40,
+        359,
+        264,
+        14
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        18,
+        77,
+        255,
+        393,
+        272,
+        6
+      ],
+      "label": "3 passes \u00b7 96k",
+      "simulations": 256,
+      "elapsed": 294.97573946788907,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        225702.568359375,
+        208711.9050950916,
+        242693.2316236584
+      ]
+    },
+    "deep0-0": {
+      "games": 1024,
+      "mean_score": 90944.1591796875,
+      "median_score": 75319.5,
+      "max_score": 639870,
+      "mean_moves": 759.736328125,
+      "positions": 777970,
+      "reached": [
+        689,
+        202,
+        8,
+        0
+      ],
+      "wins": 0,
+      "early": 13,
+      "percentiles": [
+        22944.600000000002,
+        29637.0,
+        89346.75,
+        206982.30000000002
+      ],
+      "histogram": [
+        47,
+        105,
+        183,
+        479,
+        62,
+        140,
+        8,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        17,
+        55,
+        261,
+        487,
+        194,
+        8,
+        0
+      ],
+      "label": "6 passes \u00b7 96k",
+      "simulations": 0,
+      "elapsed": 8.737488134996966,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        10853.00390625,
+        4104.188969813774,
+        17601.818842686225
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "deep0-256": {
+      "games": 1024,
+      "mean_score": 366264.6240234375,
+      "median_score": 259902.0,
+      "max_score": 1614048,
+      "mean_moves": 1343.2783203125,
+      "positions": 1375517,
+      "reached": [
+        948,
+        748,
+        348,
+        21
+      ],
+      "wins": 21,
+      "early": 4,
+      "percentiles": [
+        69525.90000000001,
+        90177.75,
+        616723.5,
+        757817.4
+      ],
+      "histogram": [
+        11,
+        14,
+        51,
+        196,
+        27,
+        377,
+        315,
+        33
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        8,
+        63,
+        200,
+        400,
+        327,
+        21
+      ],
+      "label": "6 passes \u00b7 96k",
+      "simulations": 256,
+      "elapsed": 395.5694185940083,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        60470.900390625,
+        35138.78273884677,
+        85803.01804240323
+      ],
+      "vs_greedy": [
+        275320.46484375,
+        255727.7457427108,
+        294913.1839447892
+      ]
+    },
+    "halfdeep0-0": {
+      "games": 1024,
+      "mean_score": 77805.7353515625,
+      "median_score": 69174.0,
+      "max_score": 275967,
+      "mean_moves": 718.4443359375,
+      "positions": 735687,
+      "reached": [
+        644,
+        148,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 21,
+      "percentiles": [
+        20836.5,
+        29544.75,
+        88539.75,
+        198291.0
+      ],
+      "histogram": [
+        66,
+        97,
+        217,
+        485,
+        63,
+        96,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        20,
+        71,
+        283,
+        496,
+        148,
+        0,
+        0
+      ],
+      "label": "6 passes \u00b7 48k",
+      "simulations": 0,
+      "elapsed": 0.5722132150549442,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        -2285.419921875,
+        -8227.28204135125,
+        3656.442197601251
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "halfdeep0-256": {
+      "games": 1024,
+      "mean_score": 337122.6298828125,
+      "median_score": 257362.5,
+      "max_score": 1615116,
+      "mean_moves": 1292.7529296875,
+      "positions": 1323779,
+      "reached": [
+        940,
+        726,
+        304,
+        18
+      ],
+      "wins": 18,
+      "early": 3,
+      "percentiles": [
+        68714.1,
+        89225.25,
+        594508.5,
+        738825.9
+      ],
+      "histogram": [
+        11,
+        16,
+        57,
+        209,
+        33,
+        394,
+        276,
+        28
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        12,
+        68,
+        214,
+        422,
+        286,
+        18
+      ],
+      "label": "6 passes \u00b7 48k",
+      "simulations": 256,
+      "elapsed": 340.61312332213856,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        31328.90625,
+        6645.106610983938,
+        56012.70588901606
+      ],
+      "vs_greedy": [
+        259316.89453125,
+        240864.4290859945,
+        277769.3599765055
+      ]
+    },
+    "shallow0-0": {
+      "games": 1024,
+      "mean_score": 70960.6259765625,
+      "median_score": 66751.5,
+      "max_score": 378459,
+      "mean_moves": 682.8720703125,
+      "positions": 699261,
+      "reached": [
+        588,
+        128,
+        0,
+        0
+      ],
+      "wins": 0,
+      "early": 17,
+      "percentiles": [
+        12441.900000000009,
+        27993.75,
+        86724.75,
+        186669.30000000002
+      ],
+      "histogram": [
+        63,
+        134,
+        239,
+        453,
+        65,
+        70,
+        0,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        22,
+        84,
+        328,
+        460,
+        128,
+        0,
+        0
+      ],
+      "label": "2 passes \u00b7 96k",
+      "simulations": 0,
+      "elapsed": 7.771280396031216,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        -9130.529296875,
+        -14739.748541831617,
+        -3521.3100519183818
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "shallow0-256": {
+      "games": 1024,
+      "mean_score": 269296.828125,
+      "median_score": 221368.5,
+      "max_score": 1595193,
+      "mean_moves": 1188.798828125,
+      "positions": 1217330,
+      "reached": [
+        914,
+        636,
+        217,
+        3
+      ],
+      "wins": 3,
+      "early": 1,
+      "percentiles": [
+        31399.800000000007,
+        87810.0,
+        270075.75,
+        636295.8000000002
+      ],
+      "histogram": [
+        16,
+        28,
+        66,
+        268,
+        57,
+        372,
+        206,
+        11
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        23,
+        85,
+        278,
+        419,
+        214,
+        3
+      ],
+      "label": "2 passes \u00b7 96k",
+      "simulations": 256,
+      "elapsed": 253.54685633000918,
+      "source": "capacity",
+      "training_seed": 11416,
+      "vs_control": [
+        -36496.8955078125,
+        -57839.601114756784,
+        -15154.189900868216
+      ],
+      "vs_greedy": [
+        198336.2021484375,
+        183335.41588300501,
+        213336.98841386999
+      ]
+    }
+  },
+  "conclusion": "At 256 simulations against three passes at 96k updates, 6 passes \u00b7 96k +60,471 points (+35,139 to +85,803, ahead), 6 passes \u00b7 48k +31,329 points (+6,645 to +56,013, ahead), 2 passes \u00b7 96k -36,497 points (-57,840 to -15,154, behind).",
+  "note": "The primary comparison uses six versus three passes at 96k updates. The six-pass 48k checkpoint took about 12% less training time than the three-pass control. Search uses equal simulation counts. See experiment 20 for inference cost. Paired intervals cover deal variation for these fixed models."
+}
