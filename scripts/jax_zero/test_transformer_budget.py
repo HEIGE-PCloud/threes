@@ -52,3 +52,20 @@ class TransformerBudgetTest(unittest.TestCase):
                 np.testing.assert_allclose(
                     float(tb.scale.rate(step + delta)), 0.000016, rtol=1e-6
                 )
+
+
+class PairedTest(unittest.TestCase):
+    def test_pair_by_deal_before_computing_sampling_error(self):
+        from .transformer_report import compare
+
+        scores = {(tb.SEED, 0): np.array([100, 200, 300])}
+        for offset, draw in enumerate(tb.DRAWS):
+            for n in tb.BUDGETS:
+                scores[draw, n] = scores[tb.SEED, 0] + n // 1000 + offset - 1
+        comparisons = compare(scores, 0)
+        self.assertEqual(len(comparisons), 7)
+        for row in comparisons:
+            delta = (row["updates"] - row["baseline"]) // 1000
+            self.assertEqual(row["delta"], delta)
+            self.assertEqual(row["high"], delta)
+            self.assertEqual(row["low"], delta)
