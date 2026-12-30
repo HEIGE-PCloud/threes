@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,6 +38,16 @@ def row(i):
 
 
 class WatchTest(unittest.TestCase):
+    def test_validation_progress_without_replay(self):
+        rows = np.zeros((1, 34), dtype=np.float32)
+        rows[0, 30] = 12
+        rows[0, 32] = 1234
+        with patch("builtins.print") as log:
+            metrics = cli.record(None, [rows] * 512, 512, 0, 0.995, time.perf_counter())
+        self.assertTrue(log.call_args.args[0].startswith("validation games=512/512 "))
+        self.assertEqual(metrics["reached"], [512, 0, 0, 0])
+        self.assertEqual(metrics["mean_score"], 1234)
+
     def test_primary_and_tail_signals(self):
         rows = [row(i) for i in range(36)]
         self.assertTrue(watch.trend(rows)["plateau"])

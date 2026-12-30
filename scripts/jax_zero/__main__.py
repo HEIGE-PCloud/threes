@@ -42,8 +42,9 @@ def record(path, episodes, games, simulations, gamma, start):
             positions += len(rows)
             ranks.append(rows[-1, 30])
             if len(ranks) % 512 == 0:
+                label = path.stem if path is not None else "validation"
                 print(
-                    f"{path.stem} games={len(ranks)}/{games} elapsed={time.perf_counter() - start:.1f}s",
+                    f"{label} games={len(ranks)}/{games} elapsed={time.perf_counter() - start:.1f}s",
                     flush=True,
                 )
             scores.append(int(rows[-1, 32]))
