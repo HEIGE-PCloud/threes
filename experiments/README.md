@@ -9,6 +9,7 @@ target/release/evaluate --games 128 --seed 30000000 expectimax --count-cards --d
 target/release/evaluate --games 128 --seed 30000000 fast-expectimax --depth 3 --cutoff 0
 target/release/evaluate --games 128 --seed 30000000 fast-expectimax --depth-cap 3
 target/release/evaluate --games 128 --seed 30000000 fast-expectimax --depth-cap 4
+target/release/evaluate --games 128 --seed 30000000 fast-expectimax --depth-cap 8 --cutoff 0.003
 target/release/evaluate --games 4 --seed 30000000 fast-expectimax --depth-cap 8
 ```
 
@@ -71,7 +72,7 @@ and Python overhead and should not be used for Rust speed measurements.
 
 [Per-game results](paired-64.csv) cover IDs 30,000,000–30,000,063, the
 first 64 IDs of the existing 512-game GPU comparison. The CNN rows come
-from the saved Gen 65 run (134k CNN, 256 simulations, discount 0.995,
+from the saved Gen 65 run (134k CNN, 0/32/256 simulations, discount 0.995,
 exploration off). We ran the Rust policies against the JAX draws for these
 IDs on CPU. The agent sees the hint but never the resolved bonus card.
 
@@ -80,11 +81,14 @@ IDs on CPU. The agent sees the hint but never the resolved bonus card.
 | Balanced depth 3, counted | 156,525 | 95,134.5 | 59 | 30 | 2 | 0 |
 | Fast cap 3, cutoff 0.0001 | 135,303 | 89,470.5 | 57 | 25 | 1 | 0 |
 | Fast cap 8, cutoff 0.003 | 332,468 | 252,886.5 | 64 | 48 | 16 | 1 |
-| Gen 65 CNN + PUCT | 182,150 | 88,792.5 | 44 | 27 | 9 | 0 |
+| Gen 65 CNN only | 12,397 | 8,286 | 2 | 0 | 0 | 0 |
+| Gen 65 CNN + 32 PUCT | 23,201 | 18,406.5 | 9 | 0 | 0 | 0 |
+| Gen 65 CNN + 256 PUCT | 182,150 | 88,792.5 | 44 | 27 | 9 | 0 |
 
 The last four columns count games reaching at least each tile. The cap-8
-agent outscored Balanced on 51/64 and the CNN on 47/64. Its mean paired gain
-against the CNN was 150,318 points (95% percentile bootstrap interval
+agent outscored Balanced on 51/64 and the CNN with 256 simulations on 47/64.
+Its mean paired gain against the latter was 150,318 points (95% percentile
+bootstrap interval
 68,860–236,483 using 100,000 paired resamples with NumPy seed 42). This
 interval only describes sampling uncertainty on these deals. We changed both
 depth and cutoff between the two fast settings, and compute budgets differ.
@@ -97,3 +101,40 @@ python experiments/paired.py --games 1 --seed 30000062 fast-expectimax --depth-c
 # seed,moves,score,rank
 # 30000062,2092,1600905,15
 ```
+
+A diagnostic replay cleared the cache before each turn and counted newly
+evaluated leaves (including terminal outcomes). The result matched the win
+above. The adaptive limit allowed nine swipes on 132 turns. At least one
+branch reached nine on 43 turns. Mean leaf depth was 5.71 swipes, counting
+the root and weighting each evaluated leaf equally. A four-swipe search
+on the same positions disagreed on 241/2,092 actions. Playing that deal
+independently with cap 3 and cutoff 0.003 reached 3,072 in 911 moves and
+scored 187,236. This one selected win cannot establish an optimal depth.
+
+## Native Rust pilot
+
+Each row covers the same 128 Rust seeds starting at 30,000,000. These
+are different deals from the JAX pilot. The last row combines two
+consecutive batches of 64. CPU seconds are aggregate user time from
+the shell on one Mac, with concurrent work. Treat timing as approximate.
+
+| Search | Mean | 1,536+ | 3,072+ | 6,144+ | 12,288 | CPU seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| Balanced depth 3, counted | 146,679 | 113 | 56 | 4 | 0 | 383 |
+| Fast fixed depth 3, cutoff 0 | 77,166 | 83 | 15 | 0 | 0 | 11 |
+| Fast cap 3, cutoff 0.0001 | 185,085 | 118 | 71 | 7 | 0 | 442 |
+| Fast cap 4, cutoff 0.0001 | 280,340 | 123 | 94 | 25 | 0 | 4,252 |
+| Fast cap 8, cutoff 0.003 | 278,495 | 124 | 93 | 22 | 1 | 1,444 |
+
+At fixed depth 3, the new search used about 1/26 of the CPU time per
+move but played much weaker games. With adaptive depth, cap 8 at 0.003
+used about a third of the CPU time of cap 4 at 0.0001 for a similar mean.
+The 6,144+ count varied from 5 in the first 64 games to 17 in the second.
+The observed win count is too small to distinguish these policies reliably.
+
+At cap 8 with the default cutoff of 0.0001, the four individual timing
+runs starting at seed 30,000,000 used 351, 463, 129, 635
+user CPU seconds per game in seed order. At that small sample's average,
+1,000 games would take roughly 110 CPU hours. Game length
+and hardware matter substantially. This estimate applies only to our
+Rust agent and these four games.
