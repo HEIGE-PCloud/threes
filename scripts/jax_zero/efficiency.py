@@ -166,7 +166,7 @@ def decisions(a):
     reference = jax.jit(policy("baseline", 256))
     records = []
     for offset in range(a.rounds):
-        g = int(a.folder.name.split("-")[-1]) - offset
+        g = (a.panel_end or int(a.folder.name.split("-")[-1])) - offset
         folder = a.folder.with_name(f"gen-{g:04}")
         states, keys, x = panel(folder, a.batch, a.seed + offset)
         rebuilt = jax.vmap(lambda s: game.observation(s, game.actions(s.board)[0]))(
@@ -177,8 +177,10 @@ def decisions(a):
         fresh = jax.random.split(jax.random.key(a.seed + 10000 + offset), a.batch)
         second, _ = reference(w, states, fresh)
         named = dict(zip(map(str, BUDGETS), caps, strict=True))
-        for kind in ("random", "adaptive"):
-            indices = budget_search.selected(caps[1].visits, keys, a.batch // 4, kind)
+        for kind in budget_search.MODES:
+            indices = budget_search.selected(
+                caps[1].visits, keys, rollout.full_lanes(a.batch), kind, states.board
+            )
             mask = jnp.zeros(a.batch, bool).at[indices].set(True)
             named[kind] = jax.tree.map(
                 lambda s, l, mask=mask: (
@@ -230,6 +232,9 @@ def main():
     p.add_argument("--variants", nargs="*", default=[])
     p.add_argument("--batch", type=int, default=8192)
     p.add_argument("--seed", type=int, default=42021)
+    p.add_argument(
+        "--panel-end", type=int, help="last held-out generation for decisions"
+    )
     p.add_argument("--rounds", type=int, default=4)
     p.add_argument("--calls", type=int, default=1)
     p.add_argument("--sims", type=int, default=256)

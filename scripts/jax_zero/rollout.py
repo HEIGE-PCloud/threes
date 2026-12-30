@@ -9,9 +9,9 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax, random
 
-from . import game, search
+from . import budget_search, game, search
 
-MIXED_TREES = ("random", "adaptive")
+MIXED_TREES = budget_search.MODES
 FAST_SIMULATIONS = 64
 
 
@@ -46,8 +46,6 @@ def full_lanes(batch):
 def policy(weights, states, keys, simulations, gamma, explore, tree="baseline"):
     """Resolve a static search choice, returning the result and full-budget mask."""
     if tree in MIXED_TREES:
-        from . import budget_search
-
         return budget_search.capped(
             weights,
             states,

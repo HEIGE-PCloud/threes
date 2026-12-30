@@ -36,6 +36,16 @@ class BudgetSearchTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 budget_search.capped(None, states, None, **kwargs)
 
+    def test_protect_endgame(self):
+        keys = random.split(random.key(91), 4)
+        votes = jnp.array(
+            [[64, 0, 0, 0], [63, 1, 0, 0], [32, 32, 0, 0], [36, 28, 0, 0]]
+        )
+        boards = jnp.array([[14], [14], [13], [14]])
+        for keep, expected in ((1, [3]), (2, [3, 1]), (3, [3, 1, 2])):
+            ids = budget_search.selected(votes, keys, keep, "endgame", boards)
+            np.testing.assert_array_equal(ids, expected)
+
     @patch.object(search.network, "predict", predict)
     def test_prefix_and_continuation(self):
         keys = random.split(random.key(22), 8)
@@ -53,7 +63,11 @@ class BudgetSearchTest(unittest.TestCase):
             return prefix, mixed, mask, refs
 
         compiled = jax.jit(run, static_argnames=("mode", "explore"))
-        for mode, explore in (("random", False), ("adaptive", True)):
+        for mode, explore in (
+            ("random", False),
+            ("adaptive", True),
+            ("endgame", False),
+        ):
             with self.subTest(mode=mode):
                 results, mixed, mask, refs = compiled(states, keys, mode, explore)
                 self.assertEqual(int(mask.sum()), 2)

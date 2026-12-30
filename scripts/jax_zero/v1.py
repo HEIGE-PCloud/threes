@@ -447,7 +447,7 @@ def parse_args(argv=None):
         "--tree",
         choices=("baseline", *fast_tree.VARIANTS, *rollout.MIXED_TREES),
         default="baseline",
-        help="self-play only. random/adaptive use 64 or 256 simulations and train on all labels",
+        help="self-play only. Mixed budgets use 64 or 256 simulations and train on all labels",
     )
     return parser.parse_args(argv)
 
