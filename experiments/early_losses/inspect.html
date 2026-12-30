@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gen 128 · Early losses</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f4f6f8;color:#163448;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:32px 24px} h1,h2,p{margin:0 0 12px} h1{font-size:clamp(22px,4vw,32px);letter-spacing:-.03em}h2{font-size:17px}
+small,.soft{color:#496273} .over{font-size:12px;font-weight:750;color:#00695f;letter-spacing:.12em}
+nav,.layout,.choices{display:flex;flex-wrap:wrap;gap:12px;align-items:center} nav{margin:18px 0}
+button,select{background:white;border:1px solid #b7c8d2;border-radius:7px;padding:10px 12px;max-width:100%;font:inherit;color:inherit;cursor:pointer}
+button:hover{background:#e1f1f1}select{flex:1;min-width:150px}
+section{background:white;padding:22px;border:1px solid #dce4e8;border-radius:14px;margin:12px 0}
+.layout{gap:30px}.layout article{flex:1;min-width:min(260px,100%)}
+#board{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:min(250px,100%);margin:0 auto}
+#board b{display:grid;place-items:center;aspect-ratio:1;background:#e0e9ee;color:#17364d;font-size:19px;border-radius:7px}
+#board .empty{background:#f5f7f8}#board .one{background:#cbe7fe}#board .two{background:#ffe1d6}#board .large{background:#345972;color:white}
+.choices span{padding:5px 8px;border-radius:6px;background:#eaf0f3;font-size:14px}
+.choices .cnn{background:#f9e6d9;color:#92400e}.choices .rust{background:#ddf4ed;color:#006a5d}
+#bars{margin:16px 0}.bar{display:grid;grid-template-columns:65px 1fr 72px;gap:12px;align-items:center;margin:7px 0}
+.track{background:#edf1f4;border-radius:4px} .track div{height:13px;background:#829cad;border-radius:4px}
+table{border-collapse:collapse;font-size:14px;width:100%;white-space:nowrap}td,th{padding:9px;text-align:right;border-bottom:1px solid #e6ebef}td:first-child,th:first-child{text-align:left}
+th{font-size:12px;color:#496273}.scroll{overflow:auto;margin-bottom:12px}
+#meta{margin:10px 0}footer{padding-top:10px;font-size:13px;color:#455f71} .tag{font-weight:650;color:#007062}
+@media(max-width:600px){main{padding:18px 10px}section{padding:14px}.layout{gap:16px}#board{width:200px}nav{gap:6px}select{flex-basis:100%}}
+</style>
+<main>
+<div class="over">THREES &nbsp; / &nbsp; FROZEN GEN 128</div>
+<h1>Where could a different swipe have helped?</h1>
+<p id="summary"></p>
+<nav><button id="prev" aria-label="Previous position">←</button><select id="case" aria-label="Position"></select><button id="next" aria-label="Next position">→</button></nav>
+<section>
+<div id="meta" class="soft"></div>
+<div class="layout"><div id="board" role="img" aria-label="Board before the swipe"></div>
+<article><h2 id="hint"></h2><div id="agents" class="choices"></div>
+<div id="bars"></div>
+<div id="result"></div>
+</article></div>
+</section>
+<section><h2>What the agent saw</h2>
+<p id="heads" class="soft"></p>
+<div class="scroll"><table><thead><tr><th>Swipe</th><th>Prior</th><th>Visits<br>256</th><th>Replay<br>256</th><th>Visits<br>512</th><th>Visits<br>1,024</th><th>Q<br>256</th><th>Loss risk<br>4 swipes</th><th>Predicted<br>survival¹</th><th>Points²</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small>Corrected replaces the estimated value only when every swipe must lose on the next turn. Q estimates discounted future points from a separate 256-simulation replay. Visits 256 shows the original game. Replay 256 shows the rebatched search used to calculate Q. Loss risk assumes optimal survival play after the first swipe. ¹ Mean survival-head prediction after sampled spawns. ² Mean discounted points earned during the 50-swipe test.</small>
+</section>
+<footer>
+<p>Each position comes from a game that ended before 500 moves. We tested every legal first swipe with the same 48 fresh random streams. From the next move onward, Gen 128 always played with 256 simulations. The bars count games still alive after 50 swipes including the first. Eventual scores can favor different moves.</p>
+<p>Positions are ordered by the observed survival difference between Rust-fast and the original action. First warning marks the earliest disagreement with a predicted survival advantage of at least 15 percentage points or a four-swipe loss-risk reduction of at least 10 points. Peak marks the largest predicted survival advantage per game. 4-move risk marks every original action at least 10 percentage points riskier than the safest move over four swipes. A confirmed difference passes a two-sided paired sign test at 5% with Bonferroni correction across all tested positions.</p>
+</footer>
+</main>
+<script>
+const cases=/*CASES*/;
+const $=s=>document.getElementById(s);
+const dir={U:'Up',D:'Down',L:'Left',R:'Right'};
+const pct=x=>(100*x).toFixed(1)+'%';
+const fmt=x=>Math.round(x).toLocaleString('en-US');
+const selector=$('case');
+for (const [i,c] of cases.entries()) selector.add(new Option('Seed '+c.seed+'   ·   Move '+c.move+'   ·   '+[c.first==='1'?'First warning':'',c.peak==='1'?'Peak':'',c.danger==='1'?'4-move risk':''].filter(Boolean).join(' + '),i));
+$('summary').textContent=new Set(cases.map(c=>c.seed)).size+' early losses  ·  '+cases.length+' selected positions  ·  48 trials per legal swipe';
+function render(){
+ const c=cases[+selector.value];
+ const a=c.actions;
+ const vals=c.board.split(' ').map(Number);
+ $('board').innerHTML=vals.map(v=>'<b class="'+(!v?'empty':v===1?'one':v===2?'two':v>=48?'large':'')+'">'+(v||'')+'</b>').join('');
+ $('board').setAttribute('aria-label','Board ranks in row order '+c.board);
+ const h=+c.hint_top;
+ $('hint').textContent='Incoming tile   '+[h,...(h>=12?[h/2]:[]),...(h>=24?[h/4]:[])].reverse().join(' / ');
+ $('meta').textContent='Move '+c.move+' of '+(+c.move + +c.moves_until_loss_inclusive - 1)+'   ·   '+(+c.moves_until_loss_inclusive-1)+' more swipes followed in the original game';
+ $('agents').innerHTML=[['256',c.original,'cnn'],['Replay 256',c.rebatched256,''],['512',c.puct512,''],['1,024',c.puct1024,''],['Corrected',c.corrected,''],['Rust-fast',c.rust,'rust']].map(([n,d,cls])=>'<span class="'+cls+'">'+n+' · '+dir[d]+'</span>').join('');
+ $('bars').innerHTML='<b>Still alive after 50 swipes</b>'+a.map(x=>'<div class="bar"><span>'+dir[x.direction]+'</span><div class="track"><div style="width:'+pct(x.survived/x.draws)+';background:'+(x.direction===c.original?'#b65321':x.direction===c.rust?'#007968':'#829cad')+'"></div></div><b>'+x.survived+' / '+x.draws+'</b></div>').join('');
+ $('result').innerHTML=c.significant==='1'?'<span class="tag">Confirmed survival advantage for '+dir[c.rust]+'</span>':'No confirmed advantage for Rust-fast on this position.';
+ $('heads').textContent='Before the move, the CNN predicted '+pct(c.survival)+' 50-move survival or win probability and '+fmt(c.value)+' discounted future points.';
+ $('rows').innerHTML=a.map(x=>'<tr>'+[dir[x.direction],pct(x.prior),x.visits256,x.rerun_visits256,x.visits512,x.visits1024,fmt(x.q256),pct(x.risk4),pct(x.screen_survival),fmt(x.discounted_points)].map(z=>'<td>'+z+'</td>').join('')+'</tr>').join('');
+}
+selector.onchange=render;
+for(const [id,step] of [['next',1],['prev',-1]]) $(id).onclick=()=>{selector.selectedIndex=(selector.selectedIndex+step+cases.length)%cases.length;render()};
+render();
+</script>
+</html>

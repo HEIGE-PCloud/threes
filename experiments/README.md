@@ -70,6 +70,9 @@ and Python overhead and should not be used for Rust speed measurements.
 
 ## Matched 512-game comparison
 
+[Early-loss analysis](early_losses/README.md) examines the 76 games that
+ended before move 500 with Gen 128 and 256 simulations.
+
 [Per-game results](paired-512.csv) cover all 512 fixed validation deals,
 IDs 30,000,000–30,000,511. Each CNN played every game with one frozen
 checkpoint, exploration off and a discount of 0.995. The last four columns
