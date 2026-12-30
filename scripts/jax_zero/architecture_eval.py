@@ -17,9 +17,12 @@ from . import game, network, rollout, search
 PANELS = {"validation": (30000000, 512), "fresh": (473000000, 2048)}
 
 
-def play(w):
+def play(w, panels=None):
     ids = np.concatenate(
-        [np.arange(seed, seed + n, dtype="uint32") for seed, n in PANELS.values()]
+        [
+            np.arange(seed, seed + n, dtype="uint32")
+            for seed, n in (panels or PANELS).values()
+        ]
     )
     # Padding games receive larger IDs than either scored panel.
     stream = rollout.Stream(

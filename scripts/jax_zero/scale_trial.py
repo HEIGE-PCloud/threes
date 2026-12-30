@@ -100,7 +100,7 @@ def fit(out, name, seed, inputs, *, state=None, until=STEPS, bf16=False):
         state = initial(trial.init(name, seed))
     start_step = int(state[-1])
     if (
-        not 0 <= start_step < until <= EXTENDED
+        not 0 <= start_step < until <= 432000
         or start_step % INTERVAL
         or until % INTERVAL
     ):
@@ -146,6 +146,7 @@ def fit(out, name, seed, inputs, *, state=None, until=STEPS, bf16=False):
             if end in (12000, STEPS, until) or end % 24000 == 0:
                 trial.save(out / f"{name}-{end}.npz", state[3])
                 trial.save(out / f"{name}-state-{end}.npz", state)
+    return state
 
 
 def run(args):
