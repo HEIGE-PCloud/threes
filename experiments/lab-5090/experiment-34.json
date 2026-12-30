@@ -1,0 +1,400 @@
+{
+  "settings": {
+    "study": "auxiliary",
+    "seed": 11414,
+    "games": 2048,
+    "game_seed": 753000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "arms": {
+      "all": [
+        "All eight",
+        8
+      ],
+      "tiles": [
+        "No survival",
+        7
+      ],
+      "none": [
+        "No auxiliaries",
+        0
+      ]
+    },
+    "score_weight": 0.25,
+    "aux_weight_per_target": 0.03125,
+    "batch": 2048,
+    "steps": 96000,
+    "simulations": [
+      0,
+      256
+    ],
+    "control_experiment": "24",
+    "explore": false
+  },
+  "results": {
+    "all-0": {
+      "games": 2048,
+      "mean_score": 79374.15234375,
+      "median_score": 69126.0,
+      "max_score": 623766,
+      "mean_moves": 720.83447265625,
+      "positions": 1476269,
+      "reached": [
+        1280,
+        315,
+        3,
+        0
+      ],
+      "wins": 0,
+      "early": 24,
+      "percentiles": [
+        20913.3,
+        29372.25,
+        88107.75,
+        200545.19999999998
+      ],
+      "histogram": [
+        108,
+        221,
+        439,
+        947,
+        122,
+        208,
+        3,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        28,
+        157,
+        580,
+        965,
+        312,
+        3,
+        0
+      ],
+      "label": "All eight",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "simulations": 0,
+      "train_seconds": 115.34217222849838,
+      "policy_loss": 1.05466890335083
+    },
+    "tiles-0": {
+      "games": 2048,
+      "mean_score": 79524.0556640625,
+      "median_score": 69160.5,
+      "max_score": 612765,
+      "mean_moves": 720.93115234375,
+      "positions": 1476467,
+      "reached": [
+        1262,
+        321,
+        5,
+        0
+      ],
+      "wins": 0,
+      "early": 29,
+      "percentiles": [
+        21151.5,
+        29227.5,
+        88623.75,
+        200865.3
+      ],
+      "histogram": [
+        121,
+        224,
+        440,
+        922,
+        128,
+        208,
+        5,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        11,
+        24,
+        153,
+        598,
+        941,
+        316,
+        5,
+        0
+      ],
+      "label": "No survival",
+      "vs_control": [
+        149.9033203125,
+        -3897.374841148603,
+        4197.181481773603
+      ],
+      "simulations": 0,
+      "train_seconds": 115.71096163289621,
+      "policy_loss": 1.0547263622283936
+    },
+    "none-0": {
+      "games": 2048,
+      "mean_score": 79709.2294921875,
+      "median_score": 69135.0,
+      "max_score": 618744,
+      "mean_moves": 721.94970703125,
+      "positions": 1478553,
+      "reached": [
+        1267,
+        318,
+        2,
+        0
+      ],
+      "wins": 0,
+      "early": 25,
+      "percentiles": [
+        20997.0,
+        29475.75,
+        88570.5,
+        201940.5
+      ],
+      "histogram": [
+        115,
+        218,
+        448,
+        937,
+        107,
+        221,
+        2,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        7,
+        26,
+        149,
+        598,
+        949,
+        316,
+        2,
+        0
+      ],
+      "label": "No auxiliaries",
+      "vs_control": [
+        335.0771484375,
+        -3767.2544834522396,
+        4437.40878032724
+      ],
+      "simulations": 0,
+      "train_seconds": 115.29215237451717,
+      "vs_tiles": [
+        185.173828125,
+        -4035.1690247543856,
+        4405.516681004386
+      ],
+      "policy_loss": 1.0545090436935425
+    },
+    "all-256": {
+      "games": 2048,
+      "mean_score": 301055.88720703125,
+      "median_score": 246349.5,
+      "max_score": 1623582,
+      "mean_moves": 1242.1416015625,
+      "positions": 2543906,
+      "reached": [
+        1874,
+        1384,
+        515,
+        16
+      ],
+      "wins": 16,
+      "early": 6,
+      "percentiles": [
+        66002.4,
+        88683.0,
+        536311.5,
+        718461.9
+      ],
+      "histogram": [
+        22,
+        37,
+        115,
+        479,
+        98,
+        782,
+        492,
+        23
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        3,
+        1,
+        30,
+        139,
+        490,
+        869,
+        499,
+        16
+      ],
+      "label": "All eight",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "simulations": 256,
+      "train_seconds": 115.34217222849838
+    },
+    "tiles-256": {
+      "games": 2048,
+      "mean_score": 311739.45849609375,
+      "median_score": 247684.5,
+      "max_score": 1616376,
+      "mean_moves": 1261.64208984375,
+      "positions": 2583843,
+      "reached": [
+        1869,
+        1411,
+        530,
+        22
+      ],
+      "wins": 22,
+      "early": 4,
+      "percentiles": [
+        64852.8,
+        88851.75,
+        553942.5,
+        733727.7
+      ],
+      "histogram": [
+        25,
+        43,
+        111,
+        451,
+        75,
+        813,
+        495,
+        35
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        33,
+        140,
+        458,
+        881,
+        508,
+        22
+      ],
+      "label": "No survival",
+      "vs_control": [
+        10683.5712890625,
+        -5853.32037291563,
+        27220.46295104063
+      ],
+      "simulations": 256,
+      "train_seconds": 115.71096163289621
+    },
+    "none-256": {
+      "games": 2048,
+      "mean_score": 326773.93212890625,
+      "median_score": 252706.5,
+      "max_score": 1616484,
+      "mean_moves": 1284.3701171875,
+      "positions": 2630390,
+      "reached": [
+        1906,
+        1435,
+        578,
+        24
+      ],
+      "wins": 24,
+      "early": 6,
+      "percentiles": [
+        69224.1,
+        88916.25,
+        566082.75,
+        738134.4
+      ],
+      "histogram": [
+        22,
+        31,
+        89,
+        462,
+        80,
+        786,
+        539,
+        39
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        7,
+        27,
+        107,
+        471,
+        857,
+        554,
+        24
+      ],
+      "label": "No auxiliaries",
+      "vs_control": [
+        25718.044921875,
+        9100.026528033133,
+        42336.06331571686
+      ],
+      "simulations": 256,
+      "train_seconds": 115.29215237451717,
+      "vs_tiles": [
+        15034.4736328125,
+        -1769.6187112469015,
+        31838.5659768719
+      ]
+    }
+  },
+  "short_answer": "No clear difference in mean score.",
+  "conclusion": "At 256 simulations, dropping survival alone changed the mean by +10,684 points (95% interval -5,853 to +27,220).",
+  "note": "Dropping all eight labels changed it by +25,718 points (95% interval +9,100 to +42,336). Removing the seven tile labels after dropping survival changed it by +15,034 points (95% interval -1,770 to +31,839). Single training seed. Reuses the quarter control from experiment 24."
+}

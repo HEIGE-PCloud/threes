@@ -191,11 +191,23 @@ The change in the milestone advantage from 32 to 256 simulations was −68,263 p
 
 Experiment 26 tests whether the relative scale of values and the PUCT exploration bonus explains the results of 23. Hold the multi-task model fixed on 1,024 fresh paired deals at 32 simulations. The planned comparison is mean score using milestones with exploration constant 0.035 versus 0.14. Also test both objectives at 0.00875, 0.035, 0.14 and 0.56. Treat the parameter sweep as exploratory. The constant changes the search bonus for underexplored moves even with random root noise and random move selection disabled.
 
+[26, search exploration](experiment-26.json) found that cutting the bonus from 0.14 to 0.035 lowered milestone mean score by 34% (181,652 to 119,988, paired change −61,663, 95% interval −71,920 to −51,407). Median fell from 185,073 to 88,972. The number reaching 6,144 dropped from 68 to 7. Searching for wins also declined (−13,690, interval −21,336 to −6,044). Both 0.00875 and 0.56 trailed 0.14 for each objective. No wins occurred. Keep 0.14 for the upcoming comparisons. This was a 32-simulation screen with one checkpoint, so the best value at 256 simulations is still unknown.
+
 ### Do the auxiliary losses help?
 
 In 22 the multi-task and win-only models were tied without search (−6 points, paired 95% interval −3,455 to +3,442). In 24, when both searched for wins, multi-task trailed win-only by 7.0% (−11,690 points, −20,860 to −2,520). That exploratory comparison changes the weight on winning from 0.25 to 0.03125 while adding six smaller tile targets and survival. It cannot isolate the survival label.
 
 Experiment 34 isolates the extra labels for the quarter-weight model. Compare all eight, seven tile labels without survival, and no extra labels. Survival means more than 50 moves remaining or eventual victory. Quarter uses score gain in search and never reads the survival output directly. Keep the policy, discounted gain and final score coefficients at 1, 0.25 and 0.125 respectively and each remaining auxiliary coefficient at 0.03125. Train both alternatives from the same seed and identical Gen 25–44 batches for 96k updates. Reuse the model from 15 and the archived 2,048 control games from 24 at 256 simulations. The primary comparison removes survival alone and measures paired mean score at 256. Also measure zero-search play on the same deals and compare removing all eight. Check any tentative winner on another training seed before generalizing.
+
+[34, auxiliary losses](experiment-34.json) used 2,048 paired deals with nearly identical training times (115–116 seconds). The planned comparison of dropping survival alone was inconclusive at 256 simulations. The exploratory comparison dropping all eight improved mean score by 8.5% and median by 2.6%. The advantage over dropping survival alone was +15,034 points (95% interval −1,770 to +31,839). There was no clear greedy advantage. This cannot identify which label matters or whether the effect will persist on another training seed.
+
+| Extra losses | Greedy mean | Search mean | Paired search gain over all eight, 95% interval | Search median | 6,144+ | Wins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| All eight | 79,374 | 301,056 | Reference | 246,350 | 515 | 16 |
+| Seven tiles | 79,524 | 311,739 | +10,684 [−5,853, +27,220] | 247,685 | 530 | 22 |
+| None | 79,709 | 326,774 | +25,718 [+9,100, +42,336] | 252,707 | 578 | 24 |
+
+The model without extras beat the full model on 51.9% of deals and the median paired difference was +1,449. A few large scores influence the mean, but capping each score at 531,441 still left a +14,542 difference. On 435 deals only the model without extras reached 6,144, versus 372 for the full model. Both had six games under 200 moves. Search still used the same discounted score gain for both.
 
 ### Depth and throughput
 
@@ -230,7 +242,15 @@ The [Gen 60 replay audit](replay-age-60.json) covers all 53,582,084 training pos
 * Count age in model changes since search, relative to the weights available just before fitting. At entry, the move-weighted mean age was 2.34 changes. At the Gen 60 fit it was 11.80. Of the whole buffer, 5.09% of moves arrived in the latest group and 0.63% were searched by the latest model, Gen 59. Uniform position sampling draws each position 1.83 times in expectation in this fit.
 * Assuming stationary game lengths and uniform phase within each collection interval, the average delay in moves is the sum of L(L−1)/2 over games divided by the total number of moves. Divide by the expected ticks to collect 2,069 games to estimate model changes. For 8,192, 4,096 and 2,048 live games, entry ages are approximately 2.33, 1.17 and 0.58. Add 9.5 for a uniform 20-generation window with equal-sized pools. Keeping 8,192 lanes and drawing half from the latest five groups and half from the older 15 would instead give 9.33 on this exact snapshot. Reweighting risks oversampling recent outcomes. Age alone cannot establish that a policy target has become less useful.
 
-Experiment 35 times 256-simulation search for three and six passes on the same 8,192 Gen 48 positions and random keys. Split each panel into one, two or four batches and rotate order over 12 warmed rounds. Measure positions per second and action changes relative to 8,192 at each depth. This isolates throughput. Changing completions per fit separately would also change policy refresh frequency. A comparison at matched learning budget should preserve optimizer steps per new game and replay capacity in games.
+[35, parallel games](experiment-35.json) timed 256-simulation search with exploration on the same 8,192 Gen 48 positions and random keys. Each panel ran in one, two or four batches, rotating order over 12 warmed rounds. Within each depth the chosen moves matched on every board. Ranges below show paired throughput across rounds.
+
+| Parallel games | Three passes, moves/s | Relative rate | Six passes, moves/s | Relative rate |
+| ---: | ---: | ---: | ---: | ---: |
+| 8,192 | 24,980 | 100% | 15,987 | 100% |
+| 4,096 | 18,741 | 74.8–75.4% | 13,196 | 82.4–83.0% |
+| 2,048 | 13,974 | 55.3–56.3% | 10,405 | 64.7–65.3% |
+
+Keep 8,192 games in flight for now. Halving parallelism would raise search time per move by 33% for three passes and 21% for six, for an estimated 10% reduction in average replay age. These are search timings, excluding environment steps and optimization. Changing completions per fit separately would also change policy refresh frequency. A comparison at matched learning budget should preserve optimizer steps per new game and replay capacity in games.
 
 Experiment 36 tests whether emphasizing recent games helps learning. Keep all 20 replay groups and draw 1,024 positions uniformly from the newest five and 1,024 from the other 15. Compare with 2,048 uniform draws over the entire window. Both arms use the same sampler shape, 96k starting model and optimizer state from 22, training keys and four rolling windows ending at Gen 45–48. Run 24k updates per window at 0.000064. The primary comparison is final greedy mean on 4,096 paired deals. Screen milestone search at 32 simulations on the first 1,024. A gain could reflect changes in game length or teacher strength across recorded Transformer games. The test cannot establish a causal effect of changing the number of live games or predict long-run self-play.
 
