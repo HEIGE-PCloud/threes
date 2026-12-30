@@ -1,0 +1,127 @@
+{
+  "settings": {
+    "folder": "gen-0040",
+    "mode": "search",
+    "variants": [
+      "exact",
+      "exact/adaptive",
+      "baseline/adaptive",
+      "baseline/random",
+      "exact/endgame"
+    ],
+    "batch": 8192,
+    "seed": 42021,
+    "panel_end": null,
+    "rounds": 6,
+    "calls": 1,
+    "sims": 256,
+    "explore": false,
+    "trace": false,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2"
+  },
+  "results": {
+    "baseline": {
+      "action_changes": 0,
+      "visit_changes": 0,
+      "mean_tv": 0.0,
+      "full": 8192,
+      "total_delta": 0.0,
+      "seconds": [
+        0.7262338730506599,
+        0.7276690900325775,
+        0.7298019821755588,
+        0.7280517250765115,
+        0.7314589009620249,
+        0.7288178061135113
+      ],
+      "positions_per_second": 11246.031061283138,
+      "speedup": 1.0
+    },
+    "exact": {
+      "action_changes": 0,
+      "visit_changes": 0,
+      "mean_tv": 0.0,
+      "full": 8192,
+      "total_delta": 0.0,
+      "seconds": [
+        0.6375297962222248,
+        0.6361625269055367,
+        0.6373016710858792,
+        0.6372285301331431,
+        0.6385604389943182,
+        0.6397334928624332
+      ],
+      "positions_per_second": 12851.894874069876,
+      "speedup": 1.1431849681310453
+    },
+    "exact/adaptive": {
+      "action_changes": 233,
+      "visit_changes": 6783,
+      "mean_tv": 0.023078441619873047,
+      "full": 2048,
+      "total_delta": 59455816.0,
+      "seconds": [
+        0.31851527094841003,
+        0.3163115088827908,
+        0.3168522189371288,
+        0.3172018120530993,
+        0.31688101100735366,
+        0.3180984971113503
+      ],
+      "positions_per_second": 25838.895810047772,
+      "speedup": 2.2978572104217303
+    },
+    "baseline/adaptive": {
+      "action_changes": 233,
+      "visit_changes": 6783,
+      "mean_tv": 0.023078441619873047,
+      "full": 2048,
+      "total_delta": 59455816.0,
+      "seconds": [
+        0.34979805792681873,
+        0.34819904691539705,
+        0.3481639481615275,
+        0.34837746201083064,
+        0.34873122605495155,
+        0.3486912199296057
+      ],
+      "positions_per_second": 23504.140157884747,
+      "speedup": 2.0899941702650677
+    },
+    "baseline/random": {
+      "action_changes": 319,
+      "visit_changes": 7158,
+      "mean_tv": 0.02105998992919922,
+      "full": 2048,
+      "total_delta": 59455816.0,
+      "seconds": [
+        0.36018316610716283,
+        0.35737526905722916,
+        0.35795322083868086,
+        0.35783664509654045,
+        0.35871383687481284,
+        0.35807813704013824
+      ],
+      "positions_per_second": 22881.67944004042,
+      "speedup": 2.035754055987931
+    },
+    "exact/endgame": {
+      "action_changes": 240,
+      "visit_changes": 7144,
+      "mean_tv": 0.020341873168945312,
+      "full": 2048,
+      "total_delta": 59455816.0,
+      "seconds": [
+        0.32871707901358604,
+        0.3276468110270798,
+        0.32827018410898745,
+        0.3279776619747281,
+        0.3288404908962548,
+        0.3289510738104582
+      ],
+      "positions_per_second": 24938.078589421988,
+      "speedup": 2.220357922366099
+    }
+  }
+}
