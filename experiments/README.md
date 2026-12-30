@@ -68,6 +68,54 @@ rate is the fraction of rows with rank at least 14. A matched run compares
 playing strength only. Timing through this bridge includes synchronization
 and Python overhead and should not be used for Rust speed measurements.
 
+## Matched 512-game comparison
+
+[Per-game results](paired-512.csv) cover all 512 fixed validation deals,
+IDs 30,000,000–30,000,511. Each CNN played every game with one frozen
+checkpoint, exploration off and a discount of 0.995. The last four columns
+count games reaching each tile or higher. Both Rust agents use the public
+card counter. Compute budgets differ.
+
+| Agent | Mean | Median | 1,536+ | 3,072+ | 6,144+ | 12,288 |
+|---|---:|---:|---:|---:|---:|---:|
+| Gen 65 CNN only | 11,117 | 8,439.0 | 8 | 0 | 0 | 0 |
+| Gen 128 CNN only | 17,722 | 10,701.0 | 30 | 0 | 0 | 0 |
+| Gen 65 CNN + 32 PUCT | 26,084 | 22,300.5 | 75 | 4 | 0 | 0 |
+| Gen 128 CNN + 32 PUCT | 41,905 | 27,856.5 | 153 | 19 | 1 | 0 |
+| Gen 65 CNN + 256 PUCT | 175,708 | 88,602.0 | 356 | 221 | 55 | 1 |
+| Gen 128 CNN + 256 PUCT | 197,727 | 89,173.5 | 373 | 235 | 70 | 1 |
+| Balanced depth 3, counted | 146,243 | 90,621.0 | 454 | 212 | 14 | 0 |
+| Fast cap 8, cutoff 0.003 | 295,158 | 246,183.0 | 498 | 390 | 108 | 3 |
+
+Gen 128 increased mean score over Gen 65 by 59.4% without search and
+60.7% at 32 simulations. At 256 simulations the observed gain was
+12.5% or 22,020 points. Gen 128 outscored Gen 65 on 276/512 deals.
+The 95% paired bootstrap interval for the mean gain was −3,317 to
+47,568 points, so this estimate is inconclusive.
+
+Fast cap 8 outscored Gen 128 with 256 simulations on 350/512 deals.
+Its mean gain was 97,431 points (95% interval 69,258 to 124,804).
+We resampled paired score differences using 10,000 multinomial draws
+over the 512 seed IDs with NumPy seed 20261229. This measures variation
+across deals for these checkpoints. The deals are reused for validation,
+and wins remain too rare to rank agents confidently by win probability.
+
+To reproduce, use the paired Rust commands above with `--games 512`.
+The Fast results combine the first 64 IDs with the remaining 448 starting
+at 30,000,064. Balanced ran on the server CPU and reproduced all 64 earlier
+Mac scores, move counts and highest tiles. For the CNNs, run the following
+in the JAX checkout with JAX 0.6.2 and the original checkpoints available.
+
+```sh
+python -m scripts.jax_zero.search_trial cnn-134k earlier --generations 25 45 65 --games 512 --seed 30000000 --simulations 0 32 256 --chunk 8 --require-gpu
+python -m scripts.jax_zero.search_trial cnn-134k later --generations 128 --games 512 --seed 30000000 --simulations 0 32 256 --chunk 8 --require-gpu
+```
+
+The separate Gen 128 policy evaluation averaged 17,722 versus 17,720
+in the training dashboard. The two runs shared 511 of 512
+(move count, score) pairs. The table uses the frozen search trial
+consistently across budgets.
+
 ## Matched 64-game pilot
 
 [Per-game results](paired-64.csv) cover IDs 30,000,000–30,000,063, the
@@ -138,3 +186,26 @@ user CPU seconds per game in seed order. At that small sample's average,
 1,000 games would take roughly 110 CPU hours. Game length
 and hardware matter substantially. This estimate applies only to our
 Rust agent and these four games.
+
+### Server timing on the same native seeds
+
+On an AMD EPYC 7642 host with a 23.04 CPU quota, Rust 1.100.1 and
+`RAYON_NUM_THREADS=16`, we ran the two commands below in sequence.
+Training and the CNN benchmark shared the host. The Rust process used
+only CPUs. Wall time includes process startup and excludes compilation.
+
+```sh
+export RAYON_NUM_THREADS=16
+target/release/evaluate --games 128 --seed 30000000 expectimax --count-cards --depth 3
+target/release/evaluate --games 128 --seed 30000000 fast-expectimax --depth-cap 8 --cutoff 0.003
+```
+
+| Search | Mean | Median | Elapsed | User CPU | Games/s |
+|---|---:|---:|---:|---:|---:|
+| Balanced depth 3, counted | 146,679 | 90,039 | 42.48 s | 628.57 s | 3.01 |
+| Fast cap 8, cutoff 0.003 | 278,495 | 247,611 | 157.25 s | 2,326.09 s | 0.81 |
+
+The two mean scores and tile counts matched the Mac runs above. On the
+M1 Pro, Balanced took 49.28 s elapsed, so the server completed about 16%
+more games per second in these runs. The Mac's cap-8 batches overlapped
+other CPU benchmarks, which makes their wall times hard to compare.
