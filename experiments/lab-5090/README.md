@@ -141,6 +141,17 @@ The sixteenth model agreed with 79.74% of search moves versus 79.42% for quarter
 
 Experiment 16 uses the same saved models with 0 and 32 simulations on 1,024 separate paired deals. Select the highest mean at 32 simulations among the three challengers, even if the quarter control wins. In 17 the primary comparison is that challenger versus quarter weight at 256 simulations on 1,024 further deals. Retest greedy play on those same deals. All comparisons exclude exploration. The final comparison is independent of the selection deals but conditional on these trained weights.
 
+[16, search screen](experiment-16.json) retested all four frozen 96k policies on 1,024 separate deals. All models used the same simulation count and each training fit took about 115 seconds. Search evaluation took 25.5–28.0 seconds per model including first-use compilation.
+
+| Score loss weight | Mean without search | Mean at 32 simulations | Difference from quarter at 32 · paired 95% interval | Reached 6,144 at 32 |
+| --- | ---: | ---: | ---: | ---: |
+| ¼ | 78,314 | 140,786 | Reference | 44 |
+| ½ | 72,242 | 115,521 | −25,265 [−35,839, −14,691] | 20 |
+| ⅛ | 81,713 | 137,578 | −3,208 [−14,612, +8,196] | 42 |
+| 1/16 | 88,649 | 142,292 | +1,506 [−9,673, +12,685] | 46 |
+
+The sixteenth model again led quarter without search (+13.2%). Its lead at 32 simulations was only 1.1%. On each deal, subtracting the no-search advantage from the 32-simulation advantage gave a mean change of −8,829 (−21,790 to +4,132). This leaves open whether search really narrows the gap. Sixteenth also had an inconclusive lead over eighth at 32 (+4,714, interval −6,320 to +15,748). Sixteenth qualified for experiment 17 by the prespecified ranking. The two evaluations share the same trained checkpoints and cannot establish robustness to training randomness.
+
 ### Depth and throughput
 
 Experiment 19 uses quarter weight on the same 20 generations to compare two, three and six passes between rows and columns. Keep the input and head widths fixed. Compare 96k updates and also compare with the first whole 1k checkpoint at or above the three-pass model's 48k training time. At similar time the learning rates can differ because the schedule follows update count. Use 4,096 new deals with no search and compare the actual timing differences. The matched initialization seed does not imply identical weights at different depths.

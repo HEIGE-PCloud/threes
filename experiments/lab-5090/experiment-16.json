@@ -1,0 +1,560 @@
+{
+  "settings": {
+    "study": "weight-search",
+    "games": 1024,
+    "game_seed": 747000000,
+    "simulations": [
+      0,
+      32
+    ],
+    "groups": [
+      [
+        "weights",
+        [
+          [
+            "20 gen \u00b7 \u00bc",
+            "wideq"
+          ],
+          [
+            "20 gen \u00b7 \u00bd",
+            "half"
+          ],
+          [
+            "20 gen \u00b7 \u215b",
+            "eighth"
+          ],
+          [
+            "20 gen \u00b7 1/16",
+            "sixteenth"
+          ]
+        ]
+      ]
+    ],
+    "discount": 0.995,
+    "explore": false
+  },
+  "results": {
+    "wideq0-0": {
+      "games": 1024,
+      "mean_score": 78314.138671875,
+      "median_score": 69156.0,
+      "max_score": 623940,
+      "mean_moves": 717.89453125,
+      "positions": 735124,
+      "reached": [
+        630,
+        151,
+        2,
+        0
+      ],
+      "wins": 0,
+      "early": 15,
+      "percentiles": [
+        21258.3,
+        29394.0,
+        88341.0,
+        200269.5
+      ],
+      "histogram": [
+        63,
+        106,
+        225,
+        468,
+        54,
+        106,
+        2,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        16,
+        77,
+        300,
+        479,
+        149,
+        2,
+        0
+      ],
+      "label": "20 gen \u00b7 \u00bc",
+      "simulations": 0,
+      "elapsed": 2.7735243309289217,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "wideq0-32": {
+      "games": 1024,
+      "mean_score": 140786.02734375,
+      "median_score": 88273.5,
+      "max_score": 790854,
+      "mean_moves": 911.0986328125,
+      "positions": 932965,
+      "reached": [
+        794,
+        378,
+        44,
+        0
+      ],
+      "wins": 0,
+      "early": 12,
+      "percentiles": [
+        26020.20000000001,
+        65460.75,
+        206979.75,
+        263568.3
+      ],
+      "histogram": [
+        40,
+        52,
+        138,
+        406,
+        73,
+        271,
+        44,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        13,
+        46,
+        171,
+        416,
+        334,
+        44,
+        0
+      ],
+      "label": "20 gen \u00b7 \u00bc",
+      "simulations": 32,
+      "elapsed": 28.03367499401793,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "vs_greedy": [
+        62471.888671875,
+        53117.357956040265,
+        71826.41938770974
+      ]
+    },
+    "half0-0": {
+      "games": 1024,
+      "mean_score": 72241.72265625,
+      "median_score": 66879.0,
+      "max_score": 600291,
+      "mean_moves": 686.6396484375,
+      "positions": 703119,
+      "reached": [
+        591,
+        132,
+        1,
+        0
+      ],
+      "wins": 0,
+      "early": 17,
+      "percentiles": [
+        20191.200000000004,
+        28188.0,
+        86118.75,
+        189781.20000000004
+      ],
+      "histogram": [
+        71,
+        122,
+        240,
+        454,
+        54,
+        82,
+        1,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        19,
+        78,
+        332,
+        459,
+        131,
+        1,
+        0
+      ],
+      "label": "20 gen \u00b7 \u00bd",
+      "simulations": 0,
+      "elapsed": 0.4108492929954082,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        -6072.416015625,
+        -11612.074912362239,
+        -532.757118887761
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "half0-32": {
+      "games": 1024,
+      "mean_score": 115521.3720703125,
+      "median_score": 83485.5,
+      "max_score": 777891,
+      "mean_moves": 840.3037109375,
+      "positions": 860471,
+      "reached": [
+        736,
+        296,
+        20,
+        0
+      ],
+      "wins": 0,
+      "early": 12,
+      "percentiles": [
+        23889.3,
+        30515.25,
+        190383.75,
+        251220.6
+      ],
+      "histogram": [
+        45,
+        67,
+        176,
+        429,
+        62,
+        225,
+        20,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        15,
+        51,
+        221,
+        440,
+        276,
+        20,
+        0
+      ],
+      "label": "20 gen \u00b7 \u00bd",
+      "simulations": 32,
+      "elapsed": 25.965198617894202,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        -25264.6552734375,
+        -35838.54233710412,
+        -14690.768209770884
+      ],
+      "vs_greedy": [
+        43279.6494140625,
+        35719.77269002058,
+        50839.52613810442
+      ]
+    },
+    "eighth0-0": {
+      "games": 1024,
+      "mean_score": 81713.1328125,
+      "median_score": 69639.0,
+      "max_score": 619092,
+      "mean_moves": 732.4208984375,
+      "positions": 749999,
+      "reached": [
+        654,
+        165,
+        3,
+        0
+      ],
+      "wins": 0,
+      "early": 10,
+      "percentiles": [
+        21899.7,
+        29584.5,
+        88580.25,
+        204753.6
+      ],
+      "histogram": [
+        57,
+        105,
+        208,
+        481,
+        56,
+        114,
+        3,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        11,
+        76,
+        281,
+        489,
+        162,
+        3,
+        0
+      ],
+      "label": "20 gen \u00b7 \u215b",
+      "simulations": 0,
+      "elapsed": 0.48547364701516926,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        3398.994140625,
+        -2664.7563617468923,
+        9462.744642996891
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "eighth0-32": {
+      "games": 1024,
+      "mean_score": 137578.0546875,
+      "median_score": 87957.0,
+      "max_score": 790800,
+      "mean_moves": 901.73046875,
+      "positions": 923372,
+      "reached": [
+        793,
+        364,
+        42,
+        0
+      ],
+      "wins": 0,
+      "early": 9,
+      "percentiles": [
+        25296.000000000004,
+        63909.0,
+        206709.0,
+        262062.00000000003
+      ],
+      "histogram": [
+        45,
+        56,
+        130,
+        412,
+        71,
+        268,
+        42,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        9,
+        49,
+        171,
+        429,
+        322,
+        42,
+        0
+      ],
+      "label": "20 gen \u00b7 \u215b",
+      "simulations": 32,
+      "elapsed": 26.165983638027683,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        -3207.97265625,
+        -14612.394336714342,
+        8196.449024214342
+      ],
+      "vs_greedy": [
+        55864.921875,
+        46881.8161497352,
+        64848.0276002648
+      ]
+    },
+    "sixteenth0-0": {
+      "games": 1024,
+      "mean_score": 88649.1005859375,
+      "median_score": 70036.5,
+      "max_score": 711849,
+      "mean_moves": 752.185546875,
+      "positions": 770238,
+      "reached": [
+        676,
+        187,
+        9,
+        0
+      ],
+      "wins": 0,
+      "early": 11,
+      "percentiles": [
+        22977.9,
+        29752.5,
+        88959.75,
+        206559.0
+      ],
+      "histogram": [
+        46,
+        97,
+        205,
+        480,
+        61,
+        126,
+        9,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        9,
+        58,
+        277,
+        489,
+        178,
+        9,
+        0
+      ],
+      "label": "20 gen \u00b7 1/16",
+      "simulations": 0,
+      "elapsed": 0.4832538680639118,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        10334.9619140625,
+        3752.346464764869,
+        16917.57736336013
+      ],
+      "vs_greedy": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "sixteenth0-32": {
+      "games": 1024,
+      "mean_score": 142292.09765625,
+      "median_score": 88603.5,
+      "max_score": 790560,
+      "mean_moves": 920.71484375,
+      "positions": 942812,
+      "reached": [
+        817,
+        375,
+        46,
+        0
+      ],
+      "wins": 0,
+      "early": 4,
+      "percentiles": [
+        28556.400000000005,
+        67587.75,
+        208262.25,
+        261097.80000000005
+      ],
+      "histogram": [
+        23,
+        47,
+        137,
+        433,
+        58,
+        280,
+        46,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        5,
+        33,
+        168,
+        442,
+        329,
+        46,
+        0
+      ],
+      "label": "20 gen \u00b7 1/16",
+      "simulations": 32,
+      "elapsed": 25.473887250991538,
+      "source": "weights",
+      "training_seed": 11414,
+      "vs_control": [
+        1506.0703125,
+        -9672.827989882091,
+        12684.968614882091
+      ],
+      "vs_greedy": [
+        53642.9970703125,
+        44126.41553883879,
+        63159.57860178621
+      ]
+    }
+  },
+  "conclusion": "At 32 simulations against quarter weight, 20 gen \u00b7 \u00bd -25,265 points (-35,839 to -14,691, behind), 20 gen \u00b7 \u215b -3,208 points (-14,612 to +8,196, uncertain), 20 gen \u00b7 1/16 +1,506 points (-9,673 to +12,685, uncertain).",
+  "note": "Paired 95% intervals measure variation over deals. The search column compares each model to its own greedy policy. Self-play with exploration can produce a different ranking."
+}

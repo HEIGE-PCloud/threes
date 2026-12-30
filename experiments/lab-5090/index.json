@@ -55,6 +55,9 @@
       "id": "16", "kind": "arch", "file": "weight-search/screen.json", "live": "live.json",
       "process": "arch:results/weight-search", "waiting": "queued", "study": "weight-search",
       "title": "Which weight gives search the most useful model?",
+      "tldr": "Too close to call among ¼, ⅛ and 1/16. Half was 18% worse than ¼.",
+      "conclusion": "At 32 simulations, 1/16 led quarter by 1.1% and eighth trailed quarter by 2.3%. Neither difference was clear. Half trailed quarter by 17.9%.",
+      "note": "On the same 1,024 deals, 1/16 led quarter by 13.2% without search. The difference in its advantage across budgets was inconclusive (−8,829 points, paired 95% interval −21,790 to +4,132). Experiment 17 compares 1/16 and quarter at 256 simulations on fresh deals.",
       "question": "Does better play without search translate into better play at 32 simulations?",
       "method": "Run all four 96k models from experiment 15 on 1,024 fresh paired deals at zero and 32 simulations. Quarter weight is the control. Select the strongest alternative by mean score with 32 simulations for a separate full-budget comparison.",
       "label": "Search screen"
