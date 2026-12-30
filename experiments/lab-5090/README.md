@@ -135,6 +135,10 @@ Changing the move probabilities had the larger isolated effect. Both outputs hel
 
 Experiment 15 holds 20 generations of replay, initialization, sample order, augmentation and training time budget fixed across four loss scales. It uses a different training seed from 12. Compare half, eighth and sixteenth weights against quarter weight on 4,096 fresh paired deals after 96k updates. Track held-out losses at their original coefficients. Earlier checkpoints show learning speed.
 
+[15, score weights](experiment-15.json) took 115.3–115.6 seconds of training per fit. Mean score without search was 67,702 at half, 80,739 at quarter, 85,426 at eighth and 87,950 at sixteenth weight. Relative to quarter, eighth gained 5.8% and sixteenth gained 8.9%. The sixteenth increase was +7,212 points (paired 95% interval +4,108 to +10,315). The difference between sixteenth and eighth was inconclusive at +2,524 (−718 to +5,766). These are screening intervals over deals for one fit per setting.
+
+The sixteenth model agreed with 79.74% of search moves versus 79.42% for quarter, but its held-out discounted gain loss was slightly worse (1.1779 versus 1.1730). Stronger greedy play may trade off against the accuracy of the score estimates used in search. The two search experiments use independent deals.
+
 Experiment 16 uses the same saved models with 0 and 32 simulations on 1,024 separate paired deals. Select the highest mean at 32 simulations among the three challengers, even if the quarter control wins. In 17 the primary comparison is that challenger versus quarter weight at 256 simulations on 1,024 further deals. Retest greedy play on those same deals. All comparisons exclude exploration. The final comparison is independent of the selection deals but conditional on these trained weights.
 
 ### Depth and throughput
