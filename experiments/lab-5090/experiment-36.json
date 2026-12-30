@@ -1,0 +1,788 @@
+{
+  "settings": {
+    "study": "recency",
+    "seed": 11414,
+    "games": 4096,
+    "game_seed": 762000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "rounds": 4,
+    "schedules": [
+      [
+        24000,
+        4
+      ],
+      [
+        24000,
+        4
+      ]
+    ],
+    "held": 65536,
+    "batch": 2048,
+    "start_age": 96000,
+    "search_games": 1024,
+    "simulations": 32,
+    "newest_generations": 5,
+    "recent_fraction": 0.5,
+    "window": 20
+  },
+  "results": {
+    "start": {
+      "games": 4096,
+      "mean_score": 90779.4990234375,
+      "median_score": 75027.0,
+      "max_score": 623688,
+      "mean_moves": 765.290771484375,
+      "positions": 3134631,
+      "reached": [
+        2730,
+        788,
+        29,
+        0
+      ],
+      "wins": 0,
+      "early": 49,
+      "percentiles": [
+        23244.0,
+        29787.0,
+        89409.75,
+        206785.5
+      ],
+      "histogram": [
+        156,
+        359,
+        850,
+        1890,
+        271,
+        541,
+        29,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        12,
+        38,
+        206,
+        1108,
+        1942,
+        759,
+        29,
+        0
+      ],
+      "label": "Starting policy",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "round": 0,
+      "simulations": 0
+    },
+    "uniform-1": {
+      "games": 4096,
+      "mean_score": 94962.26879882812,
+      "median_score": 80080.5,
+      "max_score": 794310,
+      "mean_moves": 783.6162109375,
+      "positions": 3209692,
+      "reached": [
+        2903,
+        842,
+        26,
+        0
+      ],
+      "wins": 0,
+      "early": 32,
+      "percentiles": [
+        23566.5,
+        30347.25,
+        90303.0,
+        207645.0
+      ],
+      "histogram": [
+        150,
+        320,
+        723,
+        2008,
+        260,
+        608,
+        27,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        38,
+        193,
+        957,
+        2061,
+        816,
+        26,
+        0
+      ],
+      "label": "Uniform replay",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "round": 1,
+      "simulations": 0,
+      "first": 26,
+      "last": 45,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 28.83801842108369,
+      "policy_loss": 1.0514243841171265,
+      "win_brier": 0.0044935401529073715,
+      "vs_start": [
+        4182.769775390625,
+        767.3005777587991,
+        7598.238973022451
+      ],
+      "gain_per_minute": 8702.61551466221
+    },
+    "uniform-2": {
+      "games": 4096,
+      "mean_score": 100971.84228515625,
+      "median_score": 82069.5,
+      "max_score": 802263,
+      "mean_moves": 798.447509765625,
+      "positions": 3270441,
+      "reached": [
+        2949,
+        961,
+        39,
+        0
+      ],
+      "wins": 0,
+      "early": 51,
+      "percentiles": [
+        23287.5,
+        30363.0,
+        93330.75,
+        224248.5
+      ],
+      "histogram": [
+        192,
+        289,
+        666,
+        1949,
+        252,
+        709,
+        38,
+        1
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        4,
+        59,
+        212,
+        871,
+        1988,
+        922,
+        39,
+        0
+      ],
+      "label": "Uniform replay",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "round": 2,
+      "simulations": 0,
+      "first": 27,
+      "last": 46,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 57.806996553204954,
+      "policy_loss": 1.0507724285125732,
+      "win_brier": 0.00450081005692482,
+      "vs_start": [
+        10192.34326171875,
+        6535.171772630778,
+        13849.514750806722
+      ],
+      "gain_per_minute": 10579.006559184741
+    },
+    "uniform-3": {
+      "games": 4096,
+      "mean_score": 106045.59814453125,
+      "median_score": 82533.0,
+      "max_score": 789984,
+      "mean_moves": 817.21875,
+      "positions": 3347328,
+      "reached": [
+        2972,
+        1027,
+        55,
+        0
+      ],
+      "wins": 0,
+      "early": 29,
+      "percentiles": [
+        24109.5,
+        31013.25,
+        178316.25,
+        240208.5
+      ],
+      "histogram": [
+        132,
+        295,
+        697,
+        1901,
+        249,
+        767,
+        55,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        34,
+        173,
+        914,
+        1945,
+        972,
+        55,
+        0
+      ],
+      "label": "Uniform replay",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "round": 3,
+      "simulations": 0,
+      "first": 28,
+      "last": 47,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 86.8194060891401,
+      "policy_loss": 1.050163984298706,
+      "win_brier": 0.004517091903835535,
+      "vs_start": [
+        15266.09912109375,
+        11499.980372871038,
+        19032.217869316464
+      ],
+      "gain_per_minute": 10550.244335064619
+    },
+    "uniform-4": {
+      "games": 4096,
+      "mean_score": 110004.21533203125,
+      "median_score": 82870.5,
+      "max_score": 755403,
+      "mean_moves": 831.100341796875,
+      "positions": 3404187,
+      "reached": [
+        3092,
+        1130,
+        49,
+        0
+      ],
+      "wins": 0,
+      "early": 22,
+      "percentiles": [
+        26473.5,
+        60819.75,
+        187140.75,
+        243360.0
+      ],
+      "histogram": [
+        121,
+        268,
+        614,
+        1933,
+        281,
+        830,
+        49,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        26,
+        170,
+        804,
+        1962,
+        1081,
+        49,
+        0
+      ],
+      "label": "Uniform replay",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "round": 4,
+      "simulations": 0,
+      "first": 29,
+      "last": 48,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 115.7921449271962,
+      "policy_loss": 1.0496762990951538,
+      "win_brier": 0.004635226912796497,
+      "vs_start": [
+        19224.71630859375,
+        15444.69625629019,
+        23004.73636089731
+      ],
+      "gain_per_minute": 9961.668636856777
+    },
+    "uniform-search": {
+      "games": 1024,
+      "mean_score": 209463.9287109375,
+      "median_score": 202447.5,
+      "max_score": 797154,
+      "mean_moves": 1094.7119140625,
+      "positions": 1120985,
+      "reached": [
+        948,
+        650,
+        103,
+        0
+      ],
+      "wins": 0,
+      "early": 3,
+      "percentiles": [
+        67433.7,
+        88185.0,
+        258702.0,
+        489284.70000000723
+      ],
+      "histogram": [
+        7,
+        21,
+        48,
+        289,
+        123,
+        433,
+        103,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        6,
+        66,
+        298,
+        547,
+        103,
+        0
+      ],
+      "label": "Uniform replay",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "round": 4,
+      "simulations": 32,
+      "train_seconds": 115.7921449271962,
+      "vs_greedy": [
+        101529.263671875,
+        90633.86410997977,
+        112424.66323377023
+      ]
+    },
+    "recent-1": {
+      "games": 4096,
+      "mean_score": 98751.08056640625,
+      "median_score": 81082.5,
+      "max_score": 741840,
+      "mean_moves": 789.60888671875,
+      "positions": 3234238,
+      "reached": [
+        2854,
+        945,
+        37,
+        0
+      ],
+      "wins": 0,
+      "early": 29,
+      "percentiles": [
+        23574.0,
+        30207.0,
+        92895.75,
+        211056.0
+      ],
+      "histogram": [
+        169,
+        304,
+        769,
+        1873,
+        280,
+        664,
+        37,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        35,
+        209,
+        993,
+        1909,
+        908,
+        37,
+        0
+      ],
+      "label": "Half from newest five",
+      "vs_control": [
+        3788.811767578125,
+        136.19944979820866,
+        7441.424085358041
+      ],
+      "round": 1,
+      "simulations": 0,
+      "first": 26,
+      "last": 45,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 28.83186021912843,
+      "policy_loss": 1.051388144493103,
+      "win_brier": 0.0047212690114974976,
+      "vs_start": [
+        7971.58154296875,
+        4379.769109215388,
+        11563.393976722113
+      ],
+      "gain_per_minute": 16589.10971900458
+    },
+    "recent-2": {
+      "games": 4096,
+      "mean_score": 103066.72119140625,
+      "median_score": 82135.5,
+      "max_score": 757560,
+      "mean_moves": 807.1943359375,
+      "positions": 3306268,
+      "reached": [
+        2947,
+        998,
+        42,
+        0
+      ],
+      "wins": 0,
+      "early": 34,
+      "percentiles": [
+        23995.5,
+        30473.25,
+        119438.25,
+        239470.5
+      ],
+      "histogram": [
+        140,
+        309,
+        700,
+        1902,
+        268,
+        735,
+        42,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7,
+        32,
+        180,
+        930,
+        1949,
+        956,
+        42,
+        0
+      ],
+      "label": "Half from newest five",
+      "vs_control": [
+        2094.87890625,
+        -1690.3084898021525,
+        5880.0663023021525
+      ],
+      "round": 2,
+      "simulations": 0,
+      "first": 27,
+      "last": 46,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 57.747840150026605,
+      "policy_loss": 1.0506377220153809,
+      "win_brier": 0.004548659548163414,
+      "vs_start": [
+        12287.22216796875,
+        8621.578297872193,
+        15952.866038065307
+      ],
+      "gain_per_minute": 12766.4225737763
+    },
+    "recent-3": {
+      "games": 4096,
+      "mean_score": 104811.03735351562,
+      "median_score": 82338.0,
+      "max_score": 796245,
+      "mean_moves": 813.1435546875,
+      "positions": 3330636,
+      "reached": [
+        2976,
+        1017,
+        45,
+        0
+      ],
+      "wins": 0,
+      "early": 30,
+      "percentiles": [
+        25312.5,
+        31116.75,
+        128710.5,
+        239494.5
+      ],
+      "histogram": [
+        127,
+        273,
+        720,
+        1916,
+        285,
+        728,
+        47,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        7,
+        31,
+        174,
+        907,
+        1959,
+        972,
+        45,
+        0
+      ],
+      "label": "Half from newest five",
+      "vs_control": [
+        -1234.560791015625,
+        -5281.180257812712,
+        2812.0586757814613
+      ],
+      "round": 3,
+      "simulations": 0,
+      "first": 28,
+      "last": 47,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 86.65559882298112,
+      "policy_loss": 1.0501198768615723,
+      "win_brier": 0.004666434600949287,
+      "vs_start": [
+        14031.538330078125,
+        10282.217375945736,
+        17780.859284210514
+      ],
+      "gain_per_minute": 9715.382632396248
+    },
+    "recent-4": {
+      "games": 4096,
+      "mean_score": 108406.04296875,
+      "median_score": 82696.5,
+      "max_score": 775362,
+      "mean_moves": 824.654052734375,
+      "positions": 3377783,
+      "reached": [
+        3035,
+        1072,
+        55,
+        0
+      ],
+      "wins": 0,
+      "early": 29,
+      "percentiles": [
+        25798.5,
+        34026.75,
+        183971.25,
+        241276.5
+      ],
+      "histogram": [
+        133,
+        253,
+        675,
+        1916,
+        274,
+        789,
+        56,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        28,
+        158,
+        872,
+        1963,
+        1017,
+        55,
+        0
+      ],
+      "label": "Half from newest five",
+      "vs_control": [
+        -1598.17236328125,
+        -5655.324773950382,
+        2458.980047387882
+      ],
+      "round": 4,
+      "simulations": 0,
+      "first": 29,
+      "last": 48,
+      "updates": 24000,
+      "lr": 6.4e-05,
+      "train_seconds": 115.73569807689637,
+      "policy_loss": 1.0496281385421753,
+      "win_brier": 0.004741597920656204,
+      "vs_start": [
+        17626.5439453125,
+        13835.417587317887,
+        21417.670303307113
+      ],
+      "gain_per_minute": 9137.998511194628
+    },
+    "recent-search": {
+      "games": 1024,
+      "mean_score": 221539.681640625,
+      "median_score": 206059.5,
+      "max_score": 1608321,
+      "mean_moves": 1129.9658203125,
+      "positions": 1157085,
+      "reached": [
+        971,
+        673,
+        115,
+        1
+      ],
+      "wins": 1,
+      "early": 0,
+      "percentiles": [
+        70916.1,
+        88613.25,
+        260656.5,
+        546536.7000000002
+      ],
+      "histogram": [
+        6,
+        11,
+        36,
+        295,
+        98,
+        463,
+        114,
+        1
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        10,
+        42,
+        298,
+        558,
+        114,
+        1
+      ],
+      "label": "Half from newest five",
+      "vs_control": [
+        12075.7529296875,
+        -2120.5058834554093,
+        26272.011742830407
+      ],
+      "round": 4,
+      "simulations": 32,
+      "train_seconds": 115.73569807689637,
+      "vs_greedy": [
+        110822.70703125,
+        99112.15547933712,
+        122533.25858316288
+      ]
+    }
+  },
+  "short_answer": "No clear difference in mean score.",
+  "conclusion": "After four rounds, allocating half of each batch to the newest five groups changed greedy mean score by -1,598 points (95% interval -5,655 to +2,459).",
+  "note": "At 32 simulations, the difference was +12,076 points (95% interval -2,121 to +26,272). One seed, recorded Transformer games. Completion order can also change the mix of game lengths."
+}

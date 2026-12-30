@@ -1,0 +1,365 @@
+{
+  "settings": {
+    "study": "visit-budget",
+    "seed": 11414,
+    "games": 4096,
+    "game_seed": 761000000,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "train_positions": 1048576,
+    "held": 32768,
+    "updates": 4000,
+    "batch": 2048,
+    "lr": 6.4e-05,
+    "train_exploration": true,
+    "held_exploration": false
+  },
+  "results": {
+    "start": {
+      "games": 4096,
+      "mean_score": 93190.1279296875,
+      "median_score": 79932.0,
+      "max_score": 796512,
+      "mean_moves": 774.082763671875,
+      "positions": 3170643,
+      "reached": [
+        2788,
+        857,
+        20,
+        0
+      ],
+      "wins": 0,
+      "early": 52,
+      "percentiles": [
+        23082.0,
+        29831.25,
+        90291.75,
+        208216.5
+      ],
+      "histogram": [
+        192,
+        341,
+        775,
+        1888,
+        270,
+        609,
+        21,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        7,
+        57,
+        232,
+        1008,
+        1931,
+        837,
+        20,
+        0
+      ],
+      "label": "Starting policy",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "imitation": {
+        "agreement": 0.7672119140625,
+        "kl": 0.046793967485427856,
+        "policy_entropy": 1.0505791902542114,
+        "search_entropy": 0.96699059009552,
+        "confidence": 0.48984235525131226
+      }
+    },
+    "full": {
+      "games": 4096,
+      "mean_score": 109693.78344726562,
+      "median_score": 83079.0,
+      "max_score": 776988,
+      "mean_moves": 829.344970703125,
+      "positions": 3396997,
+      "reached": [
+        3064,
+        1159,
+        41,
+        0
+      ],
+      "wins": 0,
+      "early": 36,
+      "percentiles": [
+        24042.0,
+        48222.75,
+        187334.25,
+        240273.0
+      ],
+      "histogram": [
+        141,
+        289,
+        601,
+        1871,
+        310,
+        843,
+        41,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        44,
+        176,
+        806,
+        1905,
+        1118,
+        41,
+        0
+      ],
+      "label": "256",
+      "vs_control": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "train_seconds": 4.611809171969071,
+      "imitation": {
+        "agreement": 0.778045654296875,
+        "kl": 0.03920944780111313,
+        "policy_entropy": 1.0306437015533447,
+        "search_entropy": 0.96699059009552,
+        "confidence": 0.5013168454170227
+      },
+      "vs_start": [
+        16503.655517578125,
+        12770.937449266428,
+        20236.37358588982
+      ],
+      "target_tv": 0.0
+    },
+    "half": {
+      "games": 4096,
+      "mean_score": 109909.37329101562,
+      "median_score": 83751.0,
+      "max_score": 736236,
+      "mean_moves": 830.869384765625,
+      "positions": 3403241,
+      "reached": [
+        3076,
+        1120,
+        54,
+        0
+      ],
+      "wins": 0,
+      "early": 30,
+      "percentiles": [
+        25275.0,
+        59728.5,
+        186529.5,
+        240502.5
+      ],
+      "histogram": [
+        121,
+        279,
+        620,
+        1910,
+        325,
+        787,
+        54,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        35,
+        167,
+        813,
+        1956,
+        1066,
+        54,
+        0
+      ],
+      "label": "128",
+      "vs_control": [
+        215.58984375,
+        -3753.3055407737475,
+        4184.485228273747
+      ],
+      "train_seconds": 4.639049696037546,
+      "imitation": {
+        "agreement": 0.776947021484375,
+        "kl": 0.0405600480735302,
+        "policy_entropy": 1.0419647693634033,
+        "search_entropy": 0.96699059009552,
+        "confidence": 0.4954596161842346
+      },
+      "vs_start": [
+        16719.245361328125,
+        12995.425894940374,
+        20443.064827715876
+      ],
+      "target_tv": 0.032490551471710205
+    },
+    "short": {
+      "games": 4096,
+      "mean_score": 104392.13891601562,
+      "median_score": 82285.5,
+      "max_score": 775641,
+      "mean_moves": 810.469970703125,
+      "positions": 3319685,
+      "reached": [
+        2946,
+        1063,
+        38,
+        0
+      ],
+      "wins": 0,
+      "early": 23,
+      "percentiles": [
+        23727.0,
+        30513.75,
+        181125.0,
+        238066.5
+      ],
+      "histogram": [
+        124,
+        345,
+        681,
+        1843,
+        334,
+        730,
+        39,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        7,
+        25,
+        191,
+        926,
+        1883,
+        1025,
+        38,
+        0
+      ],
+      "label": "64",
+      "vs_control": [
+        -5301.64453125,
+        -9189.231065440576,
+        -1414.057997059424
+      ],
+      "train_seconds": 4.615161018911749,
+      "imitation": {
+        "agreement": 0.7762451171875,
+        "kl": 0.042273085564374924,
+        "policy_entropy": 1.0502610206604004,
+        "search_entropy": 0.96699059009552,
+        "confidence": 0.4927772283554077
+      },
+      "vs_start": [
+        11202.010986328125,
+        7533.7766184797365,
+        14870.245354176514
+      ],
+      "target_tv": 0.05183029547333717
+    },
+    "adaptive": {
+      "games": 4096,
+      "mean_score": 106318.46997070312,
+      "median_score": 82605.0,
+      "max_score": 794286,
+      "mean_moves": 818.43310546875,
+      "positions": 3352302,
+      "reached": [
+        3016,
+        1071,
+        47,
+        0
+      ],
+      "wins": 0,
+      "early": 26,
+      "percentiles": [
+        24412.5,
+        33914.25,
+        182812.5,
+        237103.5
+      ],
+      "histogram": [
+        132,
+        290,
+        657,
+        1902,
+        319,
+        749,
+        47,
+        0
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        32,
+        181,
+        864,
+        1945,
+        1024,
+        47,
+        0
+      ],
+      "label": "64 \u2192 256",
+      "vs_control": [
+        -3375.3134765625,
+        -7291.555941727631,
+        540.9289886026313
+      ],
+      "train_seconds": 4.627637088065967,
+      "imitation": {
+        "agreement": 0.7769775390625,
+        "kl": 0.04179350286722183,
+        "policy_entropy": 1.0489320755004883,
+        "search_entropy": 0.96699059009552,
+        "confidence": 0.49320581555366516
+      },
+      "vs_start": [
+        13128.342041015625,
+        9475.20066797073,
+        16781.48341406052
+      ],
+      "target_tv": 0.0414346344769001
+    }
+  },
+  "short_answer": "No clear difference in mean score.",
+  "conclusion": "Students trained on adaptive versus full visits differed by -3,375 points (95% interval -7,292 to +541) without search.",
+  "note": "Identical starting weights, optimizer, batches and boards. Each student learns only visit probabilities. Held-out targets use 256 simulations without root noise. This isolates one round of learning from a frozen teacher."
+}

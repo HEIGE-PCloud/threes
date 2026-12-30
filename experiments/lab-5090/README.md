@@ -287,6 +287,34 @@ Changing only search improved the quarter mean by 35.3% at 32 simulations (+46,6
 
 Retain trained milestone heads when evaluating this configuration. The auxiliary-free models in 34 and 37 can only use score search. Changing supervision and the search objective together would obscure which change helped. Thresholds, model depth and performance after fresh self-play remain open.
 
+[30, optimizer settings](experiment-30.json) found that 48k at 0.000128 gained 7.0% in final greedy mean over 48k at 0.000064 (+8,232, paired 95% interval +3,683 to +12,780). With 32 simulations the difference was inconclusive (+12,790, −2,791 to +28,372). At 24k and 0.000128 the final greedy difference from 48k at 0.000064 was +1,105 (−3,263 to +5,473).
+
+[36, recent replay](experiment-36.json) found no clear benefit from allocating half of each batch to the newest five groups. After four rounds the paired difference was −1,598 (−5,655 to +2,459) without search and +12,076 (−2,121 to +26,272) at 32 simulations.
+
+### Adaptive search for training
+
+[31, gameplay](experiment-31.json) tried to cut the cost of 256 simulations with the multi-task teacher. The original adaptive rule sorted boards by the absolute gap in visits between the two leading actions after 64 simulations and continued the closest quarter to 256. It reused the tree and broke ties with a separate random draw. It had no information about how the lead was changing.
+
+| Search | Average simulations | Mean on 1,024 deals | Moves per second with exploration |
+| --- | ---: | ---: | ---: |
+| Fixed 64 | 64 | 212,516 | 106,467 |
+| Close votes | 112 | 220,766 | 46,413 |
+| Fixed 128 | 128 | 242,963 | 52,146 |
+| Fixed 256 | 256 | 267,976 | 25,385 |
+
+Close votes lost 17.6% versus fixed 256 (paired difference −47,210, 95% interval −62,017 to −32,403). It also trailed fixed 128 in both score and throughput. Smaller batches can waste GPU capacity even when they save simulations. The throughput panel used 8,192 positions. Paired games used 1,024 lanes without exploration.
+
+[32, policy training](experiment-32.json) isolated the effect on students learning from the visit distributions. After 4,000 updates, the student trained on adaptive visits scored 106,318 without search versus 109,694 for fixed 256 on 4,096 paired games. The difference of −3,375 (−7,292 to +541) was inconclusive.
+
+**38 asks where to spend extra search above 256.** Use the three-pass Quarter model at 96k with doubling milestone weights. Fit on 8,192 positions each from Gen 45 and 46, then freeze the rules before reading 8,192 each from Gen 47 and 48. All are held-out replay games. On each position track one tree at 128, 256, 512 and 2,048 simulations. Two additional 2,048-simulation trees share the noisy root prior but use independent chance draws. They provide offline references only.
+
+* A correction is a move that changes from disagreement at 256 to agreement with both references. A reversal loses a previous agreement. Net corrections subtract reversals. Ignore split references for this metric. Also compare the entire policy using mean total variation distance to the average of the references, including split decisions.
+* Every board reaches 256. Select a quarter to continue to 512, then half of those to 2,048. This averages 512 per move. For the lower-cost version only one eighth of the second batch continues, averaging 368. Compare against fixed 256, 368 and 512. The full 2,048 row reuses the recorded trajectory as an untimed diagnostic.
+* Controls choose randomly, prioritize close votes, or extrapolate the gap using only the latest half of the visits. The first learned rule predicts disagreement with both references. The second estimates signed benefit from actually continuing the current tree. Its first stage gives equal weight to the 512 and 2,048 outcomes. Its second stage estimates the incremental gain from 512 to 2,048 among promoted positions.
+* Both rules use only information available at decision time. Features include changes in leader, visit gap and policy, competing action values, available moves and board occupancy. The search takes a fresh decision at 512. The GPU compacts promoted trees and preserves the existing noise and simulated draws. All replay labels use the visit count of their own tree.
+
+The primary comparison is the disagreement predictor against fixed 512. Compare throughput on the same boards as well as simulation counts. Board samples within a game are correlated. Agreement is a diagnostic for imitation, and changes in gameplay and learning per GPU hour require separate tests. See [the actor API](../../JAX.md#staged-search-for-swipe-line-self-play) for loading a frozen rule.
+
 **Experiment 33 is held for review.** The dashboard lists a proposed ten-generation online pilot separately from the executable queue. The worker has no pilot command. Wait for the user's review and explicit approval before starting self-play. The proposal measures mean score without search each generation, fixed-checkpoint performance at 256 simulations at generations 0, 5 and 10, the benefit of search and improvement per GPU hour. The pilot configuration depends on the offline results.
 
 ## Running the lab

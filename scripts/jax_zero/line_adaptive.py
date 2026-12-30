@@ -58,6 +58,8 @@ def prefix(model, states, keys):
         c.action,
         d.action,
         root.prior,
+        d.policy,
+        d.visits,
     )
 
 
@@ -73,22 +75,28 @@ def label(first, second, action):
     return (first == second) & (first != action)
 
 
-def read_panel(s, model, g):
+def read_panel(s, model, g, full=None):
     path = s.a.root / f"gen-{g:04}"
     distill_trial.verified(path, ["episodes.npy", "replay.zst"])
     states, keys, _ = efficiency.panel(path, SIZE, s.a.seed + g)
-    data = jax.device_get(prefix(model, states, keys))
+    done = 3 * (g - CALIBRATE[0])
+    s.progress(f"Gen {g} · continued tree", done, 12, "searches")
+    *data, policy, visits = jax.device_get(prefix(model, states, keys))
     refs = []
     for k in (1, 2):
-        s.progress(
-            f"Gen {g} · deep reference {k} / 2", 2 * (g - 45) + k - 1, 8, "panels"
-        )
+        s.progress(f"Gen {g} · deep reference {k} / 2", done + k, 12, "searches")
         # Each reference uses distinct draw streams. All three searches use
         # the same root perturbation to isolate the effect of deeper planning.
         other = jax.vmap(lambda key, k=k: random.fold_in(key, 0x50000000 + k))(keys)
         refs.append(jax.device_get(teacher(model, states, other, keys)))
     (a, p), (b, q) = refs
-    return (model, states, keys), (*data, a, b, (p + q) / 2)
+    panel = (*data, a, b, (p + q) / 2)
+    if full is not None:
+        # Reuse the continued tree. Its simulated draws are independent of
+        # both reference searches. No timing for this multi-output diagnostic.
+        r = search.Result(None, policy, data[4], visits, None)
+        full.append(evaluate(r, panel, 256))
+    return (model, states, keys), panel
 
 
 def benefit(a, b, old, new):
@@ -210,7 +218,8 @@ def run(a):
         if p != "baseline"
     }
     ev.save(a.output / "plans.json", s.settings["plans"])
-    checks = [read_panel(s, model, g) for g in CHECK]
+    full = []
+    checks = [read_panel(s, model, g, full) for g in CHECK]
     runners = {}
     seconds = {key: [] for key in plans}
     for i, (name, (title, n, plan)) in enumerate(plans.items()):
@@ -256,6 +265,7 @@ def run(a):
             positions_per_second=SIZE / sec,
             relative_time=sec / float(np.median(seconds["base"])),
         )
+    s.rows["deep"] = {"label": "Fixed 2,048 (reference)", **metrics(full)}
     m = s.rows["learned"]
     control = s.rows["fixed"]
     diff = m["net"] - control["net"]

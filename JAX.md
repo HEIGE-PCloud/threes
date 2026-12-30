@@ -151,6 +151,42 @@ are excluded.
 - `--from-run` supports migration from fixed runs. It does not restore an
   in-flight continuous stream.
 
+### Staged search for Swipe-Line self-play
+
+[Experiment 38](experiments/lab-5090/README.md#adaptive-search-for-training)
+fits two small ranking functions on recorded positions. The GPU starts
+8,192 trees at 256 simulations, extends 2,048 to 512 and extends either
+1,024 or 256 of those to 2,048. Each stage continues the exact same random
+stream and tree. Only the selected trees are copied into the larger arena.
+The random stream for real draws stays separate. The quotas are fixed, so
+decisions can depend on what other games happen to be in the batch.
+
+The optional [actor adapter](scripts/jax_zero/line_actor.py) accepts a
+completed experiment report. Choose the variant explicitly when creating a
+run. This example pins the signed-benefit rule in an existing empty run
+directory. Use `line_actor.prepare(root, variant="base")` for fixed 256.
+
+```python
+from pathlib import Path
+from scripts.jax_zero import line_actor
+
+line_actor.prepare(root, report=Path("results/deep-routing/screen.json"), variant="net")
+```
+
+The generation loop calls
+`line_actor.collect(root, generation, stream, weights, out)` with a restored
+`v1_stream.Games`, current three-pass Swipe-Line weights and a new staging
+directory. It checks the pinned `actor.json` on each call. Resume does not
+depend on the original report. The actor uses BF16 kernels, noisy root
+priors and milestone search with weights 1, 2, 4, 8. Search values use
+undiscounted terminal milestone utility. The stored future score still uses
+0.995. All moves contribute a normalized visit target, with no extra loss
+weight for positions receiving more simulations.
+
+This is the collection API only. The Transformer command and zero-search
+validation keep their original behavior. No online job is launched by the
+experiment or the configuration step.
+
 ## Starting the 134K CNN with existing games
 
 The `cnn-134k` model doubles the 67K parameter count. It has 36 channels,
