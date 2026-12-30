@@ -1,0 +1,1251 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Threes · Training · V1</title>
+  <style>
+    :root {
+      --ink: #183239;
+      --muted: #60767b;
+      --teal: #037b71;
+      --line: #dbe4e2;
+      --paper: #f4f7f6;
+      --orange: #ad570d;
+      --red: #af3952;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        14px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1460px;
+      padding: 20px clamp(14px, 3vw, 42px);
+      margin: auto;
+    }
+    header,
+    nav,
+    .row,
+    .tools,
+    .legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header {
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 21px;
+      letter-spacing: -0.75px;
+    }
+    h2 {
+      font-size: 18px;
+      letter-spacing: -0.35px;
+    }
+    h3 {
+      font-size: 14px;
+      font-weight: 620;
+    }
+    .logo {
+      background: var(--ink);
+      color: white;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 36px;
+      font: bold 23px Georgia;
+      box-shadow: inset 0 -4px #0b2228;
+    }
+    small,
+    .note,
+    footer {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .note {
+      margin: 8px 0 14px;
+    }
+    select,
+    button {
+      font: inherit;
+      font-size: 13px;
+      background: white;
+      color: var(--ink);
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--teal);
+    }
+    #status {
+      color: var(--teal);
+      font-weight: 600;
+      font-size: 12px;
+    }
+    #status.bad,
+    .warn {
+      color: var(--red);
+    }
+    #live {
+      background: #15383b;
+      border-radius: 14px;
+      padding: 18px 22px;
+      color: #fff;
+    }
+    #live .row {
+      justify-content: space-between;
+    }
+    #live small {
+      color: #bad7d4;
+    }
+    #live b {
+      font-size: 17px;
+    }
+    #live span {
+      font-size: 13px;
+    }
+    #live .meter {
+      background: #365557;
+      height: 6px;
+      border-radius: 8px;
+      margin: 13px 0;
+      overflow: hidden;
+    }
+    .meter div {
+      background: #71e0c1;
+      height: 6px;
+    }
+    nav {
+      margin: 18px 0 14px;
+      border-bottom: 1px solid var(--line);
+      gap: 20px;
+      overflow: auto;
+      flex-wrap: nowrap;
+    }
+    nav button {
+      font-size: 14px;
+      white-space: nowrap;
+      border: none;
+      background: transparent;
+      font-weight: 550;
+      color: var(--muted);
+      padding: 8px 2px 12px;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+    }
+    nav .active {
+      color: var(--teal);
+      border-bottom-color: var(--teal);
+    }
+    .tools {
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .tools h2 {
+      margin-right: auto;
+    }
+    .tools label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .cards,
+    .grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin: 12px 0 18px;
+    }
+    .cards {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    article,
+    .panel {
+      border-radius: 12px;
+      background: white;
+      border: 1px solid var(--line);
+      padding: 16px 18px;
+      min-width: 0;
+    }
+    article strong {
+      font-size: clamp(21px, 2.2vw, 30px);
+      letter-spacing: -0.9px;
+      display: block;
+      margin: 4px 0;
+      line-height: 1.3;
+    }
+    article p {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 530;
+    }
+    .legend {
+      min-height: 24px;
+      margin: 5px 0;
+      gap: 5px 12px;
+    }
+    .legend span {
+      font-size: 12px;
+    }
+    .dot {
+      display: inline-block;
+      background: currentColor;
+      width: 8px;
+      height: 8px;
+      border-radius: 8px;
+      margin-right: 5px;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      overflow: visible;
+      touch-action: pan-y;
+    }
+    svg text {
+      font:
+        11px -apple-system,
+        sans-serif;
+      fill: #60767b;
+    }
+    .inspect {
+      min-height: 19px;
+      margin-top: 3px;
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    .panel {
+      margin: 14px 0;
+      overflow: auto;
+    }
+    .panel h3 {
+      margin-bottom: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: right;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    td,
+    th {
+      padding: 9px;
+      border-bottom: 1px solid #edf2f1;
+    }
+    th {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 550;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr:hover td {
+      background: #f1faf8;
+    }
+    .empty {
+      display: grid;
+      place-items: center;
+      height: 170px;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+    footer {
+      margin: 15px 0;
+      line-height: 1.8;
+    }
+    .tag {
+      display: inline-block;
+      background: #deeee9;
+      color: #12655e;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    @media (max-width: 870px) {
+      .cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .tools h2 {
+        width: 100%;
+      }
+      .tools label {
+        display: none;
+      }
+      nav {
+        gap: 15px;
+      }
+      .cards,
+      .grid {
+        gap: 8px;
+      }
+      article {
+        padding: 12px;
+      }
+      .panel {
+        padding: 11px;
+      }
+      #live {
+        padding: 14px;
+      }
+      header {
+        gap: 12px;
+      }
+      select {
+        max-width: 160px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="row">
+        <span class="logo">3</span>
+        <h1>Threes / Training</h1>
+        <span id="status">Connecting…</span>
+      </div>
+      <div class="row">
+        <select id="run" aria-label="Run"></select
+        ><select id="compare" aria-label="Compare"></select
+        ><button id="download">Export CSV</button>
+      </div>
+    </header>
+    <section id="live"></section>
+    <nav id="tabs"></nav>
+    <div class="tools">
+      <h2 id="heading"></h2>
+      <label for="axis">Horizontal axis</label>
+      <select id="axis" aria-label="Horizontal axis">
+        <option value="generation">Generation</option>
+        <option value="games">Games</option>
+        <option value="positions">Replay positions</option>
+        <option value="updates">Online updates</option>
+        <option value="hours">Training hours</option>
+      </select>
+      <select id="range" aria-label="Range">
+        <option value="0">All history</option>
+        <option value="100">Last 100</option>
+        <option value="30">Last 30</option>
+        <option value="10">Last 10</option>
+      </select>
+      <select id="smooth" aria-label="Smoothing">
+        <option value="1">Raw</option>
+        <option value="5">5-gen average</option>
+        <option value="10">10-gen average</option>
+        <option value="25">25-gen average</option>
+      </select>
+    </div>
+    <div id="note" class="note"></div>
+    <div class="cards" id="cards"></div>
+    <div id="details"></div>
+    <div class="grid" id="charts"></div>
+    <div id="tables"></div>
+    <footer id="footer"></footer>
+  </main>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id),
+      num = (x) => (Number.isFinite(x) ? Math.round(x).toLocaleString("en-US") : "—"),
+      fix =
+        (n = 2) =>
+        (x) =>
+          Number.isFinite(x) ? x.toFixed(n) : "—",
+      pct = (x) => (Number.isFinite(x) ? x.toFixed(2) + "%" : "—"),
+      sec = (x) => (Number.isFinite(x) ? x.toFixed(1) + "s" : "—"),
+      sci = (x) => (Number.isFinite(x) ? x.toExponential(2) : "—");
+    const fmt = (x) =>
+      Math.abs(x) >= 1e6
+        ? +(x / 1e6).toFixed(2) + "M"
+        : Math.abs(x) >= 1e4
+          ? +(x / 1e3).toFixed(1) + "k"
+          : +x.toPrecision(4);
+    const clock = (x) =>
+      new Date(x * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const esc = (x) =>
+      String(x).replace(
+        /[&<>"']/g,
+        (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+      );
+    const colors = ["#047d71", "#416ccb", "#bb5d12", "#8951b5", "#cb4864", "#758286"];
+    const V = "Transformer V1",
+      tabs = ["Overview", "Gameplay", "Learning", "Search", "System", "History"];
+    let data,
+      cnn = {},
+      tab = 0,
+      plots = [],
+      runs = {},
+      generation = "live",
+      curve = [],
+      hover = null,
+      busy = false;
+    const get = (x, path) => path.split(".").reduce((a, k) => a?.[k], x),
+      fn = (f) => (typeof f === "string" ? (d) => get(d, f) : f);
+    const pl = (d) => d.self_play,
+      va = (d) => d.validation,
+      rate =
+        (i, kind = pl) =>
+        (d) =>
+          (100 * kind(d)?.reached[i]) / kind(d)?.games;
+    function enrich(rows) {
+      let games = 0,
+        positions = 0,
+        updates = 0,
+        hours = 0;
+      return rows.map((r) => {
+        games += pl(r)?.games || 0;
+        positions += pl(r)?.positions || 0;
+        updates += r.updates || 0;
+        hours += (r.cycle_seconds ?? (pl(r)?.seconds || 0) + r.training_seconds + va(r).seconds) / 3600;
+        return { ...r, x: { games, positions, updates, hours, generation: r.generation } };
+      });
+    }
+    function card(title, value, detail = "") {
+      $("cards").insertAdjacentHTML(
+        "beforeend",
+        "<article><p>" + title + "</p><strong>" + value + "</strong><small>" + detail + "</small></article>",
+      );
+    }
+    function table(title, cols, body) {
+      $("tables").insertAdjacentHTML(
+        "beforeend",
+        '<div class="panel"><h3>' +
+          title +
+          "</h3><table><thead><tr>" +
+          cols.map((c) => "<th>" + c + "</th>").join("") +
+          "</tr></thead><tbody>" +
+          body.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") +
+          "</tbody></table></div>",
+      );
+    }
+    function mean(xs) {
+      return xs.reduce((a, x) => a + x, 0) / xs.length;
+    }
+    function sum(rows, f) {
+      return rows.reduce((a, d) => a + (f(d) || 0), 0);
+    }
+    function windowed(rows, f, n) {
+      const a = rows.map((d) => fn(f)(d));
+      return a.map((v, i) =>
+        Number.isFinite(v) ? mean(a.slice(Math.max(i - n + 1, 0), i + 1).filter(Number.isFinite)) : NaN,
+      );
+    }
+    function chart(title, lines, format = num, custom = null, axis = null, caption = "", bars = false) {
+      const sources = custom ? [["", custom]] : [[$("run").value, runs[$("run").value]]];
+      const comp = $("compare").value;
+      if (!custom && runs[comp] && comp !== $("run").value) sources.push([comp, runs[comp]]);
+      const el = document.createElement("article");
+      $("charts").appendChild(el);
+      el.innerHTML =
+        "<h3>" +
+        title +
+        '</h3><div class="legend"></div><div class="surface"></div><small class="inspect">' +
+        caption +
+        "</small>";
+      const range = custom ? 0 : +$("range").value,
+        n = custom ? 1 : +$("smooth").value;
+      let series = [];
+      for (const [name, rows] of sources) {
+        for (const [label, f] of lines) {
+          const values = windowed(rows, f, n);
+          const pts = rows
+            .map((d, i) => ({
+              x: axis ? axis(d) : d.x[$("axis").value],
+              v: values[i],
+              raw: fn(f)(d),
+              g: d.generation,
+            }))
+            .slice(-range)
+            .filter((p) => Number.isFinite(p.v) && Number.isFinite(p.x));
+          if (!pts.length) continue;
+          series.push({
+            name: (sources.length > 1 ? name + " · " : "") + label,
+            pts,
+            color: colors[series.length % colors.length],
+          });
+        }
+      }
+      if (!series.length) {
+        el.querySelector(".surface").innerHTML = '<div class="empty">No recorded samples yet</div>';
+        return;
+      }
+      const legend = el.querySelector(".legend"),
+        surface = el.querySelector(".surface");
+      function labels(x) {
+        legend.innerHTML = series
+          .map((s) => {
+            const p =
+              x == null
+                ? s.pts.at(-1)
+                : s.pts.reduce((best, p) => (Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best));
+            return (
+              '<span style="color:' +
+              s.color +
+              '"><i class="dot"></i>' +
+              s.name +
+              " <b>" +
+              format(p.v) +
+              "</b></span>"
+            );
+          })
+          .join("");
+      }
+      labels(null);
+      const w = Math.max(292, el.clientWidth - 36),
+        h = 207,
+        L = 65,
+        R = w - 13,
+        T = 15,
+        B = h - 27;
+      const all = series.flatMap((s) => s.pts),
+        xs = all.map((p) => p.x),
+        ys = all.flatMap((p) => [p.v, p.raw]);
+      let x0 = Math.min(...xs),
+        x1 = Math.max(...xs),
+        y0 = Math.min(...ys),
+        y1 = Math.max(...ys);
+      if (x0 === x1) {
+        x0 -= 0.5;
+        x1 += 0.5;
+      }
+      const pad = (y1 - y0 || Math.abs(y0) * 0.2 || 1) * 0.13;
+      y0 = bars ? 0 : Math.max(y0 >= 0 ? 0 : -Infinity, y0 - pad);
+      y1 += pad;
+      const X = (x) => L + ((x - x0) / (x1 - x0)) * (R - L),
+        Y = (y) => B - ((y - y0) / (y1 - y0)) * (B - T);
+      let svg = '<svg role="img" aria-label="' + esc(title) + '" viewBox="0 0 ' + w + " " + h + '">';
+      for (let i = 0; i < 5; i++) {
+        const v = y0 + ((y1 - y0) * i) / 4,
+          y = Y(v);
+        svg +=
+          '<path d="M' +
+          L +
+          " " +
+          y +
+          "H" +
+          R +
+          '" stroke="#e5ecea"/><text text-anchor="end" x="' +
+          (L - 8) +
+          '" y="' +
+          (y + 4) +
+          '">' +
+          (format === num ? fmt(Math.round(v)) : format(v)) +
+          "</text>";
+      }
+      const ticks = [...new Set(xs)].sort((a, b) => a - b);
+      let last = -100;
+      for (const x of ticks) {
+        if (X(x) - last < (axis && caption.includes("Time") ? 78 : 55)) continue;
+        last = X(x);
+        svg +=
+          '<text text-anchor="middle" x="' +
+          X(x) +
+          '" y="' +
+          (B + 20) +
+          '">' +
+          (axis && caption.includes("Time") ? clock(x).slice(0, 5) : fmt(x)) +
+          "</text>";
+      }
+      for (const { pts, color } of series) {
+        if (bars)
+          svg += pts
+            .map(
+              (p) =>
+                '<rect x="' +
+                (X(p.x) - 6) +
+                '" y="' +
+                Y(p.v) +
+                '" width="12" height="' +
+                (B - Y(p.v)) +
+                '" rx="2" fill="' +
+                color +
+                '"/>',
+            )
+            .join("");
+        else {
+          for (const key of n > 1 ? ["raw", "v"] : ["v"])
+            svg +=
+              '<path fill="none" stroke="' +
+              color +
+              '" stroke-linejoin="round" stroke-width="' +
+              (key === "v" ? 2.3 : 1) +
+              '" opacity="' +
+              (key === "v" ? 1 : 0.25) +
+              '" d="M' +
+              pts.map((p) => X(p.x) + "," + Y(p[key])).join("L") +
+              '"/>';
+          svg += (pts.length <= 32 ? pts : pts.slice(-1))
+            .map((p) => '<circle r="3" cx="' + X(p.x) + '" cy="' + Y(p.v) + '" fill="' + color + '"/>')
+            .join("");
+        }
+      }
+      surface.innerHTML = svg + '<path id="cursor" stroke="#587378" stroke-dasharray="3 3"/></svg>';
+      const panel = surface.firstChild,
+        inspect = el.querySelector(".inspect");
+      function focus(x) {
+        let p = x == null ? null : all.reduce((b, t) => (Math.abs(t.x - x) < Math.abs(b.x - x) ? t : b));
+        labels(p?.x ?? null);
+        surface.querySelector("path:last-child").setAttribute("d", p ? "M" + X(p.x) + " " + T + "V" + B : "");
+        inspect.textContent = p
+          ? axis
+            ? caption.includes("Time")
+              ? clock(p.x)
+              : "x = " + fmt(p.x)
+            : "Gen " + p.g + " · " + $("axis").selectedOptions[0].text + " " + fmt(p.x)
+          : caption;
+      }
+      if (!custom) plots.push(focus);
+      panel.onpointermove = panel.onclick = (e) => {
+        const rect = panel.getBoundingClientRect(),
+          x = x0 + ((((e.clientX - rect.left) * w) / rect.width - L) / (R - L)) * (x1 - x0);
+        if (custom) focus(x);
+        else {
+          hover = x;
+          plots.forEach((f) => f(x));
+        }
+      };
+      panel.onpointerleave = () => {
+        hover = null;
+        if (custom) focus(null);
+        else plots.forEach((f) => f(null));
+      };
+    }
+    function header() {
+      const l = data.live,
+        z = data.hardware.at(-1) || {},
+        p = data.progress,
+        age = data.now - l.time;
+      const stale = age > 180 && l.phase !== "Search benchmarks",
+        eta = l.done > 0 && l.seconds && l.phase === "Training" ? sec((l.total - l.done) / l.rate) : "";
+      $("status").className = stale || ["Failed", "Stopped"].includes(l.phase) ? "bad" : "";
+      $("status").textContent =
+        (stale ? "No recent update" : "● " + (l.phase === "Failed" ? "Failed" : "Connected")) +
+        " · " +
+        clock(data.now);
+      const u = l.total
+        ? num(l.done) + " / " + num(l.total) + " " + (l.phase === "Training" ? "updates" : "games")
+        : "";
+      $("live").innerHTML =
+        '<div class="row"><b>Transformer V1 &nbsp; / &nbsp; Gen ' +
+        num(l.generation) +
+        " · " +
+        esc(l.phase ?? "Starting") +
+        "</b><span>" +
+        u +
+        (eta ? " · ETA " + eta : "") +
+        "</span></div>" +
+        (l.total
+          ? '<div class="meter"><div style="width:' +
+            Math.min(100, (100 * l.done) / l.total) +
+            '%"></div></div>'
+          : "") +
+        '<div class="row"><small>268,126 parameters · BF16 · γ 0.995 · 256 simulations · 48k updates/gen</small><small>RTX 4090 · ' +
+        num(z.gpu) +
+        "% GPU · " +
+        fix(1)(z.used / 1024) +
+        " GiB · " +
+        num(z.power) +
+        " W · " +
+        num(z.temp) +
+        "°C</small></div>" +
+        '<div class="row"><small>' +
+        num(p.games) +
+        " training games · " +
+        num(p.steps) +
+        " total updates · " +
+        num(p.positions) +
+        " new positions</small><small>" +
+        (l.rate ? num(l.rate) + (l.phase === "Training" ? " updates/s" : " decisions/s") : "") +
+        (l.tick ? " · " + num(l.tick) + " stream ticks" : "") +
+        " · " +
+        num(age) +
+        "s since heartbeat</small></div>" +
+        (l.error ? "<p>" + esc(l.error) + "</p>" : "");
+    }
+    function render() {
+      if (!data) return;
+      const scroll = window.scrollY;
+      header();
+      const selected = $("run").value,
+        history = runs[selected] || [],
+        v1 = selected === V,
+        d = history.at(-1),
+        games = history.filter(pl),
+        s = games.at(-1)?.self_play;
+      plots = [];
+      for (const k of ["cards", "charts", "tables", "details"]) $(k).replaceChildren();
+      $("heading").textContent = selected + " · " + tabs[tab];
+      $("note").textContent =
+        tab === 4
+          ? "Live server · 10-second samples · last two hours"
+          : "Checkpoint validation uses " +
+            (v1
+              ? "2,048 fixed deals without search"
+              : selected === "CNN 67K"
+                ? "512 deals with 32 simulations"
+                : "512 deals without search") +
+            ". Self-play groups completed games across checkpoints. " +
+            (v1 && (!s || d.generation < 5) ? "Startup favors shorter games. " : "") +
+            (+$("smooth").value > 1 ? "Faint lines show unsmoothed values. " : "") +
+            ($("compare").value ? "Run comparisons include different initialization budgets. " : "");
+      $("footer").textContent =
+        "Updated every 10 seconds · Hover or tap a plot to inspect · Online axes exclude pretraining · " +
+        (data.settings.commit || "").slice(0, 8);
+      if (!d) return;
+      const val = d.validation;
+      const best = history.reduce((a, r) => (va(a).mean_score >= va(r).mean_score ? a : r));
+      const growth = (k) => {
+        const base = history.at(-k - 1)?.validation.mean_score;
+        return base
+          ? "Δ" + k + " " + (val.mean_score >= base ? "+" : "") + pct((val.mean_score / base - 1) * 100)
+          : "Δ" + k + " —";
+      };
+      if (tab === 0) {
+        card("Validation mean", num(val.mean_score), growth(10) + " · " + growth(50));
+        if (!s && v1) {
+          const bm = data.scaling.find((x) => x.generation === 0 && x.simulations === 256);
+          card("Gen 0 · 256 simulations", num(bm?.mean_score), "Fixed model · 256 deals");
+          card(
+            "Gen 0 · reached 6,144",
+            pct((100 * bm?.reached[2]) / bm?.games),
+            num(bm?.reached[2]) + " of 256 games",
+          );
+          card("Gen 0 · 12,288 wins", num(bm?.wins), "Fixed-model benchmark");
+        } else {
+          card("Self-play mean", num(s?.mean_score), "Median " + num(s?.median_score));
+          card("Reached 6,144", pct(rate(2)(d)), num(s?.reached[2]) + " of " + num(s?.games));
+          const wins = sum(games, (r) => pl(r).wins),
+            count = sum(games, (r) => pl(r).games);
+          card("12,288 wins", num(wins), pct((wins / count) * 100) + " · " + num(count) + " games");
+        }
+        chart(
+          "Validation · " + val.simulations + " simulations",
+          [
+            ["Mean", "validation.mean_score"],
+            ["Median", "validation.median_score"],
+          ],
+          num,
+          null,
+          null,
+          "Best G" + best.generation + " · " + num(va(best).mean_score) + " · " + val.games + " deals",
+        );
+        if (v1 && !s && !$("compare").value) {
+          chart(
+            "Gen 0 · search scaling",
+            [
+              ["Mean", "mean_score"],
+              ["Median", "median_score"],
+            ],
+            num,
+            data.scaling.slice().sort((a, b) => a.simulations - b.simulations),
+            (x) => x.simulations,
+            "Simulations per move · 256 fixed deals",
+          );
+        } else
+          chart(
+            "Self-play · 256 simulations",
+            [
+              ["Mean", "self_play.mean_score"],
+              ["Median", "self_play.median_score"],
+            ],
+            num,
+            null,
+            null,
+            "Mixed checkpoints · exploration enabled",
+          );
+        chart(
+          "Tile reach in self-play",
+          [
+            ["1,536+", rate(0)],
+            ["3,072+", rate(1)],
+            ["6,144+", rate(2)],
+          ],
+          pct,
+        );
+        chart(
+          "Loss",
+          [
+            ["Training", "last_loss"],
+            ["Fixed", "diagnostics.fixed.total"],
+            ["Rolling", "diagnostics.rolling.total"],
+          ],
+          fix(5),
+          null,
+          null,
+          v1 ? "Training averages the final 1,000 updates" : "Legacy training loss uses the last batch",
+        );
+        chart(
+          "Validation tile reach",
+          [
+            ["1,536+", rate(0, va)],
+            ["3,072+", rate(1, va)],
+          ],
+          pct,
+        );
+        chart(
+          "Generation duration",
+          [
+            ["Wall time", "cycle_seconds"],
+            ["Collection", "self_play.seconds"],
+            ["Training", "training_seconds"],
+          ],
+          sec,
+        );
+      } else if (tab === 1) {
+        card("Validation median", num(val.median_score), num(val.games) + " complete games");
+        card("Self-play median", num(s?.median_score), "Best " + num(s?.max_score));
+        for (const n of [10000, 50000]) {
+          let i = games.length,
+            total = 0,
+            wins = 0;
+          while (i && total < n) {
+            const v = pl(games[--i]);
+            total += v.games;
+            wins += v.wins;
+          }
+          const r = wins / total,
+            z = 1.96,
+            a = 1 + (z * z) / total,
+            b = (r + (z * z) / (2 * total)) / a,
+            h = (z * Math.sqrt((r * (1 - r) + (z * z) / (4 * total)) / total)) / a;
+          card(
+            "Wins · last " + num(total) + " games",
+            pct(100 * r),
+            total ? "95% Wilson " + pct(100 * (b - h)) + " – " + pct(100 * (b + h)) : "Awaiting collection",
+          );
+        }
+        chart("Self-play score distribution", [
+          ["P10", "self_play.percentiles.0"],
+          ["P25", "self_play.percentiles.1"],
+          ["P50", "self_play.median_score"],
+          ["P75", "self_play.percentiles.2"],
+          ["P90", "self_play.percentiles.3"],
+        ]);
+        chart(
+          "Self-play milestones",
+          [
+            ["1,536+", rate(0)],
+            ["3,072+", rate(1)],
+            ["6,144+", rate(2)],
+          ],
+          pct,
+        );
+        chart("12,288 win rate", [["Self-play", rate(3)]], pct);
+        chart("Game length", [
+          ["Self-play", "self_play.mean_moves"],
+          ["Validation", "validation.mean_moves"],
+        ]);
+        chart(
+          "Fewer than 200 moves",
+          [
+            ["Self-play", (r) => (pl(r)?.early / pl(r)?.games) * 100],
+            ["Validation", (r) => (va(r).early / va(r).games) * 100],
+          ],
+          pct,
+        );
+        chart(
+          "Checkpoint mixing",
+          [
+            ["Mixed games", (r) => (pl(r)?.mixed_games / pl(r)?.games) * 100],
+            ["Online replay", (r) => r.online_fraction * 100],
+          ],
+          pct,
+        );
+        if (v1) {
+          const h = ["<10k", "10–25k", "25–50k", "50–100k", "100–200k", "200–400k", "400–800k", "800k+"];
+          table(
+            "Score histogram · latest",
+            ["Source", ...h],
+            [
+              ["Validation", ...val.histogram.map(num)],
+              ...(s ? [["Self-play", ...s.histogram.map(num)]] : []),
+            ],
+          );
+          const ranks = [...Array(13)].map((_, i) => i + 3);
+          table(
+            "Highest tile · latest",
+            ["Source", ...ranks.map((i) => num(3 * 2 ** (i - 3)))],
+            [
+              ["Validation", ...ranks.map((i) => num(val.tiles[i]))],
+              ...(s ? [["Self-play", ...ranks.map((i) => num(s.tiles[i]))]] : []),
+            ],
+          );
+          if (s)
+            table(
+              "Starting checkpoint of completed games",
+              ["Checkpoint", "Games"],
+              Object.entries(s.version_counts).map(([k, v]) => ["Gen " + k, num(v)]),
+            );
+        }
+      } else if (tab === 2) {
+        const m = d.diagnostics;
+        card("Training loss", fix(5)(d.last_loss), v1 ? "Last 1,000 updates" : "Final batch");
+        card("Fixed loss", fix(5)(m?.fixed.total), "CNN 398–399 · 131,072 positions");
+        card("Rolling loss", fix(5)(m?.rolling?.total), "Disjoint online games");
+        card("Learning rate", sci(d.learning_rate), "Adam · " + num(d.x.updates) + " online updates");
+        if (v1) {
+          $("details").innerHTML =
+            '<div class="row"><b>Inside generation</b><select id="pick" aria-label="Generation detail"><option value="live">Live / latest</option>' +
+            games
+              .slice()
+              .reverse()
+              .map((r) => '<option value="' + r.generation + '">Gen ' + r.generation + "</option>")
+              .join("") +
+            "</select></div>";
+          $("pick").value = generation;
+          $("pick").onchange = async (e) => {
+            generation = e.target.value;
+            await loadCurve();
+            render();
+          };
+          chart(
+            "Update blocks",
+            [
+              ["Training", "loss"],
+              ["Fixed sample", "fixed"],
+            ],
+            fix(5),
+            curve,
+            (x) => x.updates,
+            "1,000 updates per block · 8,192 fixed positions",
+          );
+          chart(
+            "Gradient norm",
+            [["Before clipping", "norm"]],
+            fix(3),
+            curve,
+            (x) => x.updates,
+            "Within generation",
+          );
+        }
+        chart(
+          "Training and generalization",
+          [
+            ["Final loss", "last_loss"],
+            ["Train probe", "diagnostics.train.total"],
+            ["Fixed", "diagnostics.fixed.total"],
+            ["Rolling", "diagnostics.rolling.total"],
+          ],
+          fix(5),
+        );
+        chart(
+          "Fixed probe · EMA vs raw",
+          [
+            ["EMA", "diagnostics.fixed.total"],
+            ["Raw", "diagnostics.raw.total"],
+          ],
+          fix(5),
+        );
+        for (const [k, t] of Object.entries({
+          policy: "Policy",
+          gain: "Discounted gain",
+          final: "Final score",
+          aux: "Auxiliary",
+        }))
+          chart(
+            t + " loss",
+            ["train", "fixed", "rolling"].map((b) => [b, "diagnostics." + b + "." + k]),
+            fix(5),
+          );
+        chart("Generalization gap", [["Fixed − train", "diagnostics.gap"]], fix(5));
+        chart("Clipped gradients", [["Updates", (r) => 100 * r.clipped]], pct);
+        chart("Learning rate", [["Adam", "learning_rate"]], sci);
+        chart("Replay size", [["Positions", "replay_rows"]]);
+      } else if (tab === 3) {
+        if (!v1) $("note").textContent = "Detailed search probes are available for Transformer V1.";
+        else {
+          const m = d.diagnostics,
+            t = m.tactics;
+          card("Move agreement", pct(t.agreement * 100), "Fixed tactical positions");
+          card("Search KL", fix(4)(t.kl), "Search relative to policy");
+          card("Risky choices", num(t.risky), num(t.positions) + " tactical positions");
+          card("Survival accuracy", pct(m.recent?.survival_accuracy * 100), "50 moves · rolling sample");
+          const lines = (k) => [
+            ["Fixed search", "diagnostics.tactics." + k],
+            ["Online targets", "diagnostics.recent." + k],
+            ["CNN targets", "diagnostics.teacher." + k],
+          ];
+          const scales = data.scaling.sort((a, b) => a.simulations - b.simulations);
+          const byBudget = [...new Set(scales.map((x) => x.simulations))].map((n) =>
+            Object.fromEntries([
+              ["n", n],
+              ...scales.filter((x) => x.simulations === n).map((x) => ["g" + x.generation, x.mean_score]),
+            ]),
+          );
+          chart(
+            "Search scaling · no exploration",
+            [...new Set(scales.map((x) => x.generation))].map((g) => ["Gen " + g, "g" + g]),
+            num,
+            byBudget,
+            (x) => x.n,
+            "Simulations per move · 256 matched deals",
+          );
+          chart("Move agreement", lines("agreement"), (x) => pct(x * 100));
+          chart("Policy divergence", lines("kl"), fix(4));
+          chart(
+            "Entropy on fixed positions",
+            [
+              ["Policy", "diagnostics.tactics.policy_entropy"],
+              ["Search", "diagnostics.tactics.search_entropy"],
+            ],
+            fix(3),
+          );
+          chart("Top policy probability", lines("confidence"), (x) => pct(x * 100));
+          chart(
+            "Survival prediction",
+            [
+              ["Recent", "diagnostics.recent.survival_accuracy"],
+              ["CNN", "diagnostics.teacher.survival_accuracy"],
+            ],
+            (x) => pct(x * 100),
+          );
+          for (const k of ["gain", "final"]) {
+            const z = m.recent || m.teacher;
+            chart(
+              (k === "gain" ? "Discounted gain" : "Final score") + " calibration",
+              [
+                ["Realized", (p) => p[1]],
+                ["Ideal", (p) => p[0]],
+              ],
+              num,
+              z[k + "_bins"],
+              (p) => p[0],
+              "Predicted score by octile · " + (m.recent ? "online" : "CNN") + " targets",
+            );
+          }
+          table(
+            "Fixed deals by search budget",
+            ["Gen", "Simulations", "Games", "Mean", "Median", "1,536+", "3,072+", "6,144+", "Wins"],
+            scales.map((r) => [
+              r.generation,
+              r.simulations,
+              r.games,
+              num(r.mean_score),
+              num(r.median_score),
+              ...r.reached.map(num),
+            ]),
+          );
+          $("note").textContent =
+            "Fixed search uses 1,595 selected tactical positions without noise. Online and CNN series use saved exploration targets. " +
+            (data.benchmark?.done < data.benchmark?.games
+              ? "Benchmark active · " +
+                data.benchmark.simulations +
+                " simulations · " +
+                data.benchmark.done +
+                " / " +
+                data.benchmark.games
+              : "");
+        }
+      } else if (tab === 4) {
+        const h = data.hardware,
+          z = h.at(-1) || {},
+          b = data.backup;
+        card("GPU utilization", num(z.gpu) + "%", num(z.clock) + " MHz · " + num(z.temp) + "°C");
+        card("Device memory", fix(1)(z.used / 1024) + " GiB", "of " + num(z.total / 1024) + " GiB");
+        card("Storage free", fix(1)(z.disk) + " GiB", "Training pauses below 2 GiB");
+        card(
+          "Mac backup",
+          b.generation != null ? "Gen " + b.generation : "Pending",
+          b.time ? new Date(b.time * 1000).toLocaleString() : "Waiting for transfer",
+        );
+        const line = (title, series, format = num) =>
+          chart(title, series, format, h, (p) => p.time, "Time · last two hours");
+        line("GPU utilization", [["GPU", "gpu"]], (x) => num(x) + "%");
+        line(
+          "Memory · GiB",
+          [
+            ["GPU", (p) => p.used / 1024],
+            ["Container", "ram"],
+          ],
+          fix(1),
+        );
+        line("GPU power · W", [
+          ["Draw", "power"],
+          ["Limit", "limit"],
+        ]);
+        line("GPU temperature · °C", [["Temperature", "temp"]]);
+        line("Host CPU consumption", [["Active cores", "cores"]], fix(2));
+        line("Free storage · GiB", [["Disk", "disk"]], fix(2));
+        line("GPU clock · MHz", [["SM", "clock"]]);
+        chart("Completed games per hour", [["Pipeline", (r) => (pl(r)?.games * 3600) / r.cycle_seconds]]);
+        chart("Throughput · decisions/s", [
+          ["Collection", "self_play.decisions_per_second"],
+          ["Replay positions/s", (r) => pl(r)?.positions / r.cycle_seconds],
+        ]);
+        chart("Update speed", [["Updates/s", (r) => r.updates / r.training_seconds]]);
+        chart(
+          "Cycle duration",
+          [
+            ["Elapsed", "cycle_seconds"],
+            ["Collection", "self_play.seconds"],
+            ["Training", "training_seconds"],
+            ["Evaluation", "validation.seconds"],
+            ["Save", "checkpoint_seconds"],
+          ],
+          sec,
+        );
+        chart("Completed games awaiting next cycle", [["Queue", "self_play.pending"]]);
+      } else {
+        card("Latest", num(d.generation), "Completed generations");
+        card("Online games", num(d.x.games), "Training replay");
+        card("Online updates", num(d.x.updates), "Pretraining excluded");
+        card("Cycle time", fix(1)(d.x.hours) + " h", "Accumulated wall time");
+        if (v1)
+          $("details").innerHTML =
+            '<div class="panel"><h3>Run milestones</h3>Gen 0 · 432k updates on CNN replay &nbsp; / &nbsp; Gen 1–5 · pilot &nbsp; / &nbsp; Gen 20 · all-Transformer replay &nbsp; / &nbsp; Gen 50, 100, 200 · search evaluation</div>';
+        table(
+          "Generation history · " + selected,
+          [
+            "Gen",
+            "Versions",
+            "Mixed",
+            "Mean",
+            "Median",
+            "1,536+",
+            "3,072+",
+            "6,144+",
+            "Wins",
+            "Val mean",
+            "Val median",
+            "Loss",
+            "Fixed",
+            "Elapsed",
+          ],
+          history
+            .slice(-Number($("range").value))
+            .reverse()
+            .map((r) => [
+              r.generation,
+              pl(r)?.first_version != null ? pl(r).first_version + "–" + pl(r).last_version : "—",
+              num(pl(r)?.mixed_games),
+              num(pl(r)?.mean_score),
+              num(pl(r)?.median_score),
+              ...[0, 1, 2].map((i) => pct(rate(i)(r))),
+              num(pl(r)?.wins),
+              num(va(r).mean_score),
+              num(va(r).median_score),
+              fix(5)(r.last_loss),
+              fix(5)(r.diagnostics?.fixed.total),
+              sec(r.cycle_seconds),
+            ]),
+        );
+      }
+      if (hover != null) plots.forEach((f) => f(hover));
+      if (!v1 && [1, 2].includes(tab)) $("note").textContent += " Unavailable legacy metrics are left blank.";
+      window.scrollTo(0, scroll);
+    }
+    async function loadCurve() {
+      if (tab !== 2 || $("run").value !== V) return;
+      if (generation === "live" && data.live.curve) {
+        curve = data.live.curve;
+        return;
+      }
+      const g = generation === "live" ? data.progress.latest : generation;
+      curve = g ? await request("/curve/" + g) : [];
+    }
+    async function request(url) {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) throw Error(r.status);
+      return r.json();
+    }
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        data = await request("/metrics");
+        if (!Object.keys(cnn).length) cnn = await request("/cnn");
+        runs = Object.fromEntries(
+          Object.entries({ [V]: data.history, ...cnn }).map(([name, rows]) => [name, enrich(rows)]),
+        );
+        if (!$("run").options.length) {
+          for (const name of Object.keys(runs)) $("run").add(new Option(name, name));
+          $("compare").add(new Option("Compare…", ""));
+          for (const name of Object.keys(runs)) $("compare").add(new Option(name, name));
+        }
+        await loadCurve();
+        render();
+      } catch (e) {
+        $("status").textContent = "Disconnected · retrying";
+        $("status").className = "bad";
+        console.error(e);
+      } finally {
+        busy = false;
+      }
+    }
+    $("tabs").innerHTML = tabs
+      .map((name, i) => '<button class="' + (i === 0 ? "active" : "") + '">' + name + "</button>")
+      .join("");
+    [...$("tabs").children].forEach(
+      (b, i) =>
+        (b.onclick = async () => {
+          tab = i;
+          for (const k of $("tabs").children) k.classList.toggle("active", k === b);
+          await loadCurve();
+          render();
+        }),
+    );
+    for (const id of ["axis", "run", "range", "smooth", "compare"])
+      $(id).onchange = async () => {
+        await loadCurve();
+        render();
+      };
+    $("download").onclick = () => {
+      const fields = [
+        "generation",
+        "x.games",
+        "x.positions",
+        "x.hours",
+        "x.updates",
+        "self_play.mean_score",
+        "self_play.median_score",
+        "self_play.first_version",
+        "self_play.last_version",
+        "self_play.mixed_games",
+        ...[0, 1, 2, 3].map((i) => "self_play.reached." + i),
+        "validation.mean_score",
+        "validation.median_score",
+        "last_loss",
+        "diagnostics.fixed.total",
+        "diagnostics.rolling.total",
+        "learning_rate",
+        "cycle_seconds",
+      ];
+      const csv = [
+        fields.join(","),
+        ...runs[$("run").value].map((r) => fields.map((f) => get(r, f) ?? "").join(",")),
+      ].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = $("run").value + ".csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    window.addEventListener("resize", render);
+    refresh();
+    setInterval(refresh, 10000);
+  </script>
+</html>
