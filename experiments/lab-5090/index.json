@@ -265,7 +265,9 @@
     {
       "id": "38", "kind": "arch", "file": "deep-routing/screen.json", "live": "live.json",
       "process": "arch:results/deep-routing", "waiting": "queued", "study": "deep-routing",
-      "title": "Does predicting when deeper search changes a move beat 512 everywhere?",
+      "title": "Can we predict which moves deeper search will change?",
+      "tldr": "Yes. Selecting 25% of boards caught 72% of the disagreements with deeper search.",
+      "followup": {"question":"Does that beat fixed 512 at the same simulation count?", "answer":"Move agreement rose by 4.31 percentage points. GPU time rose 86% and the full policy was less accurate."},
       "question": "Which early search signals identify repeatable corrections, and what does each cost on the GPU?",
       "method": "Quarter with milestone search. Fit on Gen 45–46 and check Gen 47–48, each with 8,192 frozen positions. Two independent 2,048-simulation searches share root noise. Compare fixed 256, 368 and 512 to random allocation, vote margins, vote drift, predicted disagreement and predicted net benefit. Measure net corrections and policy distance separately from throughput.",
       "label": "Adaptive self-play"
@@ -273,7 +275,9 @@
     {
       "id": "39", "kind": "arch", "file": "routing-time/screen.json", "live": "live.json",
       "process": "arch:results/routing-time", "waiting": "queued", "study": "routing-time",
-      "title": "Does adaptive search still agree more often at similar GPU time?",
+      "title": "Is extending to 2,048 worth the GPU time?",
+      "tldr": "Little advantage. Move agreement rose only 0.26 percentage points over fixed 896.",
+      "followup": {"question":"What if we extend the selected quarter straight to 768?", "answer":"43% more net corrections than fixed 512 in 6% less time. The full policy was farther from deep search."},
       "question": "Can extending just once keep the improvement at lower GPU cost?",
       "method": "Freeze experiment 38’s learned selector. Repeat on the same Gen 47–48 boards and verify the controls reproduce. Compare each schedule to the closest warmed fixed search by elapsed time. Test 256, 368, 512, 768, 896 and 1,024 everywhere, or continue the selected quarter directly to 512, 768 or 1,024.",
       "label": "Adaptive search cost"

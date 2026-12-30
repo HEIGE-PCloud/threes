@@ -1,0 +1,517 @@
+{
+  "settings": {
+    "study": "routing-time",
+    "seed": 11438,
+    "device": "NVIDIA GeForce RTX 5090",
+    "jax": "0.6.2",
+    "calibration": [
+      45,
+      46
+    ],
+    "check": [
+      47,
+      48
+    ],
+    "batch": 8192,
+    "features": [
+      "gap",
+      "log_gap",
+      "leader_share",
+      "recent_gap",
+      "lost_lead",
+      "policy_drift",
+      "retreat",
+      "challenger_advantage",
+      "q_spread",
+      "options",
+      "empty",
+      "rank"
+    ],
+    "model": "wideq-96000",
+    "milestones": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "rounds": 4,
+    "explore": true,
+    "plans": {
+      "learned": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [
+            0.3576733334689066,
+            -0.7973849610249724,
+            1.6231380676754552,
+            -2.197928392298847,
+            -0.5857061850217931,
+            16.056607282888862,
+            7.079660730685067,
+            111.97481111229762,
+            -0.10374804005076955,
+            0.0360353096087315,
+            -0.05271748561345639,
+            0.04520386093359975
+          ],
+          "deep_divisor": 8
+        },
+        "simulations": 512.0,
+        "budgets": [
+          256,
+          512,
+          2048
+        ],
+        "lanes": [
+          6144,
+          1024,
+          1024
+        ],
+        "policy_labels": "all"
+      },
+      "direct512": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [],
+          "deep_divisor": 8,
+          "direct": 2
+        },
+        "simulations": 320.0,
+        "budgets": [
+          256,
+          512
+        ],
+        "lanes": [
+          6144,
+          2048
+        ],
+        "policy_labels": "all"
+      },
+      "direct768": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [],
+          "deep_divisor": 8,
+          "direct": 3
+        },
+        "simulations": 384.0,
+        "budgets": [
+          256,
+          768
+        ],
+        "lanes": [
+          6144,
+          2048
+        ],
+        "policy_labels": "all"
+      },
+      "direct1024": {
+        "tree": "staged",
+        "features": [
+          "gap",
+          "log_gap",
+          "leader_share",
+          "recent_gap",
+          "lost_lead",
+          "policy_drift",
+          "retreat",
+          "challenger_advantage",
+          "q_spread",
+          "options",
+          "empty",
+          "rank"
+        ],
+        "selector": {
+          "mode": "learned",
+          "first": [
+            -0.9755305410037732,
+            -0.8880624147337648,
+            0.11262157641343537,
+            -1.1126031858771563,
+            -0.6667325015788803,
+            12.911982353262516,
+            7.099584593631698,
+            40.53574414339895,
+            1.2193989369547513,
+            -0.07565072587539956,
+            -0.0941583968768678,
+            0.08451406346569758
+          ],
+          "second": [],
+          "deep_divisor": 8,
+          "direct": 4
+        },
+        "simulations": 448.0,
+        "budgets": [
+          256,
+          1024
+        ],
+        "lanes": [
+          6144,
+          2048
+        ],
+        "policy_labels": "all"
+      }
+    }
+  },
+  "results": {
+    "base": {
+      "label": "Fixed 256",
+      "positions": 16384,
+      "simulations": 256.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.0,
+      "recovered": 0,
+      "lost": 0,
+      "net": 0,
+      "agreement": 0.8546801174818031,
+      "consensus": 15662,
+      "action_changes": 0,
+      "policy_tv": 0.08593641221523285,
+      "timings": [
+        0.3234585369937122,
+        0.3247494350653142,
+        0.32070785388350487,
+        0.3236028978135437
+      ],
+      "positions_per_second": 25320.62508852873,
+      "relative_time": 1.0
+    },
+    "fixed368": {
+      "label": "Fixed 368",
+      "positions": 16384,
+      "simulations": 368.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.2056239015817223,
+      "recovered": 468,
+      "lost": 139,
+      "net": 329,
+      "agreement": 0.8756863746647938,
+      "consensus": 15662,
+      "action_changes": 719,
+      "policy_tv": 0.07551055656148264,
+      "timings": [
+        0.4704203859437257,
+        0.47498837183229625,
+        0.4686037509236485,
+        0.4749135170131922
+      ],
+      "positions_per_second": 17331.442307053992,
+      "relative_time": 1.460964681411604
+    },
+    "fixed512": {
+      "label": "Fixed 512",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.34973637961335674,
+      "recovered": 796,
+      "lost": 138,
+      "net": 658,
+      "agreement": 0.8966926318477845,
+      "consensus": 15662,
+      "action_changes": 1106,
+      "policy_tv": 0.0648220032453537,
+      "timings": [
+        0.6633017701096833,
+        0.6717360459733754,
+        0.6619046980049461,
+        0.6711046020500362
+      ],
+      "positions_per_second": 12278.118826338268,
+      "relative_time": 2.062256070874023
+    },
+    "fixed768": {
+      "label": "Fixed 768",
+      "positions": 16384,
+      "simulations": 768.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.554481546572935,
+      "recovered": 1262,
+      "lost": 162,
+      "net": 1100,
+      "agreement": 0.9249138041118631,
+      "consensus": 15662,
+      "action_changes": 1629,
+      "policy_tv": 0.04999479443314314,
+      "timings": [
+        1.031668595969677,
+        1.0460677340161055,
+        1.0306269729044288,
+        1.049267757916823
+      ],
+      "positions_per_second": 7885.504894700528,
+      "relative_time": 3.211034096947364
+    },
+    "fixed896": {
+      "label": "Fixed 896",
+      "positions": 16384,
+      "simulations": 896.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.6269771528998243,
+      "recovered": 1427,
+      "lost": 135,
+      "net": 1292,
+      "agreement": 0.93717277486911,
+      "consensus": 15662,
+      "action_changes": 1785,
+      "policy_tv": 0.044021387625679864,
+      "timings": [
+        1.2383494130335748,
+        1.2625990700908005,
+        1.2438661309424788,
+        1.2648457020986825
+      ],
+      "positions_per_second": 6536.695579593831,
+      "relative_time": 3.8736124055668615
+    },
+    "fixed1024": {
+      "label": "Fixed 1,024",
+      "positions": 16384,
+      "simulations": 1024.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.6928822495606327,
+      "recovered": 1577,
+      "lost": 137,
+      "net": 1440,
+      "agreement": 0.9466223981611543,
+      "consensus": 15662,
+      "action_changes": 1956,
+      "policy_tv": 0.03872404992580414,
+      "timings": [
+        1.4397774038370699,
+        1.4638705998659134,
+        1.440265323035419,
+        1.466616609832272
+      ],
+      "positions_per_second": 5641.609220422375,
+      "relative_time": 4.488191950067933
+    },
+    "learned": {
+      "label": "Staged to 2,048",
+      "positions": 16384,
+      "simulations": 512.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.7210017574692443,
+      "deep_fraction": 0.413884007029877,
+      "recovered_fraction": 0.6348857644991213,
+      "recovered": 1445,
+      "lost": 112,
+      "net": 1333,
+      "agreement": 0.9397905759162304,
+      "consensus": 15662,
+      "action_changes": 1806,
+      "policy_tv": 0.07603438198566437,
+      "timings": [
+        1.2326036130543798,
+        1.240092254942283,
+        1.2314706509932876,
+        1.2433131379075348
+      ],
+      "positions_per_second": 6625.966505647961,
+      "relative_time": 3.821423646941994,
+      "closest_fixed": 896.0,
+      "time_ratio": 0.9865271087654858,
+      "net_difference": 41
+    },
+    "direct512": {
+      "label": "Top 25% to 512",
+      "positions": 16384,
+      "simulations": 320.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.7210017574692443,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.32073813708260107,
+      "recovered": 730,
+      "lost": 115,
+      "net": 615,
+      "agreement": 0.8939471331886094,
+      "consensus": 15662,
+      "action_changes": 995,
+      "policy_tv": 0.0812293142080307,
+      "timings": [
+        0.4732841900549829,
+        0.4725356730632484,
+        0.4702935009263456,
+        0.4738849150016904
+      ],
+      "positions_per_second": 17322.537450190906,
+      "relative_time": 1.4617157077209653,
+      "closest_fixed": 368.0,
+      "time_ratio": 1.000514061920125,
+      "net_difference": 286
+    },
+    "direct768": {
+      "label": "Top 25% to 768",
+      "positions": 16384,
+      "simulations": 384.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.7210017574692443,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.47012302284710017,
+      "recovered": 1070,
+      "lost": 132,
+      "net": 938,
+      "agreement": 0.9145702975354361,
+      "consensus": 15662,
+      "action_changes": 1377,
+      "policy_tv": 0.07776474445914516,
+      "timings": [
+        0.6247375449165702,
+        0.6260983450338244,
+        0.6241920969914645,
+        0.6285149720497429
+      ],
+      "positions_per_second": 13098.44091589805,
+      "relative_time": 1.9331022104925613,
+      "closest_fixed": 512.0,
+      "time_ratio": 0.9373725396154494,
+      "net_difference": 280
+    },
+    "direct1024": {
+      "label": "Top 25% to 1,024",
+      "positions": 16384,
+      "simulations": 448.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 0.7210017574692443,
+      "deep_fraction": 0.0,
+      "recovered_fraction": 0.5571177504393673,
+      "recovered": 1268,
+      "lost": 107,
+      "net": 1161,
+      "agreement": 0.92880858127953,
+      "consensus": 15662,
+      "action_changes": 1572,
+      "policy_tv": 0.07507097721099854,
+      "timings": [
+        0.7727651949971914,
+        0.7762203980237246,
+        0.774316499941051,
+        0.7785286689177155
+      ],
+      "positions_per_second": 10566.662438994861,
+      "relative_time": 2.3962746264218997,
+      "closest_fixed": 512.0,
+      "time_ratio": 1.161967546254483,
+      "net_difference": 503
+    },
+    "deep": {
+      "label": "Fixed 2,048 (reference)",
+      "positions": 16384,
+      "simulations": 2048.0,
+      "repeatable_changes": 2276,
+      "promoted_fraction": 1.0,
+      "deep_fraction": 1.0,
+      "recovered_fraction": 0.9332161687170475,
+      "recovered": 2124,
+      "lost": 169,
+      "net": 1955,
+      "agreement": 0.9795045332652279,
+      "consensus": 15662,
+      "action_changes": 2656,
+      "policy_tv": 0.016770899295806885
+    }
+  },
+  "short_answer": "Yes. Agreement rose by 0.26 percentage points. GPU time differed by 1.3%.",
+  "conclusion": "Fixed 896 was closest in GPU time. The staged rule took 0.99\u00d7 as long and gained +41 net agreements.",
+  "note": "Same panels, keys, teacher and fitted rule as experiment 38. Each comparison uses the fixed search closest in warmed GPU time. It does not measure game scores."
+}

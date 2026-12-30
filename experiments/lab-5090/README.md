@@ -336,6 +336,23 @@ The primary rule matched the consensus 4.31 percentage points more often than fi
 
 **39 tests elapsed cost.** Reuse the fitted selector, boards, seeds and independent references from 38. Check the same aggregate corrections, losses, consensus and move changes for fixed 256 and the three-stage rule. Add direct extensions of the highest ranked quarter from 256 to 512, 768 or 1,024 with no second ranking. For each adaptive schedule choose the closest measured time from fixed 256, 368, 512, 768, 896 and 1,024. Report the actual time ratio. This reuses the previous evaluation panel and cannot serve as independent confirmation.
 
+[39, paired GPU times](experiment-39.json) reproduced the two controls. Times below are medians of four warmed calls per batch of 8,192 positions. The closest fixed search for the 1,024 extension still differs in cost by 16%. These are search times, excluding replay handling and optimization.
+
+| Schedule | Mean simulations | Net | Agreement | Policy TV ↓ | ms per batch | Time vs 256 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed 256 | 256 | 0 | 85.47% | 8.59% | 324 | 1.00× |
+| Fixed 368 | 368 | 329 | 87.57% | 7.55% | 473 | 1.46× |
+| Top quarter to 512 | 320 | 615 | 89.39% | 8.12% | 473 | 1.46× |
+| Top quarter to 768 | 384 | 938 | 91.46% | 7.78% | 625 | 1.93× |
+| Fixed 512 | 512 | 658 | 89.67% | 6.48% | 667 | 2.06× |
+| Top quarter to 1,024 | 448 | 1,161 | 92.88% | 7.51% | 775 | 2.40× |
+| Fixed 768 | 768 | 1,100 | 92.49% | 5.00% | 1,039 | 3.21× |
+| Staged to 2,048 | 512 | 1,333 | 93.98% | 7.60% | 1,236 | 3.82× |
+| Fixed 896 | 896 | 1,292 | 93.72% | 4.40% | 1,253 | 3.87× |
+| Fixed 1,024 | 1,024 | 1,440 | 94.66% | 3.87% | 1,452 | 4.49× |
+
+The two-stage rule gained just 41 agreements over fixed 896 at 1.3% lower cost. The single extension to 768 gained 280 over fixed 512 (+42.6% net corrections, +1.79 percentage points of agreement) at 6.3% lower cost. It still used 93% more GPU time than fixed 256. The full visit distributions were closer to the references with each of the comparable fixed budgets. Prioritize `direct768` for a paired student test against fixed 512 if the budget allows it. Check whether this trade improves greedy score per GPU hour before making it the training default.
+
 **Experiment 33 is held for review.** The dashboard lists a proposed ten-generation online pilot separately from the executable queue. The worker has no pilot command. Wait for the user's review and explicit approval before starting self-play. The proposal measures mean score without search each generation, fixed-checkpoint performance at 256 simulations at generations 0, 5 and 10, the benefit of search and improvement per GPU hour. The pilot configuration depends on the offline results.
 
 ## Running the lab

@@ -183,6 +183,15 @@ undiscounted terminal milestone utility. The stored future score still uses
 0.995. All moves contribute a normalized visit target, with no extra loss
 weight for positions receiving more simulations.
 
+[Experiment 39](experiments/lab-5090/README.md#adaptive-search-for-training)
+uses the same first ranking. For a single extension, use its completed
+`results/routing-time/screen.json` report with `variant="direct512"`,
+`"direct768"` or `"direct1024"`. These send 2,048 boards to the indicated
+budget and leave the other 6,144 at 256 simulations. The corresponding
+means are 320, 384 and 448. The original two-stage predictor is named
+`"learned"` in both reports. Search time depends on the batch sizes and
+tree depths as well as these mean simulation counts.
+
 This is the collection API only. The Transformer command and zero-search
 validation keep their original behavior. No online job is launched by the
 experiment or the configuration step.
