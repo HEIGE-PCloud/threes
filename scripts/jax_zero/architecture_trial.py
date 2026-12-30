@@ -16,7 +16,7 @@ TERMS = ("total", "policy", "gain", "final", "aux")
 
 
 def init(name, seed):
-    if name == "cnn-134k":
+    if name in network.ARCHITECTURES:
         return network.initialize(seed, name)
     return attention.initialize(seed, name)
 

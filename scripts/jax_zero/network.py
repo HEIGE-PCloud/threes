@@ -12,6 +12,7 @@ SUPPORT = np.array([0] + [3 * 2**i for i in range(24)], dtype="f")
 ARCHITECTURES = {
     "cnn": (32, 2, 8, 128),
     "cnn-134k": (36, 3, 14, 200),
+    "cnn-268k": (56, 3, 19, 240),
     "cnn-1m": (128, 3, 16, 256),
 }
 

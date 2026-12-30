@@ -5,9 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax, nn
 
-D = 64
 HEADS = 4
-FF = 192
 
 
 def offsets():
@@ -23,8 +21,9 @@ def offsets():
 
 
 def initialize(seed, kind):
-    if kind not in ("transformer", "hybrid"):
+    if kind not in ("transformer", "hybrid", "hybrid-268k"):
         raise ValueError(kind)
+    channels, width, ff = (64, 96, 240) if kind == "hybrid-268k" else (44, 64, 192)
     rng = np.random.default_rng(seed)
 
     def rand(shape, scale):
@@ -33,7 +32,7 @@ def initialize(seed, kind):
     def dense(i, o, std=None):
         return (rand((i, o), std or i**-0.5), np.zeros(o, "f"))
 
-    def norm(n=D):
+    def norm(n=width):
         return (np.ones(n, "f"), np.zeros(n, "f"))
 
     def conv(i, o):
@@ -42,31 +41,35 @@ def initialize(seed, kind):
     def block():
         return {
             "ln": norm(),
-            "qkv": dense(D, 3 * D),
-            "out": dense(D, D),
+            "qkv": dense(width, 3 * width),
+            "out": dense(width, width),
             "bias": np.zeros((HEADS, 52), "f"),
             "ln2": norm(),
-            "up": dense(D, FF),
-            "down": dense(FF, D),
+            "up": dense(width, ff),
+            "down": dense(ff, width),
         }
 
-    hybrid = kind == "hybrid"
+    hybrid = kind.startswith("hybrid")
     if hybrid:
         stem = {
-            "convs": (conv(16, 44), conv(44, 44), conv(44, 44)),
-            "norms": (norm(44), norm(44), norm(44)),
-            "project": dense(44, D),
+            "convs": (
+                conv(16, channels),
+                conv(channels, channels),
+                conv(channels, channels),
+            ),
+            "norms": (norm(channels), norm(channels), norm(channels)),
+            "project": dense(channels, width),
         }
     else:
-        stem = {"tile": rand((16, D), 0.5)}
-    head = dense(D, 62, 0.005)
+        stem = {"tile": rand((16, width), 0.5)}
+    head = dense(width, 62, 0.005)
     k = np.arange(25, dtype="f")
     head[1][12:] = np.r_[-0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2]
     return jax.device_put(
         {
             "stem": stem,
-            "position": rand((16, D), 0.2),
-            "context": dense(21, D),
+            "position": rand((16, width), 0.2),
+            "context": dense(21, width),
             "blocks": tuple(block() for _ in range(2 if hybrid else 3)),
             "norm": norm(),
             "head": head,
@@ -101,7 +104,7 @@ def encode(stem, board):
 
     x = conv(nn.one_hot(board, 16).reshape(-1, 4, 4, 16), 0)
     x = x + conv(act(conv(act(x, 0), 1), 1), 2)
-    return linear(act(x, 2).reshape(-1, 16, 44), stem["project"])
+    return linear(act(x, 2).reshape(-1, 16, x.shape[-1]), stem["project"])
 
 
 def forward(w, rows):
@@ -110,13 +113,14 @@ def forward(w, rows):
         [nn.one_hot(rows[:, 16].astype("i"), 16), rows[:, 17:22]], axis=1
     )
     x = jnp.concatenate([linear(ctx, w["context"])[:, None, :], board], axis=1)
+    width = x.shape[-1]
     rel = jnp.asarray(offsets())
     for b in w["blocks"]:
         h = normalize(x, b["ln"])
-        qkv = linear(h, b["qkv"]).reshape(-1, 17, 3, HEADS, D // HEADS)
+        qkv = linear(h, b["qkv"]).reshape(-1, 17, 3, HEADS, width // HEADS)
         q, k, v = qkv.transpose(2, 0, 3, 1, 4)
-        logits = q @ k.swapaxes(-1, -2) * (D // HEADS) ** -0.5 + b["bias"][:, rel]
-        attended = (nn.softmax(logits) @ v).transpose(0, 2, 1, 3).reshape(-1, 17, D)
+        logits = q @ k.swapaxes(-1, -2) * (width // HEADS) ** -0.5 + b["bias"][:, rel]
+        attended = (nn.softmax(logits) @ v).transpose(0, 2, 1, 3).reshape(-1, 17, width)
         x = x + linear(attended, b["out"])
         x = x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
     y = linear(normalize(x[:, 0], w["norm"]), w["head"])

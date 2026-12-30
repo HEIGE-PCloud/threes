@@ -1,0 +1,175 @@
+"""Compare two CNN sizes and a hybrid from scratch on frozen replay."""
+
+import argparse
+import json
+import time
+from functools import partial
+from pathlib import Path
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+from jax import lax, random
+
+from . import architecture_eval, budget, learn
+from . import architecture_trial as trial
+
+MODELS = ("cnn-134k", "cnn-268k", "hybrid-268k")
+BATCH = 2048
+STEPS = 24000
+WARMUP = 2000
+PEAK = 4e-4
+EMA = 0.999
+INTERVAL = 1000
+SAMPLES = 131072
+
+
+def rate(step):
+    progress = jnp.maximum(step - WARMUP, 0) / (STEPS - WARMUP)
+    return (
+        PEAK
+        * jnp.minimum(step / WARMUP, 1.0)
+        * (0.6 + 0.4 * jnp.cos(jnp.pi * progress))
+    )
+
+
+def initial(weights):
+    zeros = jax.tree.map(jnp.zeros_like, weights)
+    return weights, zeros, zeros, weights, jnp.int32(0)
+
+
+@partial(jax.jit, static_argnames=("batch", "steps"))
+def block(state, boards, other, key, batch=BATCH, steps=INTERVAL):
+    perms = jnp.asarray(learn.permutations())
+
+    def update(carry, _):
+        weights, m, v, ema, age = carry
+        t = age + 1
+        draw, aug = random.split(random.fold_in(key, t))
+        idx = random.randint(draw, (batch,), 0, len(boards))
+        rows = jnp.concatenate([boards[idx].astype(jnp.float32), other[idx]], axis=1)
+        rows = rows[:, perms[random.randint(aug, (), 0, 8)]]
+        cost, grad = jax.value_and_grad(learn.loss)(weights, rows)
+        norm = jnp.sqrt(sum((g * g).sum() for g in jax.tree.leaves(grad)))
+        grad = jax.tree.map(lambda g: g / jnp.maximum(norm, 1.0), grad)
+        m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
+        v = jax.tree.map(lambda a, g: 0.999 * a + 0.001 * g * g, v, grad)
+        lr = rate(t)
+        scale = lr * jnp.sqrt(1 - 0.999**t) / (1 - 0.9**t)
+        weights = jax.tree.map(
+            lambda w, x, y: w - scale * x / (jnp.sqrt(y) + 1e-8), weights, m, v
+        )
+        # Shorten the averaging window during warmup to forget initial weights.
+        alpha = jnp.maximum(1 - EMA, 1.0 / t)
+        ema = jax.tree.map(lambda a, w: a + alpha * (w - a), ema, weights)
+        return (weights, m, v, ema, t), jnp.stack([cost, norm, lr])
+
+    return lax.scan(update, state, None, length=steps)
+
+
+def data(source, last):
+    cfg = json.loads((source / "settings.json").read_text())
+    if cfg["discount"] != 0.995 or cfg["simulations"] != 256 or cfg["games"] != 2048:
+        raise ValueError("unexpected replay")
+    pools = budget.collections(source, last - 23, last, 2048)
+    if any((p[:, 31] == 1).sum() != 2048 for p in pools):
+        raise ValueError("missing games")
+    rows = sum(map(len, pools[:-4]))
+    boards, other = budget.pack(pools[:-4], rows)
+    rng = np.random.default_rng(331)
+    idx = rng.choice(rows, SAMPLES, replace=False)
+    train = np.concatenate([boards[idx], other[idx]], axis=1)
+    hold = np.concatenate(pools[-4:])
+    valid = hold[rng.choice(len(hold), SAMPLES, replace=False)]
+    probes = np.concatenate([valid, train]).reshape(-1, 1024, 34)
+    return jax.device_put((boards, other, probes)), len(hold)
+
+
+def fit(out, name, seed, inputs):
+    boards, other, probes = inputs
+    state = initial(trial.init(name, seed))
+    with (out / f"{name}.jsonl").open("x") as log:
+        for end in range(INTERVAL, STEPS + 1, INTERVAL):
+            start = time.perf_counter()
+            state, stats = block(state, boards, other, random.key(seed + 1))
+            stats = np.asarray(stats)
+            elapsed = time.perf_counter() - start
+            if not np.isfinite(stats).all() or int(state[-1]) != end:
+                raise FloatingPointError(name)
+            line = {
+                "model": name,
+                "step": end,
+                "seconds": elapsed,
+                "train_loss": float(stats[:, 0].mean()),
+                "grad_norm": float(stats[:, 1].mean()),
+                "lr": float(stats[-1, 2]),
+            }
+            for prefix, w in (("raw_", state[0]), ("", state[3])):
+                x = np.asarray(budget.evaluate(w, probes)).reshape(2, SAMPLES, 5)
+                if not np.isfinite(x).all():
+                    raise FloatingPointError("probe")
+                for tag, values in zip(
+                    ("valid", "train"), x.mean(1, dtype=np.float64), strict=True
+                ):
+                    line.update(
+                        {
+                            prefix + tag + "_" + k: float(v)
+                            for k, v in zip(trial.TERMS, values, strict=True)
+                        }
+                    )
+            print(json.dumps(line), file=log, flush=True)
+            print(
+                seed,
+                name,
+                end,
+                round(elapsed, 2),
+                round(line["valid_total"], 6),
+                flush=True,
+            )
+            if end in (12000, STEPS):
+                trial.save(out / f"{name}-{end}.npz", state[3])
+                trial.save(out / f"{name}-state-{end}.npz", state)
+
+
+def run(args):
+    if jax.default_backend() != "gpu":
+        raise RuntimeError("GPU required")
+    inputs, held = data(args.source, args.last)
+    info = {
+        "train": [args.last - 23, args.last - 4],
+        "valid": [args.last - 3, args.last],
+        "train_rows": len(inputs[0]),
+        "heldout_rows": held,
+        "probe_per_split": SAMPLES,
+        "batch": BATCH,
+        "updates": STEPS,
+        "warmup": WARMUP,
+        "lr": PEAK,
+        "final_lr": PEAK * 0.2,
+        "ema": EMA,
+        "jax": jax.__version__,
+        "device": jax.devices()[0].device_kind,
+        "params": {
+            k: sum(x.size for x in jax.tree.leaves(trial.init(k, 0))) for k in MODELS
+        },
+    }
+    print(info, flush=True)
+    for i, seed in enumerate(args.seeds):
+        out = args.output / f"run{seed}"
+        out.mkdir(parents=True, exist_ok=False)
+        (out / "trial.json").write_text(json.dumps(dict(info, seed=seed), indent=2))
+        for name in MODELS:
+            fit(out, name, seed, inputs)
+        tasks = ["policy", "search"] + (["speed"] if i == 0 else [])
+        architecture_eval.evaluate(
+            argparse.Namespace(source=args.source, run=out, models=MODELS, tasks=tasks)
+        )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--last", type=int, required=True)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[401, 402, 403])
+    run(parser.parse_args())
