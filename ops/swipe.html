@@ -272,10 +272,11 @@
       <header>
         <div>
           <div class="eyebrow">THREES &nbsp; / &nbsp; RTX 5090</div>
-          <h1>Swipe-Line V1</h1>
+          <h1 id="heading">Swipe-Line V1</h1>
         </div>
         <div id="badge">Connecting…</div>
       </header>
+      <div id="offline"></div>
       <p>268,251 parameters · Three passes · BF16 · 8,192 parallel games</p>
       <section aria-live="polite">
         <div class="row">
@@ -520,6 +521,63 @@
           title +
           '"></svg><output></output></article>'
         );
+      }
+      function comparison(study, stale) {
+        if (!study) return "";
+        const { live: l, report: r, active } = study,
+          done = l.phase === "Completed",
+          phase = done ? "Completed" : active ? l.phase : "Stopped",
+          name = l.model === "large" ? "1M" : "268K",
+          rows = [], points = new Map();
+        $("heading").textContent = "Swipe-Line · 1M vs 268K";
+        $("badge").className = stale || (!active && !done) ? "warn" : "";
+        $("badge").textContent = (stale ? "Cached" : phase) + " · " +
+          new Date(data.received * 1000).toLocaleTimeString();
+        for (const [key, curve] of Object.entries(r.curves || {})) {
+          for (const p of curve) {
+            if (!p.valid || p.step < 8000) continue;
+            if (!points.has(p.step)) points.set(p.step, { updates: p.step });
+            points.get(p.step)[key] = p.valid;
+          }
+        }
+        const dataPoints = [...points.values()].sort((a,b) => a.updates-b.updates);
+        const panel = (title, metric) => plot(title, dataPoints, [
+          ["1M", p => p.large?.[metric]], ["268K", p => p.base?.[metric]],
+        ], loss, "update");
+        for (const [tag, game] of Object.entries(r.games || {})) {
+          const [model, step, sims] = tag.split("-");
+          const c = r.checkpoints[model + "-" + step];
+          rows.push([model === "large" ? "1M" : "268K", num(+step), num(+sims),
+            num(game.mean_score), pc(game.under400 / game.games),
+            pc(ratio(game,0)), pc(ratio(game,2)), pc(ratio(game,3)),
+            loss(c.overall.kl), loss(c.opening.kl), loss(c.late.kl),
+            sec(c.seconds)]);
+        }
+        const testing = l.phase === "Evaluating",
+          progress = testing ? l.games / l.total : l.step / l.target,
+          warmup = r.curves?.[l.model]?.[0],
+          speed = warmup && l.step > warmup.step && l.seconds > warmup.seconds
+            ? (l.step - warmup.step) / (l.seconds - warmup.seconds) : 0,
+          label = testing ? num(l.games) + " / " + num(l.total) + " games · " +
+            num(l.simulations) + " simulations" :
+            l.target ? num(l.step) + " / " + num(l.target) + " updates" +
+              (speed ? " · " + num(speed) + " updates/s" : "") : "";
+        return '<section><div class="row"><b>Offline · ' +
+          (l.model ? name + " · " : "") + phase + '</b><span>' + label +
+          '</span></div><progress max="1" ' +
+          (done ? 'value="1"' : valid(progress) ? 'value="' + progress + '"' : "") +
+          '></progress><div class="row"><p>Frozen replay · Gen 134–163 · 630 held-out games</p><p>' +
+          (valid(l.loss) ? "Training loss " + loss(l.loss) + " · " : "") +
+          "GPU " + num(data.history.at(-1)?.gpu) + '%</p></div></section>' +
+          '<div class="plots">' + panel("Held-out policy KL", "kl") +
+          panel("Held-out loss", "total") +
+          panel("Discounted score loss", "gain") +
+          panel("Final score loss", "final") + "</div>" +
+          '<p>Held-out curves start at 8K updates. Lower is better.</p>' +
+          '<h2>Matched checkpoints</h2><p>2,048 identical deals · Opening KL covers the first 400 moves. Late KL starts at move 1,200. Fit time includes initial compilation.</p>' +
+          (rows.length ? table(["Model","Updates","Sims","Mean","Died <400","1,536+","6,144+","Wins","Policy KL","Opening KL","Late KL","Fit time"],rows)
+            : "<p>The first score appears after 48,000 updates.</p>") +
+          "<h2>Swipe-Line V1 · Online history</h2>";
       }
       function render() {
         if (!data) return;
@@ -855,6 +913,7 @@
           el.scrollTop,
           el.scrollLeft,
         ]);
+        $("offline").innerHTML = comparison(data.offline, stale);
         $("view").innerHTML = html;
         renders.forEach((f) => f());
         document.querySelectorAll(".scroll").forEach((el, i) => {

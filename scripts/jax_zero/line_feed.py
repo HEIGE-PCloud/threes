@@ -23,6 +23,15 @@ def snapshot(root, previous):
     result["curve"] = monitor.read(root / f"gen-{latest:04}/metrics.json", {}).get(
         "curve", []
     )
+    study = root.resolve().parents[1] / "swipe-million/results"
+    live = monitor.read(study / "live.json")
+    if live:
+        report = monitor.read(study / "report.json", {})
+        result["offline"] = {
+            "live": live,
+            "active": monitor.locked(study / "study.lock"),
+            "report": report,
+        }
     return result
 
 

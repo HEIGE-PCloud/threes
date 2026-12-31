@@ -29,3 +29,37 @@ The Mac agent `local.threes.swipe-backup` checks for a published generation ever
 To recover on an empty server, use the matching trainer revision, JAX environment and original replay. Copy the backed-up `settings.json`, `actor.json` and `progress.json` to a fresh run directory. Include generations 0 through the verified generation, excluding any newer, partially transferred generations. Keep all generation metadata, the current state and actor stream, and at least the latest 20 online replay groups. Keep local service scripts, logs, credentials and dashboard caches on the Mac. If restoring an older copy, use a separate backup destination so the newer backup stays intact.
 
 The GPU test for legacy CNN optimizer continuity can use `XLA_FLAGS=--xla_gpu_deterministic_ops=true` in the test process. The original revision and the new revision both showed small gradient-norm differences with default CNN kernels. The Swipe-Line save and restore test compares the next optimizer and actor outputs exactly under the normal training configuration.
+
+## Offline capacity comparison
+
+With online training stopped, the [offline service](million.conf) runs from
+`/workspace/swipe-million` and reads the frozen Gen 134–163 replay in
+`../swipe-line-v1/run`. Its output directory is `results` in the offline
+checkout. Start the service with `supervisorctl start threes-million`.
+The service exits after both final evaluations. The existing dashboard reads
+the separate result files through the SSH feed. An unchanged Gen 163 in
+the online section is expected.
+
+The [runner](../scripts/jax_zero/line_million.py) verifies the replay
+hashes, episode boundaries, outcomes and training split. It fits fresh
+models with the same sequence of 2,048-position minibatches and symmetries.
+The 3-pass control uses width 32 and a 224-unit line MLP. The 6-pass model
+uses width 48 and a 352-unit line MLP. Both use BF16 dense products, FP32
+Adam state, an EMA of 0.999 and the 0.25 score loss weight. Both use the
+offline initialization schedule, with a 2,000-step warmup to 0.0004 and a
+floor of 0.000016 from 96,000 updates onward.
+
+The study alternates models at 48k, 96k, 192k and 384k updates. Every
+checkpoint includes Adam and EMA state. Restarting the service resumes
+from the last recorded checkpoint for each model and reruns any unfinished
+evaluation. Each checkpoint plays 2,048 fixed evaluation deals greedily.
+Both 384k checkpoints also play those deals with 256 simulations per move
+using the V1 milestone weights and no exploration. Evaluation games are
+never used as training examples.
+
+The curves use the same 16,384 held-out positions throughout. Checkpoint
+measurements use 65,536 positions overall and 32,768 each from the first
+400 moves and from move index 1,200 onward. The checkpoint files and
+per-game arrays live beside `report.json`. The study has one training seed.
+Paired intervals describe uncertainty across deals. A result on frozen
+replay leaves stability under rolling online replay untested.
