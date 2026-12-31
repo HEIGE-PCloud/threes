@@ -63,3 +63,13 @@ measurements use 65,536 positions overall and 32,768 each from the first
 per-game arrays live beside `report.json`. The study has one training seed.
 Paired intervals describe uncertainty across deals. A result on frozen
 replay leaves stability under rolling online replay untested.
+
+## Swipe-Line V2 online
+
+The [V2 service](swipe-v2.conf) runs [line_online.py](../scripts/jax_zero/line_online.py) from `/workspace/swipe-line-v2`. It uses revision `498a056` and the full `../swipe-million/results/large-384000.npz` checkpoint on the 5090. The checkpoint includes the FP32 raw weights, Adam moments, EMA weights and step counter. The initial model is the six-pass network with 1,003,963 parameters. The original V1 service stays stopped.
+
+Gen 0 evaluates the imported state without any updates. On the 2,048 zero-search deals starting at seed 30,000,000 it averaged 175,789 points and reached 12,288 three times. The offline screen used a different seed range. V2 self-play starts from fresh deals at 1,801,000,000. Each generation admits 2,048 games plus 21 held out, trains for 48,000 updates, and validates the new EMA network without search. Self-play continues across generation boundaries at 256 simulations per move. The score loss weight stays at 0.25. The online rate starts at 0.000064 and decays continuously from the imported age, using the 4× multiplier.
+
+Rolling replay starts with 30 complete V1 groups, Gen 134–163. One group is replaced each generation. The fixed diagnostic positions always come from the V1 holdout, while the recent probe uses the current window of held-out games. A restart needs the V1 bootstrap files for the fixed probe even after the first 30 generations. Preserve `hashes.json`, `episodes.npy` and `replay.zst` for each bootstrap group.
+
+The Mac uses the same dashboard launch agent with `--swipe-v2` and the same backup agent with source `~/Threes-Backups/swipe-line-v1`, destination `~/Threes-Backups/swipe-line-v2` and remote `/workspace/swipe-line-v2`. Keep both backup directories. To restore a published V2 checkpoint, use the V2 settings, actor, progress and generation metadata, the latest full checkpoint and the last 30 replay groups. The trainer checks the optimizer age against 384,000 plus 48,000 times the generation. An existing V2 checkpoint takes precedence over the offline file. To stop at a generation boundary, create `run/STOP` in the V2 directory. Remove the marker before deliberately restarting the service.

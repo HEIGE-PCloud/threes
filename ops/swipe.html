@@ -277,7 +277,7 @@
         <div id="badge">Connecting…</div>
       </header>
       <div id="offline"></div>
-      <p>268,251 parameters · Three passes · BF16 · 8,192 parallel games</p>
+      <p id="architecture">268,251 parameters · Three passes · BF16 · 8,192 parallel games</p>
       <section aria-live="polite">
         <div class="row">
           <b id="phase">Waiting for the trainer</b><span id="amount"></span>
@@ -313,7 +313,7 @@
         >
       </nav>
       <div id="view"></div>
-      <footer>
+      <footer id="notes">
         Gen 0 learns from Transformer V1 Gen 49–68. Each generation adds 2,048
         games to replay, sets aside 21 whole games and trains for 48,000
         updates. The last original replay group rolls out at Gen 20. GPU hours
@@ -584,6 +584,15 @@
       }
       function render() {
         if (!data) return;
+        const v2 = data.settings?.architecture === "swipe-line-v2";
+        if (v2) {
+          document.title = "Swipe-Line V2 · Threes";
+          $("heading").textContent = "Swipe-Line V2";
+          $("architecture").textContent =
+            "1,003,963 parameters · Six passes · BF16 · 8,192 parallel games";
+          $("notes").textContent =
+            "Gen 0 starts from the 384K offline checkpoint. Each generation adds 2,048 training games, reserves 21 whole games and performs 48,000 updates. The 30-generation window starts with V1 Gen 134–163. One epoch equivalent counts one draw per replay position on average. Charts refresh every 10 seconds.";
+        }
         const l = data.live || {},
           b = data.backup || {},
           hw = data.history || [],
@@ -800,7 +809,8 @@
         html += games(
           "validation",
           "Validation · 0 simulations",
-          "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
+          v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
+            : "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
         );
         if (last && last.generation > 0) {
           const span = last.hours - all[0].hours;
@@ -820,7 +830,7 @@
           "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
         );
         if (last) {
-          html += training();
+          if (curve.length) html += training();
           const losses = (k) => [
             ["Fixed", (r) => r.diagnostics.fixed[k]],
             ["Recent", (r) => r.diagnostics.rolling?.[k]],
@@ -834,6 +844,14 @@
               [["Training", (r) => r.last_loss], ...losses("total")],
               loss,
             ) +
+            plot("Policy KL · Held-out search", rows, [
+              ["Fixed", r => r.diagnostics.teacher?.kl],
+              ["Recent", r => r.diagnostics.recent?.kl],
+            ], loss) +
+            plot("Search entropy", rows, [
+              ["Fixed", r => r.diagnostics.teacher?.search_entropy],
+              ["Recent", r => r.diagnostics.recent?.search_entropy],
+            ], loss) +
             plot("Policy loss", rows, losses("policy"), loss) +
             plot("Future gain loss", rows, losses("gain"), loss) +
             plot("Final score loss", rows, losses("final"), loss) +
@@ -855,6 +873,7 @@
               "Clipped",
               "Moves/s",
               "Updates/s",
+              "Epoch equiv.",
               "Cycle",
               "Replay",
               "Model versions",
@@ -870,6 +889,7 @@
                 pc(r.clipped),
                 num(r.self_play?.decisions_per_second),
                 num(r.updates / r.training_seconds),
+                num(r.updates * data.settings?.train_batch / r.replay_rows, 2),
                 sec(r.cycle_seconds),
                 pc(r.online_fraction),
                 r.self_play
@@ -916,7 +936,7 @@
           el.scrollTop,
           el.scrollLeft,
         ]);
-        $("offline").innerHTML = comparison(data.offline, stale);
+        $("offline").innerHTML = v2 ? "" : comparison(data.offline, stale);
         $("view").innerHTML = html;
         renders.forEach((f) => f());
         document.querySelectorAll(".scroll").forEach((el, i) => {

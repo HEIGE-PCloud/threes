@@ -80,7 +80,9 @@ class Feed:
             "-p",
             str(args.ssh_port),
             args.host,
-            "cd /workspace/swipe-line-v1 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
+            "cd /workspace/swipe-line-v2 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
+            if args.swipe_v2
+            else "cd /workspace/swipe-line-v1 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
             if args.swipe
             else "cd /workspace/threes-lab && exec /usr/bin/python3 -Bu -m scripts.jax_zero.lab_feed results",
         ]
@@ -162,6 +164,7 @@ def main():
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8768)
     parser.add_argument("--swipe", action="store_true")
+    parser.add_argument("--swipe-v2", action="store_true")
     parser.add_argument("--lan", type=ipaddress.ip_network)
     parser.add_argument("--cache", type=Path, default=BASE / "latest.json")
     args = parser.parse_args()
@@ -169,7 +172,7 @@ def main():
         parser.error("use a private IPv4 LAN")
     feed = Feed(args.cache)
     with Server(("0.0.0.0" if args.lan else "127.0.0.1", args.port), Page) as server:
-        server.swipe = args.swipe
+        server.swipe = args.swipe or args.swipe_v2
         server.lan = args.lan
         server.feed = feed
         threading.Thread(target=feed.follow, args=(args,), daemon=True).start()
