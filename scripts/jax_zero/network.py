@@ -137,10 +137,21 @@ class SplitPrediction(NamedTuple):
     value: dict
 
 
+def scalar_score(weights):
+    """Static check for the five-output Swipe-Line architecture."""
+    return (
+        isinstance(weights, dict)
+        and "lines" in weights
+        and weights["value"][1].shape == (1,)
+    )
+
+
 def predict(weights, obs):
     if isinstance(weights, SplitPrediction):
         p, _ = predict(weights.policy, obs)
         _, v = predict(weights.value, obs)
         return p, v
     logits, y = forward(weights, obs)
+    if scalar_score(weights):
+        return nn.softmax(logits), y[:, 0]
     return nn.softmax(logits), nn.softmax(y[:, 8:33]) @ jnp.asarray(SUPPORT)

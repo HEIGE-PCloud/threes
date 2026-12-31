@@ -46,14 +46,14 @@ def get(f):
 
 
 class Games:
-    def __init__(self, seed, batch):
+    def __init__(self, seed, batch, *, gamma=0.995):
         self.stream = rollout.start(jnp.uint32(seed), batch)
-        self.history = actor.Trajectories(batch, 0.995)
+        self.history = actor.Trajectories(batch, gamma)
         self.ready = deque()
 
     def advance(self, w, version, simulations=256, chunk=8, *, tree="baseline"):
         self.stream, events = rollout.chunk(
-            self.stream, w, simulations, 0.995, True, chunk, True, tree
+            self.stream, w, simulations, self.history.gamma, True, chunk, True, tree
         )
         self.ready.extend(self.history.push(jax.device_get(events), version))
 
@@ -76,12 +76,12 @@ class Games:
             put(f, ep[:3], ep.rows)
 
     @classmethod
-    def read(cls, f):
+    def read(cls, f, *, gamma=0.995):
         obj = cls.__new__(cls)
         ids = get(f)
         state = game.State(*(get(f) for _ in game.State._fields))
         obj.stream = jax.device_put(rollout.Stream(ids, state, get(f)))
-        h = obj.history = actor.Trajectories(len(ids), 0.995)
+        h = obj.history = actor.Trajectories(len(ids), gamma)
         h.starts = get(f)
         h.tick, count, pending = map(int, get(f))
         np.testing.assert_array_equal(h.tick - h.starts, state.moves)

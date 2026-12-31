@@ -83,7 +83,19 @@ class Result(NamedTuple):
 def evaluate(weights, states):
     legal, win, won_points = jax.vmap(game.actions)(states.board)
     obs = jax.vmap(game.observation)(states, legal)
-    if isinstance(weights, OutcomeModel):
+    if network.scalar_score(weights):
+        p, v = network.predict(weights, obs)
+        points = jnp.zeros_like(win)
+        # A winning swipe still inserts the pending card. Its line cannot
+        # affect the score. Average the possible tile values for a bonus hint.
+        offsets = jnp.arange(3)
+        width = jnp.clip(states.hint - 3, 1, 3)
+        inserted = jnp.asarray(game.POINTS)[
+            jnp.maximum(0, states.hint[:, None] - offsets)
+        ]
+        expected = jnp.where(offsets < width[:, None], inserted, 0).sum(1) / width
+        forced_value = (won_points + expected) / game.SCORE_SCALE
+    elif isinstance(weights, OutcomeModel):
         logits, y = network.forward(weights.weights, obs)
         p = jax.nn.softmax(logits)
         v = outcome_value(
@@ -211,7 +223,11 @@ def grow(weights, states, keys, tree, start, stop, gamma):
     """Continue after start completed simulations until stop are complete."""
     probability = isinstance(weights, OutcomeModel)
     exploration = weights.exploration if probability else PUCT
-    walk = jax.vmap(partial(descend, probability=probability, exploration=exploration))
+    # Both terminal objectives use Q directly, with no intermediate gains.
+    scalar = network.scalar_score(weights)
+    walk = jax.vmap(
+        partial(descend, probability=probability or scalar, exploration=exploration)
+    )
 
     def simulate(i, tree):
         sub = jax.vmap(random.fold_in, in_axes=(0, None))(keys, i)
@@ -223,6 +239,9 @@ def grow(weights, states, keys, tree, start, stop, gamma):
             tag=tree.tag.at[:, i].set(jnp.where(done, -1, tag)),
             gain=tree.gain.at[:, i].set(gain),
         )
+        if scalar:
+            terminal = jax.vmap(game.score)(leaf.board) / game.SCORE_SCALE
+            return backup(tree, tag, gain, jnp.where(done, terminal, node.value), 1.0)
         if probability:
             terminal = outcome_value(leaf.board, weights.utility)
             return backup(tree, tag, gain, jnp.where(done, terminal, node.value), 1.0)

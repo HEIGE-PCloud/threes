@@ -13,7 +13,7 @@ from jax import nn
 from .attention import linear, lookup, normalize
 
 
-def initialize(seed, *, depth=3, width=32, line_hidden=224):
+def initialize(seed, *, depth=3, width=32, line_hidden=224, scalar_score=False):
     if min(depth, width, line_hidden) < 1:
         raise ValueError("positive line dimensions required")
     rng = np.random.default_rng(seed)
@@ -35,9 +35,10 @@ def initialize(seed, *, depth=3, width=32, line_hidden=224):
             "down": dense(4 * width, width),
         }
 
-    value = dense(160, 58, 0.005)
-    k = np.arange(25, dtype="f")
-    value[1][8:] = np.concatenate([-0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2])
+    value = dense(160, 1 if scalar_score else 58, 0.005)
+    if not scalar_score:
+        k = np.arange(25, dtype="f")
+        value[1][8:] = np.concatenate([-0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2])
     return jax.device_put(
         {
             "lines": rng.normal(0, 0.5, (16, width)).astype("f"),

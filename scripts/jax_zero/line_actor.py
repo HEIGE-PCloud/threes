@@ -1,21 +1,26 @@
 """Swipe-line self-play using a pinned choice from the offline routing screen."""
 
-from . import attention, search, training_search, v1
+from . import attention, game, network, search, training_search, v1
 
 UTILITY = [1, 2, 4, 8]
 
 
-def settings(tree, passes=3):
+def settings(tree, passes=3, *, scalar=False):
+    target = (
+        {"value": "final_score", "scale": game.SCORE_SCALE}
+        if scalar
+        else {"milestones": UTILITY}
+    )
     return {
         "passes": passes,
-        "milestones": UTILITY,
+        **target,
         "exploration": search.PUCT,
         "batch": v1.BATCH,
         "search": v1.self_play_settings("baseline", tree),
     }
 
 
-def prepare(root, *, report=None, variant=None, passes=3):
+def prepare(root, *, report=None, variant=None, passes=3, scalar=False):
     """Pin once at initialization. Resume from the run directory alone."""
     path = root / "actor.json"
     if report is None and variant is None:
@@ -26,7 +31,7 @@ def prepare(root, *, report=None, variant=None, passes=3):
             if params.get("tree") == "staged"
             else "baseline"
         )
-        if settings(tree, passes) != config:
+        if settings(tree, passes, scalar=scalar) != config:
             raise ValueError("incompatible self-play settings")
         return tree
     if variant in ("policy768", "drift768") and report is None:
@@ -53,7 +58,7 @@ def prepare(root, *, report=None, variant=None, passes=3):
         tree = training_search.Plan.from_settings(
             meta["plans"][variant], v1.BATCH, v1.SIMULATIONS
         )
-    config = settings(tree, passes)
+    config = settings(tree, passes, scalar=scalar)
     if path.exists():
         if v1.read(path) != config:
             raise ValueError("cannot change search during a run")
@@ -65,6 +70,8 @@ def prepare(root, *, report=None, variant=None, passes=3):
 def model(weights, passes=3):
     if "lines" not in weights or len(weights["blocks"]) != passes:
         raise ValueError("wrong swipe-line architecture")
+    if network.scalar_score(weights):
+        return attention.mixed(weights)
     return search.outcome_model(attention.mixed(weights), utility=UTILITY)
 
 
@@ -80,7 +87,10 @@ def collect(
     held_games=None,
 ):
     """Use the current network, never the frozen calibration checkpoint."""
-    tree = prepare(root, passes=passes)
+    scalar = network.scalar_score(weights)
+    tree = prepare(root, passes=passes, scalar=scalar)
+    if scalar and (stream.history.gamma != 1.0 or tree != "baseline"):
+        raise ValueError("scalar score requires undiscounted baseline search")
     if len(stream.stream.ids) != v1.BATCH:
         raise ValueError("wrong self-play batch")
     return v1.collect(

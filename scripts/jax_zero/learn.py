@@ -60,6 +60,15 @@ def outcome_loss(w, rows, mode):
     return (policy + 0.25 * binary).mean()
 
 
+def scalar_terms(w, rows):
+    """Per-position visit cross-entropy and squared normalized terminal score."""
+    logits, value = network.forward(w, rows[:, :26])
+    if value.shape[-1] != 1:
+        raise ValueError("expected one final-score output")
+    policy = -(nn.log_softmax(logits) * rows[:, 26:30]).sum(1)
+    return policy, jnp.square(value[:, 0] - rows[:, 32] / game.SCORE_SCALE)
+
+
 def loss_terms(w, rows, *, aux_count=8):
     logits, y = network.forward(w, rows)
 

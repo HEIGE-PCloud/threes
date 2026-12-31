@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax, random
 
-from . import architecture_eval, attention, budget, learn
+from . import architecture_eval, attention, budget, learn, network
 from . import architecture_trial as trial
 
 MODELS = ("cnn-134k", "cnn-268k", "hybrid-268k", "transformer-268k")
@@ -50,8 +50,12 @@ def online_rate(age, initial_age=432000):
 
 def weighted_loss(w, rows, score_weight, *, aux_count=8, mask=None):
     """Change the training objective only. Keep standard evaluation targets."""
-    policy, gain, final, aux = learn.loss_terms(w, rows, aux_count=aux_count)
-    losses = policy + score_weight * gain + 0.5 * score_weight * final + 0.25 * aux
+    if network.scalar_score(w):
+        policy, mse = learn.scalar_terms(w, rows)
+        losses = policy + score_weight * mse
+    else:
+        policy, gain, final, aux = learn.loss_terms(w, rows, aux_count=aux_count)
+        losses = policy + score_weight * gain + 0.5 * score_weight * final + 0.25 * aux
     if mask is None:
         return losses.mean()
     return jnp.where(mask, losses, 0.0).sum() / mask.sum()

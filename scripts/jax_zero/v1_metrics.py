@@ -23,7 +23,20 @@ def fixed(source):
     return sample(hold, SIZE, 398)
 
 
+@jax.jit
+def scalar_losses(weights, batches):
+    return jax.lax.map(lambda rows: learn.scalar_terms(weights, rows), batches)
+
+
 def losses(weights, rows, score_weight=1.0):
+    if network.scalar_score(weights):
+        policy, mse = scalar_losses(weights, rows.reshape(-1, 1024, 34))
+        policy = float(np.mean(np.asarray(policy), dtype=np.float64))
+        mse = float(np.mean(np.asarray(mse), dtype=np.float64))
+        total = policy + score_weight * mse
+        if not np.isfinite(total):
+            raise FloatingPointError("nonfinite score probe")
+        return {"total": total, "policy": policy, "mse": mse}
     values = np.asarray(budget.evaluate(weights, rows.reshape(-1, 1024, 34)))
     if not np.isfinite(values).all():
         raise FloatingPointError("nonfinite probe")
@@ -72,7 +85,21 @@ def compare(prior, policy):
     }
 
 
+@jax.jit
+def scalar_predict(model, rows):
+    return network.predict(model, rows[:, :26])
+
+
 def diagnostics(model, rows):
+    if network.scalar_score(model):
+        p, score = jax.device_get(scalar_predict(model, rows))
+        points = score * game.SCORE_SCALE
+        truth = rows[:, 32]
+        return compare(p, rows[:, 26:30]) | {
+            "final_predicted": float(points.mean()),
+            "final_actual": float(truth.mean()),
+            "final_mae": float(np.abs(points - truth).mean()),
+        }
     p, gain, final, alive = jax.device_get(predict(model, rows))
     stats = compare(p, rows[:, 26:30])
     truth = (rows[:, 31] > 50) | (rows[:, 30] == 15)

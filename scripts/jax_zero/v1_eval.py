@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import architecture_trial as trial
-from . import attention, rollout
+from . import attention, network, rollout
 
 NAME = "transformer-268k"
 SEED = 30000000
@@ -48,8 +48,9 @@ def summary(games):
 def play(model, sims, count, report, seed=SEED, *, tree="baseline"):
     stream = rollout.start(jnp.uint32(seed), count)
     result = np.zeros((count, 4), dtype=np.int64)
+    gamma = 1.0 if network.scalar_score(model) else 0.995
     for turn in range(0, 20000, 16):
-        stream, ev = rollout.chunk(stream, model, sims, 0.995, False, 16, True, tree)
+        stream, ev = rollout.chunk(stream, model, sims, gamma, False, 16, True, tree)
         ids, done, points, ranks = jax.device_get((ev.ids, ev.done, ev.points, ev.rank))
         t, lane = np.nonzero(done & (ids < seed + count))
         idx = ids[t, lane] - seed

@@ -216,7 +216,7 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             pools,
             fixed,
             initial_age=config["initial_age"],
-            score_weight=WEIGHT,
+            score_weight=config["score_weight"],
             lr_scale=config["online_lr_scale"],
             seed=config["fit_seed"],
             minimum=minimum,
@@ -224,7 +224,15 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             switch_after=config.get("switch_after", 0),
         )
         diag, validation = v1.validate(
-            root, g, state, probe, fixed, recent, None, out, score_weight=WEIGHT
+            root,
+            g,
+            state,
+            probe,
+            fixed,
+            recent,
+            None,
+            out,
+            score_weight=config["score_weight"],
         )
         row.update(
             validation=validation,

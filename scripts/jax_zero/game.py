@@ -16,6 +16,8 @@ _grid = np.arange(16).reshape(4, 4)
 LINES = np.stack([_grid.T, _grid.T[:, ::-1], _grid, _grid[:, ::-1]]).astype("i")
 INVERSE = np.argsort(LINES.reshape(4, 16), axis=1).astype("i")
 POINTS = np.array([0, 0, 0] + [3 ** (i - 2) for i in range(3, 16)], dtype="i")
+# One 12,288 tile. A completed board can have more points than this.
+SCORE_SCALE = int(POINTS[-1])
 
 
 class State(NamedTuple):

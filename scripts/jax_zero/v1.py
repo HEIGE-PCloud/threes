@@ -167,7 +167,7 @@ def collect(
     result.update(
         seconds=elapsed,
         **self_play_settings(inference, tree),
-        discount=0.995,
+        discount=1.0 if network.scalar_score(model) else 0.995,
         decisions=BATCH * (stream.history.tick - begin),
         first_version=int(games[:, 4].min()),
         last_version=int(games[:, 5].max()),
@@ -356,7 +356,9 @@ def restore(root, initial):
     return load_checkpoint(root, scale.initial(trial.init(ev.NAME, 402)), AGE)
 
 
-def load_checkpoint(root, template, initial_age, *, steps=UPDATES, switch_after=0):
+def load_checkpoint(
+    root, template, initial_age, *, steps=UPDATES, switch_after=0, gamma=0.995
+):
     progress = (
         read(root / "progress.json")
         if (root / "progress.json").exists()
@@ -377,7 +379,7 @@ def load_checkpoint(root, template, initial_age, *, steps=UPDATES, switch_after=
     if int(state[-1]) != expected or progress["steps"] != expected:
         raise ValueError("age mismatch")
     with streams.compressed(prev / "stream.zst", False) as f:
-        stream = streams.Games.read(f)
+        stream = streams.Games.read(f, gamma=gamma)
     save(root / "progress.json", progress)
     return progress, state, stream
 
