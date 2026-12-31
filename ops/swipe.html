@@ -528,6 +528,7 @@
           done = l.phase === "Completed",
           phase = done ? "Completed" : active ? l.phase : "Stopped",
           name = l.model === "large" ? "1M" : "268K",
+          epochs = n => num(n * r.settings?.batch / r.positions, 2),
           rows = [], points = new Map();
         $("heading").textContent = "Swipe-Line · 1M vs 268K";
         $("badge").className = stale || (!active && !done) ? "warn" : "";
@@ -547,7 +548,7 @@
         for (const [tag, game] of Object.entries(r.games || {})) {
           const [model, step, sims] = tag.split("-");
           const c = r.checkpoints[model + "-" + step];
-          rows.push([model === "large" ? "1M" : "268K", num(+step), num(+sims),
+          rows.push([model === "large" ? "1M" : "268K", num(+step), epochs(+step), num(+sims),
             num(game.mean_score), pc(game.under400 / game.games),
             pc(ratio(game,0)), pc(ratio(game,2)), pc(ratio(game,3)),
             loss(c.overall.kl), loss(c.opening.kl), loss(c.late.kl),
@@ -560,7 +561,8 @@
             ? (l.step - warmup.step) / (l.seconds - warmup.seconds) : 0,
           label = testing ? num(l.games) + " / " + num(l.total) + " games · " +
             num(l.simulations) + " simulations" :
-            l.target ? num(l.step) + " / " + num(l.target) + " updates" +
+            l.target ? num(l.step) + " / " + num(l.target) + " updates · " +
+              epochs(l.step) + " epoch equivalents" +
               (speed ? " · " + num(speed) + " updates/s" : "") : "";
         return '<section><div class="row"><b>Offline · ' +
           (l.model ? name + " · " : "") + phase + '</b><span>' + label +
@@ -573,9 +575,10 @@
           panel("Held-out loss", "total") +
           panel("Discounted score loss", "gain") +
           panel("Final score loss", "final") + "</div>" +
-          '<p>Held-out curves start at 8K updates. Lower is better.</p>' +
+          '<p>Held-out curves start at 8K updates. Lower is better. One epoch equivalent means ' +
+          num(r.positions) + ' positions sampled with replacement.</p>' +
           '<h2>Matched checkpoints</h2><p>2,048 identical deals · Opening KL covers the first 400 moves. Late KL starts at move 1,200. Fit time includes initial compilation.</p>' +
-          (rows.length ? table(["Model","Updates","Sims","Mean","Died <400","1,536+","6,144+","Wins","Policy KL","Opening KL","Late KL","Fit time"],rows)
+          (rows.length ? table(["Model","Updates","Epoch equiv.","Sims","Mean","Died <400","1,536+","6,144+","Wins","Policy KL","Opening KL","Late KL","Fit time"],rows)
             : "<p>The first score appears after 48,000 updates.</p>") +
           "<h2>Swipe-Line V1 · Online history</h2>";
       }
