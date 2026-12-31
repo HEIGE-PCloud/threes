@@ -1,4 +1,5 @@
 import io
+import shutil
 import tempfile
 import unittest
 from collections import deque
@@ -91,6 +92,52 @@ class OnlineTests(unittest.TestCase):
             self.root, 32, train, valid, set(), line_online.SEED, games=4096, extra=42
         )
         self.assertEqual(queue[0].game_id, line_online.SEED + 4138)
+
+    @unittest.skipUnless(shutil.which("zstd"), "requires zstd")
+    def test_v5_restarted_window_equals_rolling_window(self):
+        cfg = line_online.v5_settings("revision")
+        streams = line_online.streams
+        expected = []
+        deal = line_online.SEED
+        fixed = np.array([[321]], dtype="f")
+        for g in range(24, 37):
+            path = v1.folder(self.root, g)
+            path.mkdir()
+            n, extra = (2048, 21) if g <= 31 else (4096, 42)
+            ep = np.zeros((n + extra, 7), dtype="i8")
+            ep[:, 0] = np.arange(deal, deal + len(ep))
+            deal += len(ep)
+            ep[:, 1:6] = [1, 50, 6, g - 1, g - 1]
+            ep[n:, 6] = 1
+            np.save(path / "episodes.npy", ep)
+            rows = np.zeros((len(ep), 34), dtype="f")
+            rows[:, 26] = 1
+            rows[:, 30:33] = [6, 1, 50]
+            rows[:, 33] = g
+            rows[n:, 33] = -g
+            with streams.compressed(path / "replay.zst", True) as f:
+                streams.put(f, rows[:n], rows[n:])
+            v1.save(
+                path / "hashes.json", {p.name: v1.digest(p) for p in path.iterdir()}
+            )
+            expected.extend([g] * (n // 2048))
+            expected = expected[-8:]
+            if g < 31:
+                continue
+            with (
+                patch.object(line_million, "groups", return_value=([], [fixed])),
+                patch.object(v1_metrics, "SIZE", 1),
+            ):
+                pools, held, probe = line_online.window(self.root, None, g, cfg)
+            np.testing.assert_array_equal(fixed, probe)
+            self.assertEqual([len(a) for a in pools], [4096] * 4)
+            self.assertEqual([len(a) for a in held], [42] * 4)
+            np.testing.assert_array_equal(
+                np.concatenate(pools)[:, 33], np.repeat(expected, 2048)
+            )
+            np.testing.assert_array_equal(
+                np.concatenate(held)[:, 33], -np.repeat(expected, 21)
+            )
 
     def test_v4_fit_preserves_learning_rate_origin(self):
         def update(state, *args, **kwargs):

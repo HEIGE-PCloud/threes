@@ -104,3 +104,44 @@ rate still uses the original 384,000-step origin. The dashboard uses
 `--swipe-v4` and the same URL. Seed the separate Mac backup with the
 verified V2 history, then run the V4 backup script with the same V1 source.
 Restore subsequent checkpoints using V4 settings and its trainer revision.
+
+## Swipe-Line V5 continuation
+
+V5 starts at **Gen 32**, from the published V4 Gen 31 state at optimizer step
+1,476,000. It keeps the six-pass network, Adam moments, EMA, continuous rate
+schedule and all 8,192 active games. Each round collects 4,096 completed
+training games and holds out another 42. Search uses 256 simulations per move
+with exploration. Each fit takes 12,000 updates of 2,048 positions sampled
+with replacement. Validation uses the same 2,048 deals without search.
+
+Replay holds 16,384 training games. At startup, pair adjacent V4 groups from
+Gen 24 through 31 in chronological order. Each new generation replaces one
+pair. Holdouts follow the same boundaries and stay separate. The fixed loss
+probe still uses held-out V1 positions, so retain the original V1 Gen 134–163
+source. A game can span multiple actor versions even after the transition.
+
+| Checkpoint | V4 replay files required | V5 replay files required |
+|---|---|---|
+| 31 | 24–31 | None |
+| 32 | 26–31 | 32 |
+| 33 | 28–31 | 32–33 |
+| 34 | 30–31 | 32–34 |
+| 35 onward | None | Latest four |
+
+For the initial deployment, use a separate `/workspace/swipe-line-v5/run`
+with the immutable V4 generation directories, `actor.json` and `progress.json`.
+Leave V4 stopped. The [launcher](train-swipe-v5.sh) uses `--v5` and reads the
+deployed revision from `trainer.revision`. The [service](swipe-v5.conf) runs
+continuously. A `run/STOP` file requests a stop at the next published boundary.
+
+The dashboard uses `--swipe-v5`. The Mac backup uses the existing V1 source,
+the remote directory `/workspace/swipe-line-v5` and its own destination
+`~/Threes-Backups/swipe-line-v5`. Seed the local history from verified V4
+snapshots, then force a verified pull to get the V5 settings and acknowledge
+the initial checkpoint. Only backed-up files are eligible for pruning.
+
+For recovery, restore the matching revision, V5 settings, progress and actor
+metadata, all generation metadata (including the Gen 20 and 31 manifests),
+the latest complete checkpoint and the replay files above. Keep the original
+episode tables with each replay. The trainer checks the optimizer step,
+cumulative deal count, active games and pending completions before resuming.
