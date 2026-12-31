@@ -36,3 +36,18 @@ python -Bu -m scripts.jax_zero.line_correction_trial /path/to/v4/run uniform-dat
 ```
 
 Compare both held-out arrays for equality before reporting paired changes. This extra arm was chosen after observing the first gameplay regression.
+
+## Paired label experiment
+
+The uniform control motivated a second comparison. Use exactly the same random boards and historical score targets. Change only the policy columns and train for 1,000 updates, the first gameplay checkpoint of the prior experiment. This script verifies the replay game IDs, turns, observations and auxiliary targets before fitting.
+
+```sh
+python -Bu -m scripts.jax_zero.line_label_trial /path/to/v4/run uniform-data uniform-results label-results
+```
+
+* Replay uses the original stored visit counts.
+* Refreshed reruns each search with Gen 31 and the original search key and root noise.
+* Clean uses the same key with root noise off.
+* Pair reuses the uniform experiment with two independent noise-free searches per board. Its keys differ from the other arms.
+
+Test all four students and the original Gen 31 on the usual 2,048 deals plus a separate 4,096-deal panel starting at 39173141, always with zero search. The two reference arms must exactly reproduce the earlier results. Training metrics in this comparison measure imitation of the same noise-free pair targets across arms, even when those were not the training labels.
