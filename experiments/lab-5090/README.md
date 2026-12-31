@@ -1,6 +1,8 @@
 # Threes experiment lab
 
-The 5090 runs an isolated, finite sequence of offline experiments. The trainer and the training dashboard on the 4090 have no dependency on this queue. Only aggregate measurements belong in Git.
+**Archived.** The 5090 completed 39 offline studies. Experiment 41 stopped at 994 of 5,120 games, before the first comparison was complete. Experiments 42 and 43 were canceled before launch. The worker and its deployed queue have been removed. The files in this directory record the original studies and reproduction instructions. Only aggregate measurements belong in Git.
+
+See the [proposed Swipe-Line V1 training plan](next-run.md). The online pilot has not started.
 
 ## Findings
 
