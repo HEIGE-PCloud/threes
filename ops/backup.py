@@ -32,12 +32,30 @@ def sha(path):
     return h.hexdigest()
 
 
+SWIPE_AGES = {"swipe-line-v1": 96000, "swipe-line-v2": 384000}
+
+
+def verify_source(source, settings, first):
+    if settings["architecture"] == "swipe-line-v1":
+        return sha(source / "manifest.json") == settings["manifest_sha256"]
+    digest = hashlib.sha256()
+    for i in range(134, 164):
+        folder = source / f"gen-{i:04}"
+        digest.update((folder / "hashes.json").read_bytes())
+        if first:
+            checks = load(folder / "hashes.json")
+            for name in ("episodes.npy", "replay.zst"):
+                if sha(folder / name) != checks[name]:
+                    raise OSError(f"corrupt bootstrap {i} {name}")
+    return digest.hexdigest() == settings["manifest_sha256"]
+
+
 def send(last, previous, force):
     root = Path("run")
     if not (root / "progress.json").exists():
         return
     latest = load(root / "progress.json")["latest"]
-    swipe = load(root / "settings.json").get("architecture") == "swipe-line-v1"
+    swipe = load(root / "settings.json").get("architecture") in SWIPE_AGES
     live = load(root / "live.json", {})
     stopped = live.get("phase") == "Stopped" or load(root / "failure.json", {}).get(
         "time", 0
@@ -184,19 +202,20 @@ def pull(args):
     if got:
         generation, full = got
         settings = load(base / "settings.json")
-        swipe = settings.get("architecture") == "swipe-line-v1"
+        swipe = settings.get("architecture") in SWIPE_AGES
         if swipe:
             if (
-                sha(args.cnn / "manifest.json") != settings["manifest_sha256"]
+                not verify_source(args.cnn, settings, previous < 0)
                 or settings["actor"] != load(base / "actor.json")
-                or settings["initial_age"] != 96000
+                or settings["initial_age"] != SWIPE_AGES[settings["architecture"]]
                 or full != generation
             ):
                 raise ValueError("Swipe-Line recovery prerequisites")
         elif previous < 0:
             source_files(base, args.cnn)
         if full != previous or args.force:
-            for i in range(max(0, full - 19), full + 1):
+            window = settings.get("window", 20)
+            for i in range(max(0, full - window + 1), full + 1):
                 sub = base / f"gen-{i:04}"
                 hashes = load(sub / "hashes.json")
                 for name, expected in hashes.items():
@@ -207,7 +226,8 @@ def pull(args):
             progress = load(base / f"gen-{full:04}" / "progress.json")
             if (
                 progress["latest"] != full
-                or progress["steps"] != (96000 if swipe else 432000) + 48000 * full
+                or progress["steps"]
+                != (settings["initial_age"] if swipe else 432000) + 48000 * full
             ):
                 raise ValueError("optimizer age")
             publish(base / "progress.json", progress)

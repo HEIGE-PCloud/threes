@@ -58,10 +58,10 @@ def settings(commit):
     }
 
 
-def check_group(path, g, train, held, seen):
+def check_group(path, g, train, held, seen, seed=PLAY_SEED):
     episodes = np.load(path / "episodes.npy", allow_pickle=False)
     line_bootstrap.describe(episodes, g, seen, v1.GAMES, v1.HOLD)
-    if np.any(episodes[:, 0] < PLAY_SEED):
+    if np.any(episodes[:, 0] < seed):
         raise ValueError("wrong online seed range")
     for i, rows in enumerate((train, held)):
         line_bootstrap.check_rows(rows, episodes[episodes[:, 6] == i])
@@ -146,6 +146,14 @@ def run(root, source, commit):
     g = latest + 1
     v1.live(root, g, "Verifying replay")
     pools, hold, fixed = window(root, source, max(latest, 0))
+    train(root, config, progress, state, stream, pools, hold, fixed)
+
+
+def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN_ROWS):
+    g = progress.get("latest", -1) + 1
+    window_size = config["window"]
+    if len(pools) != window_size:
+        raise ValueError("incomplete replay")
     print(
         "Verified replay",
         sum(map(len, pools)),
@@ -162,15 +170,17 @@ def run(root, source, commit):
         row = {
             "generation": g,
             "started": time.time(),
-            "updates": v1.UPDATES if g else AGE,
+            "updates": v1.UPDATES if g else config["initial_age"],
         }
         recent = None
         if g:
             v1.live(root, g, "Starting self-play")
-            current, train, unseen = line_actor.collect(root, g, stream, state[3], out)
-            check_group(out, g, train, unseen, set())
-            pools = (pools + [train])[-v1.WINDOW :]
-            hold = (hold + [unseen])[-v1.WINDOW :]
+            current, rows, unseen = line_actor.collect(
+                root, g, stream, state[3], out, passes=config["actor"]["passes"]
+            )
+            check_group(out, g, rows, unseen, set(), config["seed"])
+            pools = (pools + [rows])[-window_size:]
+            hold = (hold + [unseen])[-window_size:]
             recent = metrics.sample(np.concatenate(hold), metrics.SIZE, v1.SEED + g)
             row["self_play"] = current
         state, curve, probe, count, elapsed = v1.fit(
@@ -179,11 +189,11 @@ def run(root, source, commit):
             state,
             pools,
             fixed,
-            initial_age=AGE,
+            initial_age=config["initial_age"],
             score_weight=WEIGHT,
-            lr_scale=LR_SCALE,
-            seed=FIT_SEED,
-            minimum=MIN_ROWS,
+            lr_scale=config["online_lr_scale"],
+            seed=config["fit_seed"],
+            minimum=minimum,
         )
         diag, validation = v1.validate(
             root, g, state, probe, fixed, recent, None, out, score_weight=WEIGHT
@@ -196,8 +206,7 @@ def run(root, source, commit):
             learning_rate=curve[-1]["lr"],
             last_loss=curve[-1]["loss"],
             replay_rows=count,
-            online_fraction=sum(map(len, pools[v1.WINDOW - min(g, v1.WINDOW) :]))
-            / count,
+            online_fraction=sum(map(len, pools[max(0, window_size - g) :])) / count,
         )
         v1.checkpoint(root, g, out, state, stream, row, progress)
         g += 1

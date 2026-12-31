@@ -28,7 +28,7 @@ FIRST, LAST = 134, 163
 MANIFEST = "57b3fbf4e30684b83da346682395c7a5cd9e2c74e3211902a18d8edf4ca2c337"
 
 
-def replay(root, live):
+def groups(root, live):
     paths = [v1.folder(root, i) for i in range(FIRST, LAST + 1)]
     digest = hashlib.sha256()
     for path in paths:
@@ -49,6 +49,11 @@ def replay(root, live):
         held.append(valid)
     if not seen.isdisjoint(range(PANEL, PANEL + GAMES)):
         raise ValueError("game panel overlaps replay")
+    return train, held
+
+
+def replay(root, live):
+    train, held = groups(root, live)
     count, probe, inputs = v1.packed(train)
     return inputs, count, probe, np.concatenate(held)
 

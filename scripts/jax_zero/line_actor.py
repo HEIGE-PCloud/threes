@@ -5,9 +5,9 @@ from . import attention, search, training_search, v1
 UTILITY = [1, 2, 4, 8]
 
 
-def settings(tree):
+def settings(tree, passes=3):
     return {
-        "passes": 3,
+        "passes": passes,
         "milestones": UTILITY,
         "exploration": search.PUCT,
         "batch": v1.BATCH,
@@ -15,7 +15,7 @@ def settings(tree):
     }
 
 
-def prepare(root, *, report=None, variant=None):
+def prepare(root, *, report=None, variant=None, passes=3):
     """Pin once at initialization. Resume from the run directory alone."""
     path = root / "actor.json"
     if report is None and variant is None:
@@ -26,7 +26,7 @@ def prepare(root, *, report=None, variant=None):
             if params.get("tree") == "staged"
             else "baseline"
         )
-        if settings(tree) != config:
+        if settings(tree, passes) != config:
             raise ValueError("incompatible self-play settings")
         return tree
     if variant in ("policy768", "drift768") and report is None:
@@ -53,7 +53,7 @@ def prepare(root, *, report=None, variant=None):
         tree = training_search.Plan.from_settings(
             meta["plans"][variant], v1.BATCH, v1.SIMULATIONS
         )
-    config = settings(tree)
+    config = settings(tree, passes)
     if path.exists():
         if v1.read(path) != config:
             raise ValueError("cannot change search during a run")
@@ -62,15 +62,15 @@ def prepare(root, *, report=None, variant=None):
     return tree
 
 
-def model(weights):
-    if "lines" not in weights or len(weights["blocks"]) != 3:
-        raise ValueError("expected three-pass swipe-line weights")
+def model(weights, passes=3):
+    if "lines" not in weights or len(weights["blocks"]) != passes:
+        raise ValueError("wrong swipe-line architecture")
     return search.outcome_model(attention.mixed(weights), utility=UTILITY)
 
 
-def collect(root, generation, stream, weights, out):
+def collect(root, generation, stream, weights, out, *, passes=3):
     """Use the current network, never the frozen calibration checkpoint."""
-    tree = prepare(root)
+    tree = prepare(root, passes=passes)
     if len(stream.stream.ids) != v1.BATCH:
         raise ValueError("wrong self-play batch")
-    return v1.collect(root, generation, stream, model(weights), out, tree=tree)
+    return v1.collect(root, generation, stream, model(weights, passes), out, tree=tree)
