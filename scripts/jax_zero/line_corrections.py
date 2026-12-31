@@ -95,8 +95,9 @@ def confirmed(raw, p1, p2, a1, a2):
     )
 
 
-def collect(net, group, rows, turn, ids, out):
+def collect(net, group, rows, turn, ids, out, *, uniform=False):
     size = SIZES[group]
+    unfiltered = group == "regular" or (uniform and group == "train")
     key = jax.random.fold_in(jax.random.key(SEED + 1), list(SIZES).index(group))
 
     def run(ix, seq):
@@ -117,9 +118,7 @@ def collect(net, group, rows, turn, ids, out):
         index = np.arange(start, min(start + BATCH, len(rows)))
         p, y, a = run(index, block * 2)
         pick = (
-            np.ones(len(index), bool)
-            if group == "regular"
-            else a != (3 - p[:, ::-1].argmax(1))
+            np.ones(len(index), bool) if unfiltered else a != (3 - p[:, ::-1].argmax(1))
         )
         pending.append(np.column_stack((index[pick], a[pick], y[pick])))
         if sum(map(len, pending)) < BATCH and start + BATCH < len(rows):
@@ -132,7 +131,7 @@ def collect(net, group, rows, turn, ids, out):
             confirm_id += 1
             y1 = sub[:, 2:].astype("f")
             ok = confirmed(prior, y1, y2, sub[:, 1], a2)
-            if group == "regular":
+            if unfiltered:
                 ok[:] = True
             kept.append((i[ok], prior[ok], (y1[ok] + y2[ok]) * 0.5))
             n += int(ok.sum())
@@ -155,7 +154,7 @@ def collect(net, group, rows, turn, ids, out):
     return {"rows": data, "prior": prior, "deal": ids[ix], "turn": turn[ix]}
 
 
-def prepare(root, generation, out):
+def prepare(root, generation, out, *, uniform=False):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
     if (
@@ -178,6 +177,8 @@ def prepare(root, generation, out):
         "simulations": 256,
         "searches": 2,
     }
+    if uniform:
+        meta["sampling"] = "uniform"
     if (out / "source.json").exists() and v1.read(out / "source.json") != meta:
         raise ValueError("different dataset in this directory")
     v1.save(out / "source.json", meta)
@@ -186,7 +187,7 @@ def prepare(root, generation, out):
     for group, rows, turn, ids in candidates(root, generation, out):
         path = out / f"{group}.npz"
         if not path.exists():
-            examples = collect(net, group, rows, turn, ids, out)
+            examples = collect(net, group, rows, turn, ids, out, uniform=uniform)
             tmp = out / f"{group}.tmp.npz"
             np.savez(tmp, **examples)
             tmp.replace(path)
@@ -205,5 +206,10 @@ if __name__ == "__main__":
     p.add_argument("run", type=Path)
     p.add_argument("generation", type=int)
     p.add_argument("out", type=Path)
+    p.add_argument(
+        "--uniform",
+        action="store_true",
+        help="Keep a random training sample including agreements",
+    )
     args = p.parse_args()
-    prepare(args.run, args.generation, args.out)
+    prepare(args.run, args.generation, args.out, uniform=args.uniform)

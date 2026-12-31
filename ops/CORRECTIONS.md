@@ -25,3 +25,14 @@ The second stage starts all arms at the same policy and verifies its outputs. Ea
 Read `results/live.json` for progress and `results/report.json` for checkpoint metrics. Both raw and EMA policies are scored. Compare held-out policy KL (lower is better), how often the model picks the suggested move, and the same quantities on positions with an initial probability deficit of at least 15 percentage points. Check ordinary positions and the same 2,048 zero-search validation deals for regressions. The fixed teacher must reproduce the original validation games. Reported fit time includes first-time compilation. Rerun the second command to resume from checksummed optimizer checkpoints.
 
 The hard panels oversample disagreements by design. They measure imitation of consistent recommendations. Their agreement rates cannot establish whole-game performance or the optimality of those moves. This screen uses one seed and does not update the live model.
+
+## Follow-up control for selection bias
+
+The hard subset conditions on a search disagreement. For a comparison at the same dataset size, run the unmodified model on the first 100,000 shuffled training examples, retaining agreements too. Use the same frozen checkpoint, search configuration and held-out panels. Use separate output paths.
+
+```sh
+python -Bu -m scripts.jax_zero.line_corrections /path/to/v4/run 31 uniform-data --uniform
+python -Bu -m scripts.jax_zero.line_correction_trial /path/to/v4/run uniform-data uniform-results
+```
+
+Compare both held-out arrays for equality before reporting paired changes. This extra arm was chosen after observing the first gameplay regression.

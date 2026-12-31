@@ -125,6 +125,7 @@ def run(root, folder, out):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
     source = v1.read(folder / "data.json")
+    arms = ("control",) if source.get("sampling") == "uniform" else ARMS
     gen = source["generation"]
     if v1.digest(v1.folder(root, gen) / "model.npz") != source["model"]:
         raise ValueError("teacher mismatch")
@@ -135,7 +136,7 @@ def run(root, folder, out):
     settings = {
         "source": source,
         "updates": list(MILESTONES),
-        "arms": list(ARMS),
+        "arms": list(arms),
         "batch": scale.BATCH,
         "lr_scale": 4.0,
         "ema": scale.EMA,
@@ -145,7 +146,7 @@ def run(root, folder, out):
         "validation_games": GAMES,
         "parameters": {
             name: sum(x.size for x in jax.tree.leaves(variant(base, name)))
-            for name in ARMS
+            for name in arms
         },
     }
     dest = out / "report.json"
@@ -165,7 +166,7 @@ def run(root, folder, out):
         )
         v1.save(dest, report)
     states = {}
-    for name in ARMS:
+    for name in arms:
         w = variant(base, name)
         check = panels["held"][0][:4096, :26]
         np.testing.assert_allclose(
@@ -173,7 +174,7 @@ def run(root, folder, out):
         )
         states[name] = scale.initial(w)
     for step in MILESTONES:
-        for name in ARMS:
+        for name in arms:
             tag = f"{name}-{step}"
             path = out / f"{tag}.npz"
             state = states[name]
@@ -210,7 +211,7 @@ def run(root, folder, out):
             v1.save(dest, report)
             print(tag, entry["train"], entry["held"], flush=True)
             states[name] = state
-    data.progress(out, "Complete", updates=MILESTONES[-1], models=len(ARMS))
+    data.progress(out, "Complete", updates=MILESTONES[-1], models=len(arms))
 
 
 if __name__ == "__main__":
