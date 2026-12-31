@@ -145,3 +145,41 @@ metadata, all generation metadata (including the Gen 20 and 31 manifests),
 the latest complete checkpoint and the replay files above. Keep the original
 episode tables with each replay. The trainer checks the optimizer step,
 cumulative deal count, active games and pending completions before resuming.
+
+## Swipe-Line V6 · final score
+
+[The V6 service](swipe-v6.conf) runs [the launcher](train-swipe-v6.sh)
+from `/workspace/swipe-line-v6`. The deployed trainer revision is
+`e13b163`. Save the full SHA in `trainer.revision`. V5 stays in its own
+directory with its stop marker intact.
+
+The six-pass backbone has 994,786 parameters including four move logits
+and one linear value. Optimize visit cross-entropy plus mean squared error
+on final score divided by 1,594,323 (the points from a 12,288 tile).
+Predictions and targets can exceed one. The learner takes the recorded
+terminal score from replay column 32 on every move. It ignores the old
+discounted gain and auxiliary labels. PUCT uses the normalized value
+directly, including the actual full score on terminal boards. Every
+ancestor receives that same estimate without intermediate rewards or
+discounting. Root exploration and the 256-simulation budget match V5.
+
+Gen 0 initializes weights, Adam and EMA from scratch. Use the full V1
+Gen 134–163 dataset, seed 42162 and the original 384,000-update offline
+schedule. Initialization saves a local recovery point on the trainer
+every 24,000 updates. A restart reads `initial-fit.json` and verifies
+the referenced state. The online run carries forward the optimizer and
+EMA and starts a fresh stream of 8,192 active games. The first four replay
+groups pair V1 generations 156–157, 158–159, 160–161 and 162–163.
+Each round replaces the oldest group with 4,096 completed training
+games and 42 separately held-out games. At Gen 4 all replay is V6.
+Each online generation adds 12,000 updates at batch size 2,048.
+The fixed holdout always comes from V1. Greedy gameplay validation
+uses the same 2,048 fixed deals as V5.
+
+The Mac dashboard runs with `--swipe-v6` at the existing address.
+It shows MSE and policy loss separately. The backup agent uses
+`~/Threes-Backups/swipe-line-v6`, the same V1 source as V5 and
+`--remote /workspace/swipe-line-v6`. Generation backups start after
+Gen 0 has been validated and published. Restore V6 metadata, the latest
+complete checkpoint and up to four recent V6 replay groups alongside
+the original V1 initialization data. Use `run/STOP` for a clean boundary.

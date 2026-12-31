@@ -584,6 +584,7 @@
       }
       function render() {
         if (!data) return;
+        const v6 = data.settings?.architecture === "swipe-line-v6";
         const v5 = data.settings?.architecture === "swipe-line-v5";
         const v4 = data.settings?.architecture === "swipe-line-v4";
         const v2 = data.settings?.architecture === "swipe-line-v2";
@@ -595,6 +596,13 @@
             "1,003,963 parameters · Six passes · BF16 · 4,096 games · Two epochs · No replay";
           $("notes").textContent =
             "Gen 0 starts from the original 384k checkpoint. Each model finishes all 4,096 games before the next model trains. Each fresh position is used exactly twice. Adam and EMA persist across generations. Charts refresh every 10 seconds.";
+        } else if (v6) {
+          document.title = "Swipe-Line V6 · Threes";
+          $("heading").textContent = "Swipe-Line V6";
+          $("architecture").textContent =
+            "994,786 parameters · Six passes · BF16 · Four moves + final score";
+          $("notes").textContent =
+            "Gen 0 trains fresh weights for 384,000 updates on V1 Gen 134–163. Each online round adds 4,096 training games and holds out 42. Replay keeps four groups and contains only V6 games from Gen 4. Adam and EMA persist across 12,000 updates per round.";
         } else if (v5) {
           document.title = "Swipe-Line V5 · Threes";
           $("heading").textContent = "Swipe-Line V5";
@@ -692,24 +700,24 @@
         $("safety").textContent =
           b.full != null
             ? "Verified Mac backup · Gen " + b.full
-            : "Mac backup pending";
+            : v6 && !last ? "Mac backup starts at Gen 0" : "Mac backup pending";
         const curve = l.curve || data.curve || [],
           point = curve.at(-1);
         $("summary").innerHTML =
-          card(
+          (v6 && !last ? card("Fixed score MSE", loss(point?.fixed_mse), "8,192 held-out positions") : card(
             "Validation mean",
             num(v?.mean_score),
             v
               ? "Gen " + last.generation + " · 0 simulations"
               : "Awaiting Gen 0",
-          ) +
-          card(
+          )) +
+          (v6 && !last ? card("Fixed policy loss", loss(point?.fixed_policy), "Search visit targets") : card(
             "Self-play mean",
             num(last?.self_play?.mean_score),
             sync && last?.self_play
               ? "Gen " + last.self_play.first_version + " · 256 simulations"
               : "256 simulations · exploration",
-          ) +
+          )) +
           card("Training loss", loss(point?.loss), "Last 1,000 updates") +
           card(
             "GPU utilization",
@@ -742,6 +750,9 @@
               loss,
               "update",
             ) +
+            (v6 ?
+              plot("Fixed score MSE", curve, [["Final score", r => r.fixed_mse]], loss, "update") +
+              plot("Fixed policy loss", curve, [["Cross-entropy", r => r.fixed_policy]], loss, "update") : "") +
             plot(
               "Learning rate × 10⁶",
               curve,
@@ -844,6 +855,7 @@
           "validation",
           "Validation · 0 simulations",
           sync ? "Each trained model plays the same 2,048 deals without exploration. Gen 0 is the same starting checkpoint as V2."
+            : v6 ? "Each checkpoint plays the same 2,048 deals with exploration off. Gen 0 is the first checkpoint after 384,000 initialization updates."
             : v5 ? "Each checkpoint plays the same 2,048 deals with exploration off. V4 Gen 31 averaged 302,456. V5 starts at Gen 32."
             : v4 ? "Each checkpoint plays the same 2,048 deals with exploration off. V2 Gen 20 averaged 298,305. V4 starts at Gen 21."
             : v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
@@ -865,6 +877,7 @@
           "self_play",
           "Self-play · 256 simulations",
           sync ? "Each generation here identifies the frozen model that played all 4,096 deals with exploration. Its games train the next generation."
+            : v6 ? "8,192 games run in parallel. Each group reports 4,096 completed games with exploration. Games can span model versions. Short games finish first."
             : v5 ? "Each group contains 2,048 completed training games through Gen 31 and 4,096 from Gen 32. Games can span checkpoints. Short games finish first."
             : "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
         );
@@ -877,11 +890,12 @@
           ];
           html +=
             '<h2>Learning across generations</h2><p>' +
-            (sync ? "Fixed uses the original held-out positions. Fresh compares the same sample of new training positions before and after both epochs. Opening crowding counts games already lost or with at most one empty cell after 50 moves."
+            (v6 ? "Loss adds policy cross-entropy and mean squared error on final score divided by 1,594,323. Fixed uses the original holdout. Recent uses held-out games in the current window. Replay samples training positions."
+            : sync ? "Fixed uses the original held-out positions. Fresh compares the same sample of new training positions before and after both epochs. Opening crowding counts games already lost or with at most one empty cell after 50 moves."
               : "Fixed games come from the original holdout. Recent games are held out from the rolling window.") +
             ' Components show unweighted losses.</p><div class="plots">' +
             plot(
-              "Weighted loss",
+              v6 ? "Total loss" : "Weighted loss",
               rows,
               [["Training", (r) => r.last_loss], ...losses("total")],
               loss,
@@ -895,9 +909,15 @@
               [sync ? "Fresh" : "Recent", r => (sync ? r.diagnostics.fresh : r.diagnostics.recent)?.search_entropy],
             ], loss) +
             plot("Policy loss", rows, losses("policy"), loss) +
-            plot("Future gain loss", rows, losses("gain"), loss) +
-            plot("Final score loss", rows, losses("final"), loss) +
-            plot("Milestones and survival", rows, losses("aux"), loss) +
+            (v6 ?
+              plot("Final score MSE", rows, losses("mse"), loss) +
+              plot("Mean absolute error · points", rows, [
+                ["Fixed", r => r.diagnostics.teacher?.final_mae],
+                ["Recent", r => r.diagnostics.recent?.final_mae],
+              ]) :
+              plot("Future gain loss", rows, losses("gain"), loss) +
+              plot("Final score loss", rows, losses("final"), loss) +
+              plot("Milestones and survival", rows, losses("aux"), loss)) +
             (sync ? plot(
               "Crowded or out by move 50",
               online.map(r => ({ ...r, generation: r.self_play.first_version })),
@@ -983,7 +1003,7 @@
           el.scrollTop,
           el.scrollLeft,
         ]);
-        $("offline").innerHTML = v2 || v4 || v5 || sync ? "" : comparison(data.offline, stale);
+        $("offline").innerHTML = v2 || v4 || v5 || v6 || sync ? "" : comparison(data.offline, stale);
         $("view").innerHTML = html;
         renders.forEach((f) => f());
         document.querySelectorAll(".scroll").forEach((el, i) => {

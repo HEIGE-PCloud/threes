@@ -80,7 +80,9 @@ class Feed:
             "-p",
             str(args.ssh_port),
             args.host,
-            "cd /workspace/swipe-line-v5 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
+            "cd /workspace/swipe-line-v6 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
+            if args.swipe_v6
+            else "cd /workspace/swipe-line-v5 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
             if args.swipe_v5
             else "cd /workspace/swipe-line-v4 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
             if args.swipe_v4
@@ -174,6 +176,7 @@ def main():
     parser.add_argument("--swipe-v3", action="store_true")
     parser.add_argument("--swipe-v4", action="store_true")
     parser.add_argument("--swipe-v5", action="store_true")
+    parser.add_argument("--swipe-v6", action="store_true")
     parser.add_argument("--lan", type=ipaddress.ip_network)
     parser.add_argument("--cache", type=Path, default=BASE / "latest.json")
     args = parser.parse_args()
@@ -187,6 +190,7 @@ def main():
             or args.swipe_v3
             or args.swipe_v4
             or args.swipe_v5
+            or args.swipe_v6
         )
         server.lan = args.lan
         server.feed = feed
