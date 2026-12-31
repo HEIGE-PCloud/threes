@@ -13,11 +13,10 @@ from jax import nn
 from .attention import linear, lookup, normalize
 
 
-def initialize(seed, *, depth=3):
-    if depth < 1:
-        raise ValueError("positive line depth required")
+def initialize(seed, *, depth=3, width=32, line_hidden=224):
+    if min(depth, width, line_hidden) < 1:
+        raise ValueError("positive line dimensions required")
     rng = np.random.default_rng(seed)
-    width = 32
 
     def dense(i, o, std=None):
         k = rng.normal(0, std or i**-0.5, (i, o)).astype("f")
@@ -29,11 +28,11 @@ def initialize(seed, *, depth=3):
     def block():
         return {
             "ln": norm(width),
-            "read": dense(4 * width, 224),
-            "write": dense(224, 4 * width),
+            "read": dense(4 * width, line_hidden),
+            "write": dense(line_hidden, 4 * width),
             "ln2": norm(width),
-            "up": dense(width, 128),
-            "down": dense(128, width),
+            "up": dense(width, 4 * width),
+            "down": dense(4 * width, width),
         }
 
     value = dense(160, 58, 0.005)
