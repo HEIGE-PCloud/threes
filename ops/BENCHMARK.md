@@ -2,6 +2,8 @@
 
 [Gen 31 results and per-game data](../experiments/swipe-v4-g31-s1024/) cover 1,000 deals at 1,024 simulations per move. The frozen V4 model reached 12,288 in 385 games (38.5%).
 
+The [survey of public Threes solvers](../docs/public-solvers/) compares published results, card generators and definitions of a win.
+
 Run on a CUDA host with the existing V4 environment. Pass the saved online run directory and a specific generation. For the Gen 31 experiment, the following command uses the same 1,000 fresh, consecutive deal IDs. Copy the original revision field when resuming interrupted work with identical code.
 
 ```sh
