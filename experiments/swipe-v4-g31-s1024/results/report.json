@@ -1,0 +1,80 @@
+{
+  "games": 1000,
+  "mean_score": 979115.214,
+  "median_score": 796845.0,
+  "max_score": 1656591,
+  "mean_moves": 1921.088,
+  "positions": 1921088,
+  "reached": [
+    994,
+    962,
+    831,
+    385
+  ],
+  "wins": 385,
+  "early": 1,
+  "percentiles": [
+    261498.3,
+    622216.5,
+    1594716.0,
+    1597578.9
+  ],
+  "histogram": [
+    1,
+    1,
+    4,
+    32,
+    6,
+    125,
+    412,
+    419
+  ],
+  "tiles": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    5,
+    32,
+    131,
+    446,
+    385
+  ],
+  "settings": {
+    "generation": 31,
+    "sha256": "5ca6663009d52e8037df44c3e648ff2fbc6b918814fd719a7ec34efdfdd25b23",
+    "seed": 791400000,
+    "games": 1000,
+    "simulations": 1024,
+    "exploration_noise": false,
+    "sample_moves": false,
+    "actor": {
+      "passes": 6,
+      "milestones": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "exploration": 0.14,
+      "batch": 1024,
+      "search": {
+        "simulations": 1024
+      }
+    },
+    "revision": "c86c995",
+    "jax": "0.6.2",
+    "device": "NVIDIA GeForce RTX 5090",
+    "precision": "bf16",
+    "parameters": 1003963
+  },
+  "seconds": 2053.8821147952694,
+  "csv_sha256": "8e8569c38a058df4094f3b04a5507a2d69a2f440530d4e4bb20fae69d1a2d73b"
+}
