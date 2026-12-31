@@ -181,6 +181,12 @@ def packed(pools, minimum=50331648):
     return count, probe, jax.device_put((boards, other))
 
 
+def optimizer_age(initial_age, generation, steps=UPDATES, switch_after=0):
+    """Count old 48k rounds separately without resetting the LR or Adam clock."""
+    previous = min(generation, switch_after)
+    return initial_age + previous * UPDATES + (generation - previous) * steps
+
+
 def fit(
     root,
     g,
@@ -193,10 +199,16 @@ def fit(
     lr_scale=None,
     seed=SEED + 1,
     minimum=50331648,
+    steps=UPDATES,
+    switch_after=0,
 ):
     initializing = g == 0
-    updates = initial_age if initializing else UPDATES
-    start_age = 0 if initializing else initial_age + (g - 1) * UPDATES
+    start_age = (
+        0 if initializing else optimizer_age(initial_age, g - 1, steps, switch_after)
+    )
+    updates = optimizer_age(initial_age, g, steps, switch_after) - start_age
+    if updates <= 0 or updates % scale.INTERVAL:
+        raise ValueError("invalid update count")
     if int(state[-1]) != start_age:
         raise ValueError("unexpected optimizer age before fit")
     started = time.monotonic()
@@ -330,7 +342,7 @@ def restore(root, initial):
     return load_checkpoint(root, scale.initial(trial.init(ev.NAME, 402)), AGE)
 
 
-def load_checkpoint(root, template, initial_age):
+def load_checkpoint(root, template, initial_age, *, steps=UPDATES, switch_after=0):
     progress = (
         read(root / "progress.json")
         if (root / "progress.json").exists()
@@ -347,7 +359,8 @@ def load_checkpoint(root, template, initial_age):
     if progress["latest"] != g:
         raise ValueError("generation mismatch")
     state = trial.restore(prev / "state.npz", template)
-    if int(state[-1]) != initial_age + g * UPDATES:
+    expected = optimizer_age(initial_age, g, steps, switch_after)
+    if int(state[-1]) != expected or progress["steps"] != expected:
         raise ValueError("age mismatch")
     with streams.compressed(prev / "stream.zst", False) as f:
         stream = streams.Games.read(f)

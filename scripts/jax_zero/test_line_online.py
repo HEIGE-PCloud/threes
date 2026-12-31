@@ -14,6 +14,44 @@ class OnlineTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_v4_keeps_history_and_reduces_only_future_updates(self):
+        config = line_online.v4_settings("revision")
+        v2 = line_online.settings("revision")
+        self.assertEqual(
+            {k for k in v2 if config[k] != v2[k]}, {"architecture", "steps"}
+        )
+        args = config["steps"], config["switch_after"]
+        self.assertEqual(v1.optimizer_age(line_online.AGE, 20, *args), 1344000)
+        self.assertEqual(v1.optimizer_age(line_online.AGE, 21, *args), 1356000)
+        self.assertEqual(v1.optimizer_age(line_online.AGE, 22, *args), 1368000)
+        with self.assertRaisesRegex(ValueError, "Gen 20"):
+            line_online.restore(self.root, None, config)
+
+    def test_v4_fit_preserves_learning_rate_origin(self):
+        def update(state, *args, **kwargs):
+            self.assertEqual(kwargs["initial_age"], 384000)
+            return (*state[:-1], state[-1] + 1000), np.zeros((1000, 3))
+
+        with (
+            patch.object(v1, "packed", return_value=(8, None, (None, None))),
+            patch.object(v1.scale, "block", side_effect=update) as block,
+            patch.object(v1_metrics, "losses", return_value={"total": 1.0}),
+            patch.object(v1, "live"),
+        ):
+            state, curve, *_ = v1.fit(
+                self.root,
+                21,
+                (None, None, None, None, 1344000),
+                [],
+                [],
+                initial_age=384000,
+                steps=12000,
+                switch_after=20,
+            )
+        self.assertEqual(
+            (block.call_count, curve[-1]["updates"], state[-1]), (12, 12000, 1356000)
+        )
+
     def test_online_actor(self):
         config = line_online.settings("revision")
         line_actor.prepare(self.root, variant="base", passes=6)

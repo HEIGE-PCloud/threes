@@ -170,7 +170,7 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
         row = {
             "generation": g,
             "started": time.time(),
-            "updates": v1.UPDATES if g else config["initial_age"],
+            "updates": config["steps"] if g else config["initial_age"],
         }
         recent = None
         if g:
@@ -194,6 +194,8 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             lr_scale=config["online_lr_scale"],
             seed=config["fit_seed"],
             minimum=minimum,
+            steps=config["steps"],
+            switch_after=config.get("switch_after", 0),
         )
         diag, validation = v1.validate(
             root, g, state, probe, fixed, recent, None, out, score_weight=WEIGHT

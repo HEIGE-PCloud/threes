@@ -85,3 +85,22 @@ For update N, freeze EMA checkpoint N−1 and deal 4,096 games starting at 1,801
 The dashboard uses `--swipe-v3`. Its self-play chart identifies the **playing** checkpoint. The corresponding training diagnostics and greedy validation use the resulting checkpoint one number higher. The fresh before and after loss uses the same sample from the training games, while the fixed probe is held out. Opening crowding includes games that ended by move 50. Both opening rates use all 4,096 games in the denominator.
 
 The Mac backup uses `--remote /workspace/swipe-line-v3` and a new destination `~/Threes-Backups/swipe-line-v3`. The legacy source argument is unused for V3. Restore the run metadata and all generation directories through the latest verified generation. No earlier run or replay files are required to resume. The backup checks the optimizer age against the sum of the actual per-generation update counts computed from game lengths.
+
+## Swipe-Line V4 continuation
+
+V4 inherits V2 generations 0–20, including the Gen 20 actor stream, optimizer
+and 30-group replay window. Keep the V2 archive intact. In an empty
+`/workspace/swipe-line-v4/run`, copy the immutable V2 generation directories
+and the top-level `actor.json` and `progress.json`. Omit the old settings,
+STOP marker, lock and backup acknowledgement. Deploy the committed code with
+its SHA in `trainer.revision` and install [the V4 service](swipe-v4.conf).
+The launcher verifies the V2 Gen 20 manifest and refuses a fresh start.
+It still reads V1 Gen 134–163 for the original validation set and the
+remaining bootstrap replay.
+
+Gen 21 is the first V4 round. It starts at step 1,344,000 and ends at
+1,356,000. Each subsequent round adds 12,000 optimizer steps. The learning
+rate still uses the original 384,000-step origin. The dashboard uses
+`--swipe-v4` and the same URL. Seed the separate Mac backup with the
+verified V2 history, then run the V4 backup script with the same V1 source.
+Restore subsequent checkpoints using V4 settings and its trainer revision.

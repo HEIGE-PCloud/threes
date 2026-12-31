@@ -584,6 +584,7 @@
       }
       function render() {
         if (!data) return;
+        const v4 = data.settings?.architecture === "swipe-line-v4";
         const v2 = data.settings?.architecture === "swipe-line-v2";
         const sync = data.settings?.architecture === "swipe-line-v3";
         if (sync) {
@@ -593,6 +594,13 @@
             "1,003,963 parameters · Six passes · BF16 · 4,096 games · Two epochs · No replay";
           $("notes").textContent =
             "Gen 0 starts from the original 384k checkpoint. Each model finishes all 4,096 games before the next model trains. Each fresh position is used exactly twice. Adam and EMA persist across generations. Charts refresh every 10 seconds.";
+        } else if (v4) {
+          document.title = "Swipe-Line V4 · Threes";
+          $("heading").textContent = "Swipe-Line V4";
+          $("architecture").textContent =
+            "1,003,963 parameters · Six passes · BF16 · 8,192 parallel games · 12,000 updates from Gen 21";
+          $("notes").textContent =
+            "Gen 0–20 show V2 history. V4 continues from Gen 20 with the same optimizer, EMA, active games and 30-generation replay window. Each round adds 2,048 games, holds out 21 and trains for 12,000 updates. Self-play is grouped by completion. Validation uses the indicated checkpoint.";
         } else if (v2) {
           document.title = "Swipe-Line V2 · Threes";
           $("heading").textContent = "Swipe-Line V2";
@@ -828,6 +836,7 @@
           "validation",
           "Validation · 0 simulations",
           sync ? "Each trained model plays the same 2,048 deals without exploration. Gen 0 is the same starting checkpoint as V2."
+            : v4 ? "Each checkpoint plays the same 2,048 deals with exploration off. V2 Gen 20 averaged 298,305. V4 starts at Gen 21."
             : v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
             : "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
         );
@@ -964,7 +973,7 @@
           el.scrollTop,
           el.scrollLeft,
         ]);
-        $("offline").innerHTML = v2 || sync ? "" : comparison(data.offline, stale);
+        $("offline").innerHTML = v2 || v4 || sync ? "" : comparison(data.offline, stale);
         $("view").innerHTML = html;
         renders.forEach((f) => f());
         document.querySelectorAll(".scroll").forEach((el, i) => {

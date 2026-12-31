@@ -5,10 +5,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backup import check_sync_progress, receive
+from backup import check_sync_progress, expected_steps, receive
 
 
 class Transfers(unittest.TestCase):
+    def test_v4_continuation(self):
+        cfg = {"architecture": "swipe-line-v4", "switch_after": 20, "steps": 12000}
+        self.assertEqual(expected_steps(cfg, 20), 1344000)
+        self.assertEqual(expected_steps(cfg, 21), 1356000)
+        self.assertEqual(expected_steps(cfg, 22), 1368000)
+        with self.assertRaises(ValueError):
+            expected_steps(cfg | {"steps": 48000}, 21)
+        self.assertEqual(expected_steps({"architecture": "swipe-line-v2"}, 21), 1392000)
+
     def test_atomic_receiver(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)

@@ -33,7 +33,22 @@ def sha(path):
 
 
 SYNC = "swipe-line-v3"
-SWIPE_AGES = {"swipe-line-v1": 96000, "swipe-line-v2": 384000, SYNC: 384000}
+V4 = "swipe-line-v4"
+SWIPE_AGES = {"swipe-line-v1": 96000, "swipe-line-v2": 384000, SYNC: 384000, V4: 384000}
+
+
+def expected_steps(settings, generation):
+    arch = settings.get("architecture")
+    initial = SWIPE_AGES.get(arch, 432000)
+    if arch == V4:
+        if (
+            generation < 20
+            or settings["switch_after"] != 20
+            or settings["steps"] != 12000
+        ):
+            raise ValueError("invalid V4 schedule")
+        return initial + 20 * 48000 + (generation - 20) * 12000
+    return initial + generation * 48000
 
 
 def verify_source(source, settings, first):
@@ -267,12 +282,14 @@ def pull(args):
             progress = load(base / f"gen-{full:04}" / "progress.json")
             if settings.get("architecture") == SYNC:
                 check_sync_progress(base, settings, full, progress)
-            elif (
-                progress["latest"] != full
-                or progress["steps"]
-                != (settings["initial_age"] if swipe else 432000) + 48000 * full
+            elif progress["latest"] != full or progress["steps"] != expected_steps(
+                settings, full
             ):
                 raise ValueError("optimizer age")
+            if settings.get("architecture") == V4 and (
+                sha(base / "gen-0020/hashes.json") != settings["parent_sha256"]
+            ):
+                raise ValueError("incorrect V2 parent")
             publish(base / "progress.json", progress)
         status = {"generation": generation, "full": full, "time": time.time()}
         publish(base / "verified.json", status)
