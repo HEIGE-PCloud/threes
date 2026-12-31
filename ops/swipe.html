@@ -585,7 +585,15 @@
       function render() {
         if (!data) return;
         const v2 = data.settings?.architecture === "swipe-line-v2";
-        if (v2) {
+        const sync = data.settings?.architecture === "swipe-line-v3";
+        if (sync) {
+          document.title = "Swipe-Line V3 · Threes";
+          $("heading").textContent = "Swipe-Line V3";
+          $("architecture").textContent =
+            "1,003,963 parameters · Six passes · BF16 · 4,096 games · Two epochs · No replay";
+          $("notes").textContent =
+            "Gen 0 starts from the original 384k checkpoint. Each model finishes all 4,096 games before the next model trains. Each fresh position is used exactly twice. Adam and EMA persist across generations. Charts refresh every 10 seconds.";
+        } else if (v2) {
           document.title = "Swipe-Line V2 · Threes";
           $("heading").textContent = "Swipe-Line V2";
           $("architecture").textContent =
@@ -610,7 +618,9 @@
             " · " +
             new Date(data.received * 1000).toLocaleTimeString();
         $("phase").textContent =
-          (l.generation != null ? "Gen " + l.generation + " · " : "") +
+          (l.generation != null
+            ? "Gen " + (sync && ["Starting self-play", "Self-play", "Building training targets"].includes(l.phase) ? l.generation - 1 : l.generation) + " · "
+            : "") +
           (l.phase || "Waiting for the trainer");
         const fit = ["Training", "Initialization"].includes(l.phase),
           playing = l.phase === "Self-play";
@@ -646,6 +656,10 @@
               ? num(recentRate) + (playing ? " moves/s" : " updates/s")
               : "",
             l.tick ? "Move " + num(l.tick) : "",
+            l.epoch ? "Epoch " + l.epoch + " of 2" : "",
+            sync && playing && l.width ? num(l.width) + " GPU lanes" : "",
+            sync && valid(l.crowded) ? pc(l.crowded / l.total) + " crowded or out by move 50" : "",
+            sync && valid(l.early) ? pc(l.early / l.total) + " exited before move 200" : "",
             l.seconds ? sec(l.seconds) : "",
             fit && recentRate
               ? "~" + sec((l.total - l.done) / recentRate) + " left in fit"
@@ -654,7 +668,7 @@
               ? "Packing positions and compiling the training step"
               : "",
             l.phase === "Starting self-play"
-              ? "Preparing 8,192 parallel games and compiling search"
+              ? "Preparing " + num(sync ? data.settings.games : 8192) + " parallel games and compiling search"
               : "",
           ]
             .filter(Boolean)
@@ -676,7 +690,9 @@
           card(
             "Self-play mean",
             num(last?.self_play?.mean_score),
-            "256 simulations · exploration",
+            sync && last?.self_play
+              ? "Gen " + last.self_play.first_version + " · 256 simulations"
+              : "256 simulations · exploration",
           ) +
           card("Training loss", loss(point?.loss), "Last 1,000 updates") +
           card(
@@ -722,7 +738,8 @@
         }
         if (!last) html += training();
         function games(key, title, caption) {
-          const list = key === "validation" ? rows : online,
+          const list = key === "validation" ? rows
+            : sync ? online.map(r => ({ ...r, generation: r.self_play.first_version })) : online,
             o = (r) => r[key],
             a = o(list.at(-1) || {}),
             w = data.recent?.["10000"];
@@ -810,7 +827,8 @@
         html += games(
           "validation",
           "Validation · 0 simulations",
-          v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
+          sync ? "Each trained model plays the same 2,048 deals without exploration. Gen 0 is the same starting checkpoint as V2."
+            : v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
             : "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
         );
         if (last && last.generation > 0) {
@@ -828,56 +846,65 @@
         html += games(
           "self_play",
           "Self-play · 256 simulations",
-          "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
+          sync ? "Each generation here identifies the frozen model that played all 4,096 deals with exploration. Its games train the next generation."
+            : "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
         );
         if (last) {
           if (curve.length) html += training();
           const losses = (k) => [
             ["Fixed", (r) => r.diagnostics.fixed[k]],
-            ["Recent", (r) => r.diagnostics.rolling?.[k]],
-            ["Replay", (r) => r.diagnostics.train[k]],
+            sync ? ["Fresh before", (r) => r.before?.[k]] : ["Recent", (r) => r.diagnostics.rolling?.[k]],
+            [sync ? "Fresh after" : "Replay", (r) => r.diagnostics.train?.[k]],
           ];
           html +=
-            '<h2>Learning across generations</h2><p>Fixed games come from the original holdout. Recent games are held out from the rolling window. Components show unweighted losses.</p><div class="plots">' +
+            '<h2>Learning across generations</h2><p>' +
+            (sync ? "Fixed uses the original held-out positions. Fresh compares the same sample of new training positions before and after both epochs. Opening crowding counts games already lost or with at most one empty cell after 50 moves."
+              : "Fixed games come from the original holdout. Recent games are held out from the rolling window.") +
+            ' Components show unweighted losses.</p><div class="plots">' +
             plot(
               "Weighted loss",
               rows,
               [["Training", (r) => r.last_loss], ...losses("total")],
               loss,
             ) +
-            plot("Policy KL · Held-out search", rows, [
+            plot(sync ? "Policy KL · Search targets" : "Policy KL · Held-out search", rows, [
               ["Fixed", r => r.diagnostics.teacher?.kl],
-              ["Recent", r => r.diagnostics.recent?.kl],
+              [sync ? "Fresh" : "Recent", r => (sync ? r.diagnostics.fresh : r.diagnostics.recent)?.kl],
             ], loss) +
             plot("Search entropy", rows, [
               ["Fixed", r => r.diagnostics.teacher?.search_entropy],
-              ["Recent", r => r.diagnostics.recent?.search_entropy],
+              [sync ? "Fresh" : "Recent", r => (sync ? r.diagnostics.fresh : r.diagnostics.recent)?.search_entropy],
             ], loss) +
             plot("Policy loss", rows, losses("policy"), loss) +
             plot("Future gain loss", rows, losses("gain"), loss) +
             plot("Final score loss", rows, losses("final"), loss) +
             plot("Milestones and survival", rows, losses("aux"), loss) +
-            plot(
+            (sync ? plot(
+              "Crowded or out by move 50",
+              online.map(r => ({ ...r, generation: r.self_play.first_version })),
+              [["Self-play", (r) => r.self_play.crowded / r.self_play.games]],
+              pc,
+            ) : plot(
               "Self-play share of replay",
               rows,
               [["Positions", (r) => r.online_fraction]],
               pc,
-            ) +
+            )) +
             "</div>";
           html += table(
             [
               "Gen",
               "Train loss",
               "Fixed",
-              "Recent",
+              sync ? "Fresh after" : "Recent",
               "LR × 10⁶",
               "Clipped",
               "Moves/s",
               "Updates/s",
-              "Epoch equiv.",
+              sync ? "Epochs" : "Epoch equiv.",
               "Cycle",
-              "Replay",
-              "Model versions",
+              sync ? "Updates" : "Replay",
+              sync ? "Positions" : "Model versions",
             ],
             [...rows]
               .reverse()
@@ -885,15 +912,15 @@
                 r.generation,
                 loss(r.last_loss),
                 loss(r.diagnostics.fixed.total),
-                loss(r.diagnostics.rolling?.total),
+                loss(sync ? r.diagnostics.train?.total : r.diagnostics.rolling?.total),
                 num(r.learning_rate * 1e6, 2),
                 pc(r.clipped),
                 num(r.self_play?.decisions_per_second),
                 num(r.updates / r.training_seconds),
-                num(r.updates * data.settings?.train_batch / r.replay_rows, 2),
+                sync ? num(r.epochs) : num(r.updates * data.settings?.train_batch / r.replay_rows, 2),
                 sec(r.cycle_seconds),
-                pc(r.online_fraction),
-                r.self_play
+                sync ? num(r.updates) : pc(r.online_fraction),
+                sync ? num(r.self_play?.positions) : r.self_play
                   ? r.self_play.first_version + "–" + r.self_play.last_version
                   : "—",
               ]),
@@ -937,7 +964,7 @@
           el.scrollTop,
           el.scrollLeft,
         ]);
-        $("offline").innerHTML = v2 ? "" : comparison(data.offline, stale);
+        $("offline").innerHTML = v2 || sync ? "" : comparison(data.offline, stale);
         $("view").innerHTML = html;
         renders.forEach((f) => f());
         document.querySelectorAll(".scroll").forEach((el, i) => {

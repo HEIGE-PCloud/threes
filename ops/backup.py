@@ -32,10 +32,18 @@ def sha(path):
     return h.hexdigest()
 
 
-SWIPE_AGES = {"swipe-line-v1": 96000, "swipe-line-v2": 384000}
+SYNC = "swipe-line-v3"
+SWIPE_AGES = {"swipe-line-v1": 96000, "swipe-line-v2": 384000, SYNC: 384000}
 
 
 def verify_source(source, settings, first):
+    if settings["architecture"] == SYNC:
+        # Gen 0 is self-contained, including the fixed diagnostic sample.
+        return (
+            settings["window"] == 0
+            and settings["epochs"] == 2
+            and settings["games"] == 4096
+        )
     if settings["architecture"] == "swipe-line-v1":
         return sha(source / "manifest.json") == settings["manifest_sha256"]
     digest = hashlib.sha256()
@@ -55,7 +63,8 @@ def send(last, previous, force):
     if not (root / "progress.json").exists():
         return
     latest = load(root / "progress.json")["latest"]
-    swipe = load(root / "settings.json").get("architecture") in SWIPE_AGES
+    architecture = load(root / "settings.json").get("architecture")
+    swipe = architecture in SWIPE_AGES
     live = load(root / "live.json", {})
     stopped = live.get("phase") == "Stopped" or load(root / "failure.json", {}).get(
         "time", 0
@@ -100,7 +109,7 @@ def send(last, previous, force):
             if key == "state.npz" and not (sub / key).exists() and i < full:
                 continue
             transfer(sub / key, f"{sub.name}/{key}", value)
-    if full > previous:
+    if full > previous and architecture != SYNC:
         for i in [] if swipe else range(max(1, full - 19), full + 1):
             sub = root / f"gen-{i:04}"
             transfer(
@@ -171,6 +180,38 @@ def source_files(base, cnn):
             raise OSError(rel)
 
 
+def check_sync_progress(base, settings, full, progress):
+    zero = base / "gen-0000"
+    if sha(zero / "fixed.npy") != load(zero / "hashes.json")["fixed.npy"]:
+        raise ValueError("bad fixed probe")
+    steps = settings["initial_age"]
+    positions = 0
+    batch = settings["train_batch"]
+    for i in range(1, full + 1):
+        row = load(base / f"gen-{i:04}/metrics.json")
+        games = row["self_play"]
+        count = games["positions"]
+        expected = settings["epochs"] * ((count + batch - 1) // batch)
+        if (
+            count <= 0
+            or row["updates"] != expected
+            or row["epochs"] != settings["epochs"]
+            or games["games"] != settings["games"]
+            or games["first_version"] != i - 1
+            or games["last_version"] != i - 1
+        ):
+            raise ValueError("bad frozen cohort")
+        steps += expected
+        positions += count
+    if (
+        progress["games"] != full * settings["games"]
+        or progress["positions"] != positions
+        or progress["steps"] != steps
+        or progress["latest"] != full
+    ):
+        raise ValueError("optimizer age or cohort mismatch")
+
+
 def pull(args):
     base = args.directory.resolve()
     before = load(base / "verified.json", {"generation": -1, "full": -1})
@@ -214,7 +255,7 @@ def pull(args):
         elif previous < 0:
             source_files(base, args.cnn)
         if full != previous or args.force:
-            window = settings.get("window", 20)
+            window = max(1, settings.get("window", 20))
             for i in range(max(0, full - window + 1), full + 1):
                 sub = base / f"gen-{i:04}"
                 hashes = load(sub / "hashes.json")
@@ -224,7 +265,9 @@ def pull(args):
                     if sha(sub / name) != expected:
                         raise OSError(name)
             progress = load(base / f"gen-{full:04}" / "progress.json")
-            if (
+            if settings.get("architecture") == SYNC:
+                check_sync_progress(base, settings, full, progress)
+            elif (
                 progress["latest"] != full
                 or progress["steps"]
                 != (settings["initial_age"] if swipe else 432000) + 48000 * full

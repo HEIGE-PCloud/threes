@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backup import receive
+from backup import check_sync_progress, receive
 
 
 class Transfers(unittest.TestCase):
@@ -26,6 +26,41 @@ class Transfers(unittest.TestCase):
             row[0] = "../escape"
             with self.assertRaises(ValueError):
                 receive(stream(b"abc"), base)
+
+    def test_variable_updates(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            zero = base / "gen-0000"
+            zero.mkdir()
+            (zero / "fixed.npy").write_bytes(b"probe")
+            (zero / "hashes.json").write_text(
+                json.dumps({"fixed.npy": hashlib.sha256(b"probe").hexdigest()})
+            )
+            settings = {
+                "games": 4096,
+                "train_batch": 2048,
+                "epochs": 2,
+                "initial_age": 384000,
+            }
+            for i, positions in enumerate((6144, 6145), 1):
+                folder = base / f"gen-{i:04}"
+                folder.mkdir()
+                record = {
+                    "epochs": 2,
+                    "updates": 4 + 2 * i,
+                    "self_play": {
+                        "positions": positions,
+                        "games": 4096,
+                        "first_version": i - 1,
+                        "last_version": i - 1,
+                    },
+                }
+                (folder / "metrics.json").write_text(json.dumps(record))
+            progress = {"steps": 384014, "latest": 2, "positions": 12289, "games": 8192}
+            check_sync_progress(base, settings, 2, progress)
+            progress["steps"] -= 1
+            with self.assertRaises(ValueError):
+                check_sync_progress(base, settings, 2, progress)
 
     def test_swipe_incremental_recovery(self):
         import subprocess
