@@ -34,12 +34,15 @@ def sha(path):
 
 def send(last, previous, force):
     root = Path("run")
+    if not (root / "progress.json").exists():
+        return
     latest = load(root / "progress.json")["latest"]
+    swipe = load(root / "settings.json").get("architecture") == "swipe-line-v1"
     live = load(root / "live.json", {})
     stopped = live.get("phase") == "Stopped" or load(root / "failure.json", {}).get(
         "time", 0
     ) > live.get("time", 0)
-    full = latest if force or stopped else max(previous, latest // 25 * 25)
+    full = latest if swipe or force or stopped else max(previous, latest // 25 * 25)
     if latest == last and full == previous and not force:
         return
     if latest > 5 and latest // 10 <= last // 10 and full <= previous and not force:
@@ -58,7 +61,9 @@ def send(last, previous, force):
     line([latest, full])
     # A scheduling-only trainer upgrade can change the restore revision.
     transfer(root / "settings.json", "settings.json")
-    if last < 0:
+    if swipe:
+        transfer(root / "actor.json", "actor.json")
+    elif last < 0:
         base = Path("../scale-399")
         for name in [
             "data.sha256",
@@ -72,13 +77,13 @@ def send(last, previous, force):
         hashes = load(sub / "hashes.json")
         transfer(sub / "hashes.json", f"{sub.name}/hashes.json")
         for key, value in hashes.items():
-            if key in ("replay.zst", "stream.zst"):
+            if key == "stream.zst" or (key == "replay.zst" and not swipe):
                 continue
             if key == "state.npz" and not (sub / key).exists() and i < full:
                 continue
             transfer(sub / key, f"{sub.name}/{key}", value)
     if full > previous:
-        for i in range(max(1, full - 19), full + 1):
+        for i in [] if swipe else range(max(1, full - 19), full + 1):
             sub = root / f"gen-{i:04}"
             transfer(
                 sub / "replay.zst",
@@ -109,7 +114,7 @@ def receive(f, directory):
         name, n, expected = spec
         if (
             not re.fullmatch(
-                r"(?:source/(?:data/)?[\w.]+|settings\.json|gen-\d+/[\w.]+|scaling/\d+/search-\d+\.(?:csv|json))",
+                r"(?:source/(?:data/)?[\w.]+|settings\.json|actor\.json|gen-\d+/[\w.]+|scaling/\d+/search-\d+\.(?:csv|json))",
                 name,
             )
             or ".." in name
@@ -178,7 +183,17 @@ def pull(args):
         raise OSError("transfer failed")
     if got:
         generation, full = got
-        if previous < 0:
+        settings = load(base / "settings.json")
+        swipe = settings.get("architecture") == "swipe-line-v1"
+        if swipe:
+            if (
+                sha(args.cnn / "manifest.json") != settings["manifest_sha256"]
+                or settings["actor"] != load(base / "actor.json")
+                or settings["initial_age"] != 96000
+                or full != generation
+            ):
+                raise ValueError("Swipe-Line recovery prerequisites")
+        elif previous < 0:
             source_files(base, args.cnn)
         if full != previous or args.force:
             for i in range(max(0, full - 19), full + 1):
@@ -190,7 +205,10 @@ def pull(args):
                     if sha(sub / name) != expected:
                         raise OSError(name)
             progress = load(base / f"gen-{full:04}" / "progress.json")
-            if progress["latest"] != full or progress["steps"] != 432000 + 48000 * full:
+            if (
+                progress["latest"] != full
+                or progress["steps"] != (96000 if swipe else 432000) + 48000 * full
+            ):
                 raise ValueError("optimizer age")
             publish(base / "progress.json", progress)
         status = {"generation": generation, "full": full, "time": time.time()}
@@ -200,9 +218,10 @@ def pull(args):
         if full > previous > 0:
             for i in range(max(1, previous - 19), previous + 1):
                 sub = base / f"gen-{i:04}"
-                if i < full - 19:
+                if not swipe and i < full - 19:
                     (sub / "replay.zst").unlink(missing_ok=True)
-                (sub / "stream.zst").unlink(missing_ok=True)
+                if not swipe or i % 25:
+                    (sub / "stream.zst").unlink(missing_ok=True)
     status = load(base / "verified.json")
     if status and (got or load(base / "last-announced.json") != status):
         data = shlex.quote(json.dumps(status))
@@ -232,7 +251,7 @@ if __name__ == "__main__":
     a.add_argument("--port", type=int, required=True)
     a.add_argument("--remote", required=True)
     a.add_argument("--identity", type=Path, required=True)
-    a.add_argument("--cnn", type=Path, required=True)
+    a.add_argument("--cnn", "--source", type=Path, required=True)
     a.add_argument("--force", action="store_true")
     options = parser.parse_args()
     if options.command == "send":

@@ -23,13 +23,20 @@ def fixed(source):
     return sample(hold, SIZE, 398)
 
 
-def losses(weights, rows):
+def losses(weights, rows, score_weight=1.0):
     values = np.asarray(budget.evaluate(weights, rows.reshape(-1, 1024, 34)))
     if not np.isfinite(values).all():
         raise FloatingPointError("nonfinite probe")
-    return dict(
+    result = dict(
         zip(trial.TERMS, values.mean((0, 1), dtype=np.float64).tolist(), strict=True)
     )
+    if score_weight != 1.0:
+        result["total"] = (
+            result["policy"]
+            + score_weight * (result["gain"] + 0.5 * result["final"])
+            + 0.25 * result["aux"]
+        )
+    return result
 
 
 @jax.jit
@@ -113,19 +120,23 @@ def tactical(w, data):
     }
 
 
-def evaluate(state, train, held, rolling, tactics):
+def evaluate(state, train, held, rolling, tactics, score_weight=1.0):
     raw, _, _, ema, _ = state
     w = attention.mixed(ema)
-    valid = losses(ema, held)
-    tr = losses(ema, train)
+    valid = losses(ema, held, score_weight)
+    tr = losses(ema, train, score_weight)
     res = {
         "fixed": valid,
-        "raw": losses(raw, held),
+        "raw": losses(raw, held, score_weight),
         "train": tr,
         "gap": valid["total"] - tr["total"],
-        "tactics": tactical(w, tactics),
         "teacher": diagnostics(w, held[:16384]),
     }
+    if tactics is not None:
+        res["tactics"] = tactical(w, tactics)
     if rolling is not None:
-        res.update(rolling=losses(ema, rolling), recent=diagnostics(w, rolling[:16384]))
+        res.update(
+            rolling=losses(ema, rolling, score_weight),
+            recent=diagnostics(w, rolling[:16384]),
+        )
     return res

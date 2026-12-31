@@ -44,8 +44,8 @@ def initial(weights):
     return weights, zeros, zeros, weights, jnp.int32(0)
 
 
-def online_rate(age):
-    return 1.6e-5 / jnp.sqrt(1 + jnp.maximum(0, age - 432000) / 4800000.0)
+def online_rate(age, initial_age=432000):
+    return 1.6e-5 / jnp.sqrt(1 + jnp.maximum(0, age - initial_age) / 4800000.0)
 
 
 def weighted_loss(w, rows, score_weight, *, aux_count=8):
@@ -74,6 +74,7 @@ def block(
     score_weight=None,
     row_start=None,
     lr_scale=None,
+    initial_age=432000,
     outcome=None,
     aux_count=8,
 ):
@@ -108,7 +109,7 @@ def block(
         grad = jax.tree.map(lambda g: g / jnp.maximum(norm, 1.0), grad)
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
         v = jax.tree.map(lambda a, g: 0.999 * a + 0.001 * g * g, v, grad)
-        lr = online_rate(t) if online else rate(t)
+        lr = online_rate(t, initial_age) if online else rate(t)
         if lr_scale is not None:
             lr = lr * lr_scale
         scale = lr * jnp.sqrt(1 - 0.999**t) / (1 - 0.9**t)

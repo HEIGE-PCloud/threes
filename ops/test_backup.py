@@ -26,3 +26,47 @@ class Transfers(unittest.TestCase):
             row[0] = "../escape"
             with self.assertRaises(ValueError):
                 receive(stream(b"abc"), base)
+
+    def test_swipe_incremental_recovery(self):
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as d:
+            source, target = Path(d) / "run", Path(d) / "mac"
+            source.mkdir()
+            (source / "settings.json").write_text('{"architecture":"swipe-line-v1"}')
+            (source / "actor.json").write_text("{}")
+            for g in range(3):
+                p = source / f"gen-{g:04}"
+                p.mkdir()
+                (source / "progress.json").write_text(json.dumps({"latest": g}))
+                (p / "stream.zst").write_bytes(bytes([g]))
+                if g:
+                    (p / "replay.zst").write_bytes(bytes([g]))
+                (p / "hashes.json").write_text(
+                    json.dumps(
+                        {
+                            f.name: hashlib.sha256(f.read_bytes()).hexdigest()
+                            for f in p.iterdir()
+                        }
+                    )
+                )
+                result = subprocess.check_output(
+                    [
+                        sys.executable,
+                        str(Path(__file__).resolve().with_name("backup.py")),
+                        "send",
+                        str(g - 1),
+                        str(g - 1),
+                    ],
+                    cwd=d,
+                )
+                self.assertEqual(receive(io.BytesIO(result), target), (g, g))
+                self.assertEqual(
+                    (target / p.name / "stream.zst").read_bytes(), bytes([g])
+                )
+                if g:
+                    self.assertEqual(
+                        (target / p.name / "replay.zst").read_bytes(), bytes([g])
+                    )
+            self.assertTrue((target / "actor.json").is_file())

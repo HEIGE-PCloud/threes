@@ -172,35 +172,52 @@ def collect(root, g, stream, model, out, *, inference="baseline", tree="baseline
     return result, train, hold
 
 
-def packed(pools):
+def packed(pools, minimum=50331648):
     count = sum(map(len, pools))
-    size = max(50331648, ((count + 4194303) // 4194304) * 4194304)
+    size = max(minimum, ((count + 4194303) // 4194304) * 4194304)
     boards, other = budget.pack(pools, size)
     idx = np.random.default_rng(331).choice(count, metrics.SIZE, replace=False)
     probe = np.concatenate([boards[idx], other[idx]], axis=1)
     return count, probe, jax.device_put((boards, other))
 
 
-def fit(root, g, state, pools, held):
+def fit(
+    root,
+    g,
+    state,
+    pools,
+    held,
+    *,
+    initial_age=AGE,
+    score_weight=None,
+    lr_scale=None,
+    seed=SEED + 1,
+    minimum=50331648,
+):
+    initializing = g == 0
+    updates = initial_age if initializing else UPDATES
+    start_age = 0 if initializing else initial_age + (g - 1) * UPDATES
+    if int(state[-1]) != start_age:
+        raise ValueError("unexpected optimizer age before fit")
     started = time.monotonic()
     live(root, g, "Preparing replay")
-    count, probe, (boards, other) = packed(pools)
+    count, probe, (boards, other) = packed(pools, minimum)
     curve = []
-    for end in range(1000, UPDATES + 1, 1000):
+    for end in range(1000, updates + 1, 1000):
         state, stats = scale.block(
             state,
             boards,
             other,
-            jax.random.key(SEED + 1),
+            jax.random.key(seed),
             bf16=True,
-            online=True,
+            online=not initializing,
+            score_weight=score_weight,
+            initial_age=initial_age,
+            lr_scale=None if initializing else lr_scale,
             valid_rows=count,
         )
         stats = np.asarray(stats)
-        if (
-            not np.isfinite(stats).all()
-            or int(state[-1]) != AGE + (g - 1) * UPDATES + end
-        ):
+        if not np.isfinite(stats).all() or int(state[-1]) != start_age + end:
             raise FloatingPointError("optimizer state")
         row = {
             "updates": end,
@@ -208,16 +225,18 @@ def fit(root, g, state, pools, held):
             "norm": float(stats[:, 1].mean()),
             "clipped": float((stats[:, 1] > 1).mean()),
             "lr": float(stats[-1, 2]),
-            "fixed": metrics.losses(state[3], held[:8192])["total"],
+            "fixed": metrics.losses(
+                state[3], held[:8192], score_weight if score_weight is not None else 1.0
+            )["total"],
         }
         curve.append(row)
         elapsed = time.monotonic() - started
         live(
             root,
             g,
-            "Training",
+            "Initialization" if initializing else "Training",
             done=end,
-            total=UPDATES,
+            total=updates,
             seconds=elapsed,
             rate=end / elapsed,
             curve=curve,
@@ -227,10 +246,10 @@ def fit(root, g, state, pools, held):
     return state, curve, probe, count, elapsed
 
 
-def validate(root, g, state, probe, held, recent, audit, out):
+def validate(root, g, state, probe, held, recent, audit, out, *, score_weight=1.0):
     start = time.monotonic()
-    live(root, g, "Loss and search probes")
-    diag = metrics.evaluate(state, probe, held, recent, audit)
+    live(root, g, "Loss and search probes" if audit is not None else "Held-out loss")
+    diag = metrics.evaluate(state, probe, held, recent, audit, score_weight)
     w = attention.mixed(state[3])
 
     def report(_, turn, n, count):
@@ -307,6 +326,10 @@ def restore(root, initial):
         if int(state[-1]) != AGE:
             raise ValueError("age mismatch")
         return {}, state, streams.Games(SEED, BATCH)
+    return load_checkpoint(root, scale.initial(trial.init(ev.NAME, 402)), AGE)
+
+
+def load_checkpoint(root, template, initial_age):
     progress = (
         read(root / "progress.json")
         if (root / "progress.json").exists()
@@ -322,8 +345,8 @@ def restore(root, initial):
     progress = read(prev / "progress.json")
     if progress["latest"] != g:
         raise ValueError("generation mismatch")
-    state = trial.restore(prev / "state.npz", scale.initial(trial.init(ev.NAME, 402)))
-    if int(state[-1]) != AGE + g * UPDATES:
+    state = trial.restore(prev / "state.npz", template)
+    if int(state[-1]) != initial_age + g * UPDATES:
         raise ValueError("age mismatch")
     with streams.compressed(prev / "stream.zst", False) as f:
         stream = streams.Games.read(f)
