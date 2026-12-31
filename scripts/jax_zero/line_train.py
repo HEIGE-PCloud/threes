@@ -58,9 +58,15 @@ def settings(commit):
     }
 
 
-def check_group(path, g, train, held, seen, seed=PLAY_SEED):
+def check_group(path, g, train, held, seen, seed=PLAY_SEED, *, games=None, extra=None):
     episodes = np.load(path / "episodes.npy", allow_pickle=False)
-    line_bootstrap.describe(episodes, g, seen, v1.GAMES, v1.HOLD)
+    line_bootstrap.describe(
+        episodes,
+        g,
+        seen,
+        v1.GAMES if games is None else games,
+        v1.HOLD if extra is None else extra,
+    )
     if np.any(episodes[:, 0] < seed):
         raise ValueError("wrong online seed range")
     for i, rows in enumerate((train, held)):
@@ -111,7 +117,7 @@ def restore(root):
     return {}, template, streams.Games(PLAY_SEED, v1.BATCH)
 
 
-def prune(root, g):
+def prune(root, g, *, replay_keep=30):
     """Never retire a file until a recoverable copy has reached the Mac."""
     ack = root / "backup.json"
     if not ack.exists():
@@ -122,7 +128,11 @@ def prune(root, g):
     marker = root / "retention.json"
     previous = v1.read(marker) if marker.exists() else {}
     retained = {}
-    for name, keep in (("stream.zst", 3), ("replay.zst", 30), ("state.npz", 100)):
+    for name, keep in (
+        ("stream.zst", 3),
+        ("replay.zst", replay_keep),
+        ("state.npz", 100),
+    ):
         through = min(full - 1, g - keep)
         for i in range(previous.get(name, 0) + 1, through + 1):
             (v1.folder(root, i) / name).unlink(missing_ok=True)
@@ -163,7 +173,7 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
     )
     while not (root / "STOP").exists():
         if g:
-            prune(root, g - 1)
+            prune(root, g - 1, replay_keep=config.get("replay_keep", 30))
         if shutil.disk_usage(root).free < 2 * 1024**3:
             raise OSError("less than 2 GiB free")
         out = v1.stage(root)
@@ -176,9 +186,25 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
         if g:
             v1.live(root, g, "Starting self-play")
             current, rows, unseen = line_actor.collect(
-                root, g, stream, state[3], out, passes=config["actor"]["passes"]
+                root,
+                g,
+                stream,
+                state[3],
+                out,
+                passes=config["actor"]["passes"],
+                train_games=config["games"],
+                held_games=config["extra"],
             )
-            check_group(out, g, rows, unseen, set(), config["seed"])
+            check_group(
+                out,
+                g,
+                rows,
+                unseen,
+                set(),
+                config["seed"],
+                games=config["games"],
+                extra=config["extra"],
+            )
             pools = (pools + [rows])[-window_size:]
             hold = (hold + [unseen])[-window_size:]
             recent = metrics.sample(np.concatenate(hold), metrics.SIZE, v1.SEED + g)

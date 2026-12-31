@@ -5,10 +5,28 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backup import check_sync_progress, expected_steps, receive
+from backup import check_sync_progress, expected_steps, receive, replay_start
 
 
 class Transfers(unittest.TestCase):
+    def test_v5_backup_spans_transition(self):
+        cfg = {
+            "architecture": "swipe-line-v5",
+            "steps": 12000,
+            "switch_after": 20,
+            "group_switch_after": 31,
+            "games": 4096,
+            "extra": 42,
+            "window": 4,
+        }
+        self.assertEqual(expected_steps(cfg, 31), 1476000)
+        self.assertEqual(expected_steps(cfg, 32), 1488000)
+        self.assertEqual(
+            [replay_start(cfg, i) for i in range(31, 37)], [24, 26, 28, 30, 32, 33]
+        )
+        with self.assertRaises(ValueError):
+            expected_steps(cfg | {"games": 2048}, 32)
+
     def test_v4_continuation(self):
         cfg = {"architecture": "swipe-line-v4", "switch_after": 20, "steps": 12000}
         self.assertEqual(expected_steps(cfg, 20), 1344000)

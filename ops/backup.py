@@ -34,19 +34,43 @@ def sha(path):
 
 SYNC = "swipe-line-v3"
 V4 = "swipe-line-v4"
-SWIPE_AGES = {"swipe-line-v1": 96000, "swipe-line-v2": 384000, SYNC: 384000, V4: 384000}
+V5 = "swipe-line-v5"
+SWIPE_AGES = {
+    "swipe-line-v1": 96000,
+    "swipe-line-v2": 384000,
+    SYNC: 384000,
+    V4: 384000,
+    V5: 384000,
+}
+
+
+def replay_start(settings, full):
+    window = max(1, settings.get("window", 20))
+    first = max(0, full - window + 1)
+    if settings.get("architecture") == V5:
+        # Two V4 files supply one 4,096-game group during the transition.
+        first -= max(0, window - (full - settings["group_switch_after"]))
+    return first
 
 
 def expected_steps(settings, generation):
     arch = settings.get("architecture")
     initial = SWIPE_AGES.get(arch, 432000)
-    if arch == V4:
+    if arch == V5 and (
+        settings["group_switch_after"] != 31
+        or generation < 31
+        or settings["games"] != 4096
+        or settings["extra"] != 42
+        or settings["window"] != 4
+    ):
+        raise ValueError("invalid V5 schedule")
+    if arch in (V4, V5):
         if (
             generation < 20
             or settings["switch_after"] != 20
             or settings["steps"] != 12000
         ):
-            raise ValueError("invalid V4 schedule")
+            raise ValueError("invalid optimizer schedule")
         return initial + 20 * 48000 + (generation - 20) * 12000
     return initial + generation * 48000
 
@@ -270,8 +294,7 @@ def pull(args):
         elif previous < 0:
             source_files(base, args.cnn)
         if full != previous or args.force:
-            window = max(1, settings.get("window", 20))
-            for i in range(max(0, full - window + 1), full + 1):
+            for i in range(replay_start(settings, full), full + 1):
                 sub = base / f"gen-{i:04}"
                 hashes = load(sub / "hashes.json")
                 for name, expected in hashes.items():
@@ -286,10 +309,15 @@ def pull(args):
                 settings, full
             ):
                 raise ValueError("optimizer age")
-            if settings.get("architecture") == V4 and (
+            if settings.get("architecture") in (V4, V5) and (
                 sha(base / "gen-0020/hashes.json") != settings["parent_sha256"]
             ):
                 raise ValueError("incorrect V2 parent")
+            if settings.get("architecture") == V5 and (
+                sha(base / "gen-0031/hashes.json") != settings["v4_sha256"]
+                or progress["games"] != 31 * 2048 + (full - 31) * 4096
+            ):
+                raise ValueError("incorrect V4 parent or V5 game count")
             publish(base / "progress.json", progress)
         status = {"generation": generation, "full": full, "time": time.time()}
         publish(base / "verified.json", status)

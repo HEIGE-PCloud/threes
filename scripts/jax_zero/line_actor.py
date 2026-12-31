@@ -68,9 +68,28 @@ def model(weights, passes=3):
     return search.outcome_model(attention.mixed(weights), utility=UTILITY)
 
 
-def collect(root, generation, stream, weights, out, *, passes=3):
+def collect(
+    root,
+    generation,
+    stream,
+    weights,
+    out,
+    *,
+    passes=3,
+    train_games=None,
+    held_games=None,
+):
     """Use the current network, never the frozen calibration checkpoint."""
     tree = prepare(root, passes=passes)
     if len(stream.stream.ids) != v1.BATCH:
         raise ValueError("wrong self-play batch")
-    return v1.collect(root, generation, stream, model(weights, passes), out, tree=tree)
+    return v1.collect(
+        root,
+        generation,
+        stream,
+        model(weights, passes),
+        out,
+        tree=tree,
+        train_games=train_games,
+        held_games=held_games,
+    )

@@ -584,6 +584,7 @@
       }
       function render() {
         if (!data) return;
+        const v5 = data.settings?.architecture === "swipe-line-v5";
         const v4 = data.settings?.architecture === "swipe-line-v4";
         const v2 = data.settings?.architecture === "swipe-line-v2";
         const sync = data.settings?.architecture === "swipe-line-v3";
@@ -594,6 +595,13 @@
             "1,003,963 parameters · Six passes · BF16 · 4,096 games · Two epochs · No replay";
           $("notes").textContent =
             "Gen 0 starts from the original 384k checkpoint. Each model finishes all 4,096 games before the next model trains. Each fresh position is used exactly twice. Adam and EMA persist across generations. Charts refresh every 10 seconds.";
+        } else if (v5) {
+          document.title = "Swipe-Line V5 · Threes";
+          $("heading").textContent = "Swipe-Line V5";
+          $("architecture").textContent =
+            "1,003,963 parameters · Six passes · BF16 · 8,192 parallel games · 12,000 updates";
+          $("notes").textContent =
+            "V5 begins at Gen 32 with the optimizer, EMA and active games from V4 Gen 31. Each round adds 4,096 training games and holds out 42. Replay keeps four groups (16,384 games). The last eight V4 groups were paired to fill the initial window.";
         } else if (v4) {
           document.title = "Swipe-Line V4 · Threes";
           $("heading").textContent = "Swipe-Line V4";
@@ -836,6 +844,7 @@
           "validation",
           "Validation · 0 simulations",
           sync ? "Each trained model plays the same 2,048 deals without exploration. Gen 0 is the same starting checkpoint as V2."
+            : v5 ? "Each checkpoint plays the same 2,048 deals with exploration off. V4 Gen 31 averaged 302,456. V5 starts at Gen 32."
             : v4 ? "Each checkpoint plays the same 2,048 deals with exploration off. V2 Gen 20 averaged 298,305. V4 starts at Gen 21."
             : v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
             : "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
@@ -856,6 +865,7 @@
           "self_play",
           "Self-play · 256 simulations",
           sync ? "Each generation here identifies the frozen model that played all 4,096 deals with exploration. Its games train the next generation."
+            : v5 ? "Each group contains 2,048 completed training games through Gen 31 and 4,096 from Gen 32. Games can span checkpoints. Short games finish first."
             : "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
         );
         if (last) {
@@ -973,7 +983,7 @@
           el.scrollTop,
           el.scrollLeft,
         ]);
-        $("offline").innerHTML = v2 || v4 || sync ? "" : comparison(data.offline, stale);
+        $("offline").innerHTML = v2 || v4 || v5 || sync ? "" : comparison(data.offline, stale);
         $("view").innerHTML = html;
         renders.forEach((f) => f());
         document.querySelectorAll(".scroll").forEach((el, i) => {

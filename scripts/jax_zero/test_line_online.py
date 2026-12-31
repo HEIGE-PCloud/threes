@@ -1,6 +1,10 @@
+import io
 import tempfile
 import unittest
+from collections import deque
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -26,6 +30,67 @@ class OnlineTests(unittest.TestCase):
         self.assertEqual(v1.optimizer_age(line_online.AGE, 22, *args), 1368000)
         with self.assertRaisesRegex(ValueError, "Gen 20"):
             line_online.restore(self.root, None, config)
+
+    def test_v5_continuation_and_replay_transition(self):
+        cfg = line_online.v5_settings("revision")
+        v4 = line_online.v4_settings("revision")
+        self.assertEqual(
+            {k for k in v4 if cfg[k] != v4[k]},
+            {"architecture", "games", "extra", "window"},
+        )
+        self.assertEqual(line_online.completed(cfg, 31), (63488, 651))
+        self.assertEqual(line_online.completed(cfg, 32), (67584, 693))
+        self.assertEqual(
+            v1.optimizer_age(cfg["initial_age"], 32, cfg["steps"], cfg["switch_after"]),
+            1488000,
+        )
+        current = [(24, 25), (26, 27), (28, 29), (30, 31)]
+        for latest in range(31, 39):
+            groups = line_online.replay_groups(
+                latest, cfg["window"], cfg["group_switch_after"]
+            )
+            self.assertEqual(groups, current)
+            current = current[1:] + [(latest + 1,)]
+        with self.assertRaises(ValueError):
+            line_online.replay_groups(30, 4, 31)
+
+    def test_v5_whole_game_split_and_pending_games(self):
+        cfg = line_online.v5_settings("revision")
+        rows = np.zeros((1, 34), "f")
+        rows[0, 26] = 1
+        rows[0, 30:33] = [6, 1, 50]
+        queue = deque(
+            SimpleNamespace(
+                game_id=line_online.SEED + i,
+                first_version=29,
+                last_version=31,
+                rows=rows,
+            )
+            for i in range(4140)
+        )
+        stream = SimpleNamespace(ready=queue, history=SimpleNamespace(tick=1024))
+        with (
+            patch.object(
+                line_online.streams,
+                "compressed",
+                return_value=nullcontext(io.BytesIO()),
+            ),
+            patch("builtins.print"),
+        ):
+            info, train, valid = v1.collect(
+                self.root,
+                32,
+                stream,
+                None,
+                self.root,
+                train_games=cfg["games"],
+                held_games=cfg["extra"],
+            )
+        self.assertEqual((info["games"], info["held_out"], len(queue)), (4096, 42, 2))
+        line_online.line_train.check_group(
+            self.root, 32, train, valid, set(), line_online.SEED, games=4096, extra=42
+        )
+        self.assertEqual(queue[0].game_id, line_online.SEED + 4138)
 
     def test_v4_fit_preserves_learning_rate_origin(self):
         def update(state, *args, **kwargs):
@@ -89,8 +154,6 @@ class OnlineTests(unittest.TestCase):
         path = v1.folder(self.root, 1)
         path.mkdir()
         v1.save(path / "hashes.json", {})
-        from contextlib import nullcontext
-
         with (
             patch.object(line_million, "groups", return_value=(old, hold)),
             patch.object(line_online.line_bootstrap, "FILES", ()),

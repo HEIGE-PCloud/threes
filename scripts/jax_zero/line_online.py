@@ -22,6 +22,8 @@ MODEL = line_million.MODELS["large"]
 CHECKSUM = "36c85eb8e6180432a06eab9b850891dd50ef97ed684ce661a114d9fd3241019f"
 V2_GENERATION = 20
 V2_MANIFEST = "c91589e85aeea9c75586a79ff25a259acf6d5fa653bcab2e1d82ba456788c2d4"
+V4_GENERATION = 31
+V4_MANIFEST = "75362fedddf3bf8fff0e50dcaf9d93aba6a75700eaf6cbb2467b3410bae385d6"
 
 
 def settings(commit):
@@ -50,6 +52,27 @@ def v4_settings(commit):
     }
 
 
+def v5_settings(commit):
+    # The optimizer changed cadence at Gen 20. Collection changes at Gen 31.
+    return v4_settings(commit) | {
+        "architecture": "swipe-line-v5",
+        "group_switch_after": V4_GENERATION,
+        "v4_sha256": V4_MANIFEST,
+        "games": 2 * v1.GAMES,
+        "extra": 2 * v1.HOLD,
+        "window": 4,
+        "replay_keep": 8,
+    }
+
+
+def completed(config, latest):
+    old = min(latest, config.get("group_switch_after", 0))
+    return (
+        old * v1.GAMES + (latest - old) * config["games"],
+        old * v1.HOLD + (latest - old) * config["extra"],
+    )
+
+
 def restore(root, initial, config):
     switch = config.get("switch_after", 0)
     if switch:
@@ -60,6 +83,14 @@ def restore(root, initial, config):
             or v1.read(root / "progress.json")["latest"] < switch
         ):
             raise ValueError("expected V2 Gen 20 history")
+    if "group_switch_after" in config:
+        boundary = config["group_switch_after"]
+        if (
+            v1.read(root / "progress.json")["latest"] < boundary
+            or v1.digest(v1.folder(root, boundary) / "hashes.json")
+            != config["v4_sha256"]
+        ):
+            raise ValueError("expected V4 Gen 31 history")
     template = scale.initial(line_model.initialize(line_million.SEED, **MODEL))
     if sum(x.size for x in jax.tree.leaves(template[0])) != 1003963:
         raise ValueError("unexpected model size")
@@ -67,10 +98,13 @@ def restore(root, initial, config):
         progress, state, stream = v1.load_checkpoint(
             root, template, AGE, steps=config["steps"], switch_after=switch
         )
-        expected = SEED + v1.BATCH + progress["latest"] * (v1.GAMES + v1.HOLD)
-        if len(stream.stream.ids) != v1.BATCH or int(
-            stream.stream.next_id
-        ) != expected + len(stream.ready):
+        games, held = completed(config, progress["latest"])
+        expected = SEED + v1.BATCH + games + held
+        if (
+            progress["games"] != games
+            or len(stream.stream.ids) != v1.BATCH
+            or int(stream.stream.next_id) != expected + len(stream.ready)
+        ):
             raise ValueError("actor boundary mismatch")
         return progress, state, stream
     if (root / "progress.json").exists() or v1.digest(initial) != CHECKSUM:
@@ -81,16 +115,33 @@ def restore(root, initial, config):
     return {}, state, streams.Games(SEED, v1.BATCH)
 
 
-def window(root, source, latest):
+def replay_groups(latest, size, boundary):
+    """Pair adjacent V4 groups until four full V5 rounds have replaced them."""
+    if not boundary:
+        return [(i,) for i in range(max(1, latest - size + 1), latest + 1)]
+    if latest < boundary:
+        raise ValueError("missing V4 history")
+    old = max(0, size - (latest - boundary))
+    pairs = [(i, i + 1) for i in range(boundary - 2 * old + 1, boundary, 2)]
+    return pairs + [
+        (i,) for i in range(max(boundary + 1, latest - size + 1), latest + 1)
+    ]
+
+
+def window(root, source, latest, config=None):
     def status(_, generation):
         v1.live(root, latest + 1, "Verifying replay", source_generation=generation)
 
+    config = settings("") if config is None else config
+    size = config["window"]
+    boundary = config.get("group_switch_after", 0)
     pools, held = line_million.groups(source, status)
     fixed = metrics.sample(np.concatenate(held), metrics.SIZE, line_million.SEED)
     # Match the held-out window used by uninterrupted training after a restart.
     pools, held = pools[latest:], held[latest:]
     seen = set()
-    for i in range(max(1, latest - WINDOW + 1), latest + 1):
+
+    def read_group(i):
         path = v1.folder(root, i)
         checks = v1.read(path / "hashes.json")
         for file in line_bootstrap.FILES:
@@ -98,10 +149,23 @@ def window(root, source, latest):
                 raise ValueError(f"corrupt replay {i} {file}")
         with streams.compressed(path / "replay.zst", False) as stream:
             train, valid = streams.get(stream), streams.get(stream)
-        line_train.check_group(path, i, train, valid, seen, SEED)
-        pools.append(train)
-        held.append(valid)
-    if len(pools) != WINDOW or len(held) != WINDOW:
+        line_train.check_group(
+            path,
+            i,
+            train,
+            valid,
+            seen,
+            SEED,
+            games=v1.GAMES if i <= boundary else config["games"],
+            extra=v1.HOLD if i <= boundary else config["extra"],
+        )
+        return train, valid
+
+    for group in replay_groups(latest, size, boundary):
+        train, valid = zip(*(read_group(i) for i in group))
+        pools.append(train[0] if len(group) == 1 else np.concatenate(train))
+        held.append(valid[0] if len(group) == 1 else np.concatenate(valid))
+    if len(pools) != size or len(held) != size:
         raise ValueError("incomplete rolling replay")
     return pools, held, fixed
 
@@ -143,10 +207,10 @@ def publish_initial(root, state, stream, pools, fixed, progress):
     v1.checkpoint(root, 0, out, state, stream, row, progress)
 
 
-def run(root, source, initial, commit, *, v4=False):
+def run(root, source, initial, commit, *, v4=False, v5=False):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
-    config = v4_settings(commit) if v4 else settings(commit)
+    config = (v5_settings if v5 else v4_settings if v4 else settings)(commit)
     path = root / "settings.json"
     if path.exists() and v1.read(path) != config:
         raise ValueError("settings mismatch")
@@ -164,11 +228,19 @@ def run(root, source, initial, commit, *, v4=False):
         len(stream.ready),
         flush=True,
     )
-    pools, held, fixed = window(root, source, progress.get("latest", 0))
+    pools, held, fixed = window(root, source, progress.get("latest", 0), config)
     if not progress:
         publish_initial(root, state, stream, pools, fixed, progress)
     line_train.train(
-        root, config, progress, state, stream, pools, held, fixed, minimum=26 * 4194304
+        root,
+        config,
+        progress,
+        state,
+        stream,
+        pools,
+        held,
+        fixed,
+        minimum=(8 if v5 else 26) * 4194304,
     )
 
 
@@ -178,15 +250,21 @@ if __name__ == "__main__":
     p.add_argument("source", type=Path)
     p.add_argument("initial", type=Path)
     p.add_argument("--commit", required=True)
-    p.add_argument(
+    version = p.add_mutually_exclusive_group()
+    version.add_argument(
         "--v4", action="store_true", help="Continue V2 Gen 20 with 12k updates"
+    )
+    version.add_argument(
+        "--v5",
+        action="store_true",
+        help="Continue V4 Gen 31 with four 4,096-game groups",
     )
     a = p.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
     with (a.run / "trainer.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
-            run(a.run, a.source, a.initial, a.commit, v4=a.v4)
+            run(a.run, a.source, a.initial, a.commit, v4=a.v4, v5=a.v5)
         except BaseException as exc:
             v1.save(a.run / "failure.json", {"error": str(exc), "time": time.time()})
             raise

@@ -102,12 +102,28 @@ def self_play_settings(inference, tree):
     return info
 
 
-def collect(root, g, stream, model, out, *, inference="baseline", tree="baseline"):
+def collect(
+    root,
+    g,
+    stream,
+    model,
+    out,
+    *,
+    inference="baseline",
+    tree="baseline",
+    train_games=None,
+    held_games=None,
+):
+    train_games = GAMES if train_games is None else train_games
+    held_games = HOLD if held_games is None else held_games
+    total = train_games + held_games
+    if min(train_games, held_games) <= 0:
+        raise ValueError("expected positive train and holdout game counts")
     start = time.monotonic()
     begin = stream.history.tick
     if inference != "baseline":
         model = network.Inference(model, inference)
-    while len(stream.ready) < GAMES + HOLD:
+    while len(stream.ready) < total:
         stream.advance(model, g - 1, simulations=SIMULATIONS, tree=tree)
         elapsed = time.monotonic() - start
         decisions = BATCH * (stream.history.tick - begin)
@@ -116,17 +132,15 @@ def collect(root, g, stream, model, out, *, inference="baseline", tree="baseline
             g,
             "Self-play",
             done=len(stream.ready),
-            total=GAMES + HOLD,
+            total=total,
             seconds=elapsed,
             decisions=decisions,
             rate=decisions / elapsed,
             tick=stream.history.tick,
         )
-    episodes = [stream.ready.popleft() for _ in range(GAMES + HOLD)]
+    episodes = [stream.ready.popleft() for _ in range(total)]
     # Choose whole games across the entire completion interval.
-    held = set(
-        np.random.default_rng(SEED + g).choice(len(episodes), HOLD, replace=False)
-    )
+    held = set(np.random.default_rng(SEED + g).choice(total, held_games, replace=False))
     games = np.array(
         [
             [
@@ -162,7 +176,7 @@ def collect(root, g, stream, model, out, *, inference="baseline", tree="baseline
         },
         mixed_games=int(sum(games[:, 4] != games[:, 5])),
         pending=len(stream.ready),
-        held_out=HOLD,
+        held_out=held_games,
     )
     result["decisions_per_second"] = result["decisions"] / elapsed
     print(g, "self-play", result, flush=True)
