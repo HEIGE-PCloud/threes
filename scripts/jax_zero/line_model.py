@@ -80,6 +80,24 @@ def _parallel_pool(x):
     return ((x[:, :, 0] + x[:, :, 3]) + (x[:, :, 1] + x[:, :, 2])) * 0.25
 
 
+def _pool(x, query):
+    if query is None:
+        return _parallel_pool(x)
+    # A shared query per head respects rotations and reflections. Use the
+    # same reduction order as the mean to keep reversal exact in BF16.
+    heads = x.reshape(*x.shape[:-1], 4, -1)
+    score = (heads * query.reshape(4, -1)).sum(-1)
+    mass = jnp.exp(score - score.max(2, keepdims=True))
+    weights = mass / _parallel_pool(mass)[:, :, None]
+    return _parallel_pool((heads * weights[..., None]).reshape(x.shape))
+
+
+def _pass(x, b):
+    lines = _ordered(normalize(x, b["ln"]))
+    x = x + _exchange(linear(nn.gelu(linear(lines, b["read"])), b["write"]))
+    return x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
+
+
 def forward(w, rows):
     tiles = rows[:, :16].astype("i").reshape(-1, 4, 4)
     ctx = jnp.concatenate(
@@ -87,12 +105,16 @@ def forward(w, rows):
     )
     x = lookup(w["lines"], tiles) + linear(ctx, w["context"])[:, None, None, :]
     for b in w["blocks"]:
-        lines = _ordered(normalize(x, b["ln"]))
-        x = x + _exchange(linear(nn.gelu(linear(lines, b["read"])), b["write"]))
-        x = x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
+        x = _pass(x, b)
+    if "repeat_gate" in w:
+        # One more pass through the last two blocks with tied weights.
+        refined = x
+        for b in w["blocks"][-2:]:
+            refined = _pass(refined, b)
+        x = x + jnp.tanh(w["repeat_gate"]) * (refined - x)
 
     lines = _ordered(normalize(x, w["norm"]))
-    h = _parallel_pool(nn.gelu(linear(lines, w["pool"])))
+    h = _pool(nn.gelu(linear(lines, w["pool"])), w.get("pool_query"))
     # Describe each direction by itself, its opposite and the other axis.
     axes = h.reshape(len(h), 2, 2, -1)
     opposite = axes[:, :, ::-1].reshape(h.shape)
