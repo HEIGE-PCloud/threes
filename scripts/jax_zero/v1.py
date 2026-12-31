@@ -215,6 +215,7 @@ def fit(
     minimum=50331648,
     steps=UPDATES,
     switch_after=0,
+    resume_init=False,
 ):
     initializing = g == 0
     start_age = (
@@ -229,7 +230,27 @@ def fit(
     live(root, g, "Preparing replay")
     count, probe, (boards, other) = packed(pools, minimum)
     curve = []
-    for end in range(1000, updates + 1, 1000):
+    elapsed = previous = 0.0
+    marker = root / "initial-fit.json"
+    if resume_init:
+        if not initializing:
+            raise ValueError("only the initial fit may resume within a generation")
+        if marker.exists():
+            info = read(marker)
+            saved = root / f"initial-{info['step']}.npz"
+            if digest(saved) != info["sha256"]:
+                raise ValueError("corrupt initialization checkpoint")
+            state = trial.restore(saved, state)
+            curve = info["curve"]
+            elapsed = previous = info["seconds"]
+            if (
+                int(state[-1]) != info["step"]
+                or int(state[-1]) > updates
+                or [r["updates"] for r in curve]
+                != list(range(1000, int(state[-1]) + 1, 1000))
+            ):
+                raise ValueError("incorrect initialization age")
+    for end in range(1000 * (len(curve) + 1), updates + 1, 1000):
         state, stats = scale.block(
             state,
             boards,
@@ -245,18 +266,36 @@ def fit(
         stats = np.asarray(stats)
         if not np.isfinite(stats).all() or int(state[-1]) != start_age + end:
             raise FloatingPointError("optimizer state")
+        measured = metrics.losses(
+            state[3], held[:8192], score_weight if score_weight is not None else 1.0
+        )
         row = {
             "updates": end,
             "loss": float(stats[:, 0].mean()),
             "norm": float(stats[:, 1].mean()),
             "clipped": float((stats[:, 1] > 1).mean()),
             "lr": float(stats[-1, 2]),
-            "fixed": metrics.losses(
-                state[3], held[:8192], score_weight if score_weight is not None else 1.0
-            )["total"],
+            "fixed": measured["total"],
         }
+        if "mse" in measured:
+            row.update(fixed_mse=measured["mse"], fixed_policy=measured["policy"])
         curve.append(row)
-        elapsed = time.monotonic() - started
+        elapsed = previous + time.monotonic() - started
+        if resume_init and (end % 24000 == 0 or end == updates):
+            saved = root / f"initial-{end}.npz"
+            trial.save(saved, state)
+            save(
+                marker,
+                {
+                    "step": end,
+                    "sha256": digest(saved),
+                    "seconds": elapsed,
+                    "curve": curve,
+                },
+            )
+            # Keep two completed fits. Publish the new marker before retiring any file.
+            if end > 48000:
+                (root / f"initial-{end - 48000}.npz").unlink(missing_ok=True)
         live(
             root,
             g,

@@ -9,6 +9,24 @@ from backup import check_sync_progress, expected_steps, receive, replay_start
 
 
 class Transfers(unittest.TestCase):
+    def test_v6_without_parent(self):
+        cfg = {
+            "architecture": "swipe-line-v6",
+            "steps": 12000,
+            "games": 4096,
+            "extra": 42,
+            "window": 4,
+            "actor": {"scale": 1594323},
+            "discount": 1.0,
+            "score_loss": "mse",
+        }
+        self.assertEqual(
+            [expected_steps(cfg, i) for i in [0, 1, 4]], [384000, 396000, 432000]
+        )
+        self.assertEqual([replay_start(cfg, i) for i in [0, 1, 4, 5]], [0, 0, 1, 2])
+        with self.assertRaises(ValueError):
+            expected_steps(cfg | {"discount": 0.995}, 0)
+
     def test_v5_backup_spans_transition(self):
         cfg = {
             "architecture": "swipe-line-v5",

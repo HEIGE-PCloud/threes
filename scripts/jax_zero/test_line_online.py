@@ -19,6 +19,90 @@ class OnlineTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_v6_bootstrap_and_window(self):
+        cfg = line_online.v6_settings("sha")
+        for key in (
+            "seed",
+            "fit_seed",
+            "model_seed",
+            "initial_age",
+            "online_lr_scale",
+            "batch",
+            "train_batch",
+            "games",
+            "extra",
+            "window",
+            "steps",
+            "simulations",
+            "validation_games",
+            "validation_simulations",
+            "ema",
+            "precision",
+            "manifest_sha256",
+        ):
+            self.assertEqual(cfg[key], line_online.v5_settings("sha")[key], key)
+        self.assertEqual(cfg["discount"], 1)
+        self.assertEqual(cfg["score_weight"], 1)
+        self.assertEqual(cfg["actor"]["scale"], 1594323)
+        self.assertNotIn("milestones", cfg["actor"])
+        self.assertEqual(line_online.completed(cfg, 4), (16384, 168))
+        with self.assertRaises(ValueError):
+            line_online.restore(self.root, Path("existing.npz"), cfg)
+        progress, state, stream = line_online.restore(self.root, None, cfg)
+        self.assertEqual((progress, int(state[-1]), stream.history.gamma), ({}, 0, 1))
+        self.assertEqual(state[0]["value"][1].shape, (1,))
+        data = [np.array([[i]]) for i in range(134, 164)]
+        valid = [-x for x in data]
+        with (
+            patch.object(line_million, "groups", return_value=(data, valid)),
+            patch.object(v1_metrics, "SIZE", 30),
+        ):
+            raw, held, fixed = line_online.window(self.root, None, -1, cfg)
+            self.assertEqual((len(raw), len(held)), (30, 30))
+            paired, unseen, copy = line_online.window(self.root, None, 0, cfg)
+        np.testing.assert_array_equal(copy, fixed)
+        self.assertEqual(
+            [x.ravel().tolist() for x in paired],
+            [[156, 157], [158, 159], [160, 161], [162, 163]],
+        )
+        np.testing.assert_array_equal(np.concatenate(unseen), -np.concatenate(paired))
+
+    def test_initial_fit_restarts_at_last_saved_update(self):
+        def block(state, *args, **kwargs):
+            self.assertFalse(kwargs["online"])
+            return (*state[:-1], state[-1] + np.int32(1000)), np.ones((1000, 3))
+
+        def fit():
+            return v1.fit(
+                self.root,
+                0,
+                (np.int32(0),) * 5,
+                [],
+                np.zeros((1, 34)),
+                initial_age=2000,
+                score_weight=1.0,
+                resume_init=True,
+            )
+
+        with (
+            patch.object(v1, "packed", return_value=(8, None, (None, None))),
+            patch.object(v1.scale, "block", side_effect=block) as steps,
+            patch.object(
+                v1_metrics,
+                "losses",
+                return_value={"total": 0.8, "mse": 0.1, "policy": 0.7},
+            ),
+        ):
+            before = fit()
+            after = fit()
+            self.assertEqual(steps.call_count, 2)
+            self.assertEqual(int(after[0][-1]), 2000)
+            self.assertEqual(before[1], after[1])
+            self.assertEqual(after[1][-1]["fixed_mse"], 0.1)
+            (self.root / "initial-2000.npz").write_bytes(b"broken")
+            with self.assertRaisesRegex(ValueError, "corrupt"):
+                fit()
+
     def test_v4_keeps_history_and_reduces_only_future_updates(self):
         config = line_online.v4_settings("revision")
         v2 = line_online.settings("revision")

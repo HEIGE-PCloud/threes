@@ -65,6 +65,29 @@ def v5_settings(commit):
     }
 
 
+def v6_settings(commit):
+    cfg = v5_settings(commit)
+    for key in (
+        "initial_sha256",
+        "switch_after",
+        "parent_sha256",
+        "group_switch_after",
+        "v4_sha256",
+    ):
+        del cfg[key]
+    return cfg | {
+        "architecture": "swipe-line-v6",
+        "parameters": 994786,
+        "model": MODEL | {"scalar_score": True},
+        "actor": line_actor.settings("baseline", MODEL["depth"], scalar=True),
+        "discount": 1.0,
+        "score_weight": 1.0,
+        "score_loss": "mse",
+        "initial_fit_seed": line_million.SEED + 1,
+        "initial_groups": [line_million.FIRST, line_million.LAST],
+    }
+
+
 def completed(config, latest):
     old = min(latest, config.get("group_switch_after", 0))
     return (
@@ -91,12 +114,19 @@ def restore(root, initial, config):
             != config["v4_sha256"]
         ):
             raise ValueError("expected V4 Gen 31 history")
-    template = scale.initial(line_model.initialize(line_million.SEED, **MODEL))
-    if sum(x.size for x in jax.tree.leaves(template[0])) != 1003963:
+    template = scale.initial(
+        line_model.initialize(config["model_seed"], **config["model"])
+    )
+    if sum(x.size for x in jax.tree.leaves(template[0])) != config["parameters"]:
         raise ValueError("unexpected model size")
     if v1.folder(root, 0).exists():
         progress, state, stream = v1.load_checkpoint(
-            root, template, AGE, steps=config["steps"], switch_after=switch
+            root,
+            template,
+            AGE,
+            steps=config["steps"],
+            switch_after=switch,
+            gamma=config["discount"],
         )
         games, held = completed(config, progress["latest"])
         expected = SEED + v1.BATCH + games + held
@@ -107,6 +137,10 @@ def restore(root, initial, config):
         ):
             raise ValueError("actor boundary mismatch")
         return progress, state, stream
+    if config["architecture"] == "swipe-line-v6":
+        if (root / "progress.json").exists() or initial is not None:
+            raise ValueError("V6 needs a fresh run or its own Gen 0")
+        return {}, template, streams.Games(SEED, v1.BATCH, gamma=1.0)
     if (root / "progress.json").exists() or v1.digest(initial) != CHECKSUM:
         raise ValueError("missing or incorrect initial checkpoint")
     state = trial.restore(initial, template)
@@ -128,6 +162,16 @@ def replay_groups(latest, size, boundary):
     ]
 
 
+def paired_source(groups, size):
+    """Use the newest eight 2,048-game source groups in four chronological pairs."""
+    if len(groups) < 2 * size:
+        raise ValueError("incomplete initial groups")
+    return [
+        np.concatenate(groups[i : i + 2])
+        for i in range(len(groups) - 2 * size, len(groups), 2)
+    ]
+
+
 def window(root, source, latest, config=None):
     def status(_, generation):
         v1.live(root, latest + 1, "Verifying replay", source_generation=generation)
@@ -137,6 +181,12 @@ def window(root, source, latest, config=None):
     boundary = config.get("group_switch_after", 0)
     pools, held = line_million.groups(source, status)
     fixed = metrics.sample(np.concatenate(held), metrics.SIZE, line_million.SEED)
+    # A fresh V6 fit sees the *whole* original 30-group dataset. Online
+    # replay starts with just the newest four pairs, including on restart.
+    if config["architecture"] == "swipe-line-v6":
+        if latest < 0:
+            return pools, held, fixed
+        pools, held = paired_source(pools, size), paired_source(held, size)
     # Match the held-out window used by uninterrupted training after a restart.
     pools, held = pools[latest:], held[latest:]
     seen = set()
@@ -207,15 +257,62 @@ def publish_initial(root, state, stream, pools, fixed, progress):
     v1.checkpoint(root, 0, out, state, stream, row, progress)
 
 
-def run(root, source, initial, commit, *, v4=False, v5=False):
+def initialize_score(root, config, state, stream, pools, fixed, progress):
+    """Fit from random weights, preserving the full Adam and EMA state for Gen 1."""
+    started = time.time()
+    state, curve, probe, count, seconds = v1.fit(
+        root,
+        0,
+        state,
+        pools,
+        fixed,
+        initial_age=config["initial_age"],
+        score_weight=config["score_weight"],
+        seed=config["initial_fit_seed"],
+        resume_init=True,
+    )
+    out = v1.stage(root)
+    diag, validation = v1.validate(
+        root,
+        0,
+        state,
+        probe,
+        fixed,
+        None,
+        None,
+        out,
+        score_weight=config["score_weight"],
+    )
+    row = {
+        "generation": 0,
+        "started": started,
+        "updates": config["initial_age"],
+        "validation": validation,
+        "diagnostics": diag,
+        "curve": curve,
+        "training_seconds": seconds,
+        "learning_rate": curve[-1]["lr"],
+        "last_loss": curve[-1]["loss"],
+        "replay_rows": count,
+        "online_fraction": 0.0,
+    }
+    v1.checkpoint(root, 0, out, state, stream, row, progress)
+    return state
+
+
+def run(root, source, initial, commit, *, v4=False, v5=False, v6=False):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
-    config = (v5_settings if v5 else v4_settings if v4 else settings)(commit)
+    if v6 != (initial is None):
+        raise ValueError("provide an initial checkpoint only for V2, V4 and V5")
+    config = (
+        v6_settings if v6 else v5_settings if v5 else v4_settings if v4 else settings
+    )(commit)
     path = root / "settings.json"
     if path.exists() and v1.read(path) != config:
         raise ValueError("settings mismatch")
     v1.save(path, config)
-    line_actor.prepare(root, variant="base", passes=MODEL["depth"])
+    line_actor.prepare(root, variant="base", passes=MODEL["depth"], scalar=v6)
     progress, state, stream = restore(root, initial, config)
     print(
         "Restored optimizer step",
@@ -228,8 +325,19 @@ def run(root, source, initial, commit, *, v4=False, v5=False):
         len(stream.ready),
         flush=True,
     )
-    pools, held, fixed = window(root, source, progress.get("latest", 0), config)
-    if not progress:
+    pools, held, fixed = window(
+        root, source, progress.get("latest", -1 if v6 else 0), config
+    )
+    if not progress and v6:
+        if (root / "STOP").exists():
+            v1.live(root, 0, "Stopped")
+            return
+        state = initialize_score(root, config, state, stream, pools, fixed, progress)
+        pools, held = (
+            paired_source(pools, config["window"]),
+            paired_source(held, config["window"]),
+        )
+    elif not progress:
         publish_initial(root, state, stream, pools, fixed, progress)
     line_train.train(
         root,
@@ -240,7 +348,7 @@ def run(root, source, initial, commit, *, v4=False, v5=False):
         pools,
         held,
         fixed,
-        minimum=(8 if v5 else 26) * 4194304,
+        minimum=(8 if v5 or v6 else 26) * 4194304,
     )
 
 
@@ -248,7 +356,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("run", type=Path)
     p.add_argument("source", type=Path)
-    p.add_argument("initial", type=Path)
+    p.add_argument("initial", type=Path, nargs="?")
     p.add_argument("--commit", required=True)
     version = p.add_mutually_exclusive_group()
     version.add_argument(
@@ -259,12 +367,17 @@ if __name__ == "__main__":
         action="store_true",
         help="Continue V4 Gen 31 with four 4,096-game groups",
     )
+    version.add_argument(
+        "--v6",
+        action="store_true",
+        help="Fit the five-output model on original V1 replay, then continue online",
+    )
     a = p.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
     with (a.run / "trainer.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
-            run(a.run, a.source, a.initial, a.commit, v4=a.v4, v5=a.v5)
+            run(a.run, a.source, a.initial, a.commit, v4=a.v4, v5=a.v5, v6=a.v6)
         except BaseException as exc:
             v1.save(a.run / "failure.json", {"error": str(exc), "time": time.time()})
             raise
