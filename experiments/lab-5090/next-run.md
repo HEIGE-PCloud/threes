@@ -1,10 +1,10 @@
 # Swipe-Line V1 training plan
 
-**Proposal only.** The 5090 offline queue has been retired. No online run has started. Use the first ten generations as a review period, then decide how long to continue based on the learning curves and cost.
+**Launched on the 5090** with trainer revision `cbdef05`. See the [operations and recovery notes](../../ops/SWIPE.md). Use the first ten generations as a review period, then decide how long to continue based on the learning curves and cost.
 
 The main question is how quickly self-play improves the policy. Plot **mean score without search against elapsed GPU hours** and measure the gain from Gen 0 per hour. Report median score, games under 200 moves, the fraction reaching 1,536 and 6,144, and the fraction winning at 12,288. Count actual wins alongside rates because wins are rare.
 
-## Proposed settings
+## Run settings
 
 | Component | Starting choice |
 | --- | --- |

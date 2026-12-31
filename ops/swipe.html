@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Swipe-Line V1 · Threes</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f6f7;
+        color: #162f38;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 1300px;
+        margin: auto;
+        padding: 24px 28px 50px;
+      }
+      header,
+      .row,
+      nav,
+      .key {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      header,
+      .row {
+        justify-content: space-between;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 30px;
+        letter-spacing: -1.2px;
+      }
+      h2 {
+        font-size: 19px;
+        letter-spacing: -0.4px;
+        margin: 24px 0 4px;
+      }
+      h3 {
+        font-size: 14px;
+        font-weight: 650;
+      }
+      small,
+      p,
+      .key,
+      label,
+      footer {
+        color: #536977;
+        font-size: 13px;
+      }
+      .eyebrow {
+        font-size: 11px;
+        letter-spacing: 1.3px;
+        color: #06746d;
+        font-weight: 750;
+      }
+      section,
+      article,
+      .grid > div,
+      .scroll {
+        background: white;
+        border: 1px solid #dce4e6;
+        border-radius: 13px;
+        padding: 16px;
+        min-width: 0;
+      }
+      section {
+        background: #113842;
+        color: #fff;
+        margin: 18px 0;
+        border: 0;
+        padding: 21px 23px;
+      }
+      section p,
+      section small {
+        color: #c2d8dd;
+      }
+      section b {
+        font-size: 20px;
+      }
+      progress {
+        display: block;
+        width: 100%;
+        margin: 14px 0;
+        height: 9px;
+        accent-color: #71dfbb;
+        border: none;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      progress::-webkit-progress-bar {
+        background: #365861;
+      }
+      progress::-webkit-progress-value {
+        background: #71dfbb;
+        border-radius: 10px;
+      }
+      #badge {
+        font-weight: 650;
+        color: #07604f;
+        background: #daf4e9;
+        padding: 5px 11px;
+        border-radius: 18px;
+      }
+      #badge.warn {
+        background: #ffead4;
+        color: #793700;
+      }
+      .grid,
+      .plots {
+        display: grid;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .plots {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .grid strong {
+        display: block;
+        font-size: 25px;
+        font-weight: 670;
+        letter-spacing: -0.8px;
+        line-height: 1.5;
+      }
+      .key {
+        font-size: 12px;
+        margin-top: 5px;
+        gap: 4px 14px;
+      }
+      .key i {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        margin-right: 5px;
+      }
+      nav {
+        margin: 18px 0 6px;
+        gap: 16px;
+      }
+      select {
+        padding: 6px;
+        border: 1px solid #cbd9de;
+        border-radius: 7px;
+        font: inherit;
+        color: inherit;
+        background: white;
+        margin-left: 4px;
+      }
+      svg {
+        width: 100%;
+        display: block;
+        overflow: visible;
+        touch-action: pan-y;
+      }
+      svg text {
+        fill: #607785;
+        font: 12px system-ui;
+      }
+      article output {
+        display: block;
+        min-height: 19px;
+        font-size: 12px;
+        color: #445d6b;
+      }
+      .scroll {
+        margin-top: 12px;
+        padding: 0;
+        overflow: auto;
+        max-height: 460px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      th,
+      td {
+        padding: 9px 13px;
+        text-align: right;
+        border-bottom: 1px solid #edf1f3;
+      }
+      th {
+        position: sticky;
+        top: 0;
+        color: #526a74;
+        background: #f8fafb;
+        font-weight: 550;
+      }
+      td:first-child,
+      th:first-child {
+        position: sticky;
+        left: 0;
+        background: #f8fafb;
+        font-weight: 650;
+      }
+      th:first-child {
+        z-index: 2;
+      }
+      tbody tr:hover {
+        background: #edf8f5;
+      }
+      details {
+        margin: 15px 0;
+      }
+      summary {
+        cursor: pointer;
+        color: #115c61;
+      }
+      footer {
+        margin: 22px 0;
+      }
+      @media (max-width: 780px) {
+        main {
+          padding: 16px 12px;
+        }
+        .grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .plots {
+          grid-template-columns: 1fr;
+        }
+        .grid,
+        .plots {
+          gap: 9px;
+        }
+        .grid > div,
+        article {
+          padding: 12px;
+        }
+        .grid strong {
+          font-size: 21px;
+        }
+        section {
+          padding: 15px;
+        }
+        h1 {
+          font-size: 26px;
+        }
+        nav {
+          gap: 8px;
+        }
+        section b {
+          font-size: 18px;
+        }
+        section .row {
+          gap: 3px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <div class="eyebrow">THREES &nbsp; / &nbsp; RTX 5090</div>
+          <h1>Swipe-Line V1</h1>
+        </div>
+        <div id="badge">Connecting…</div>
+      </header>
+      <p>268,251 parameters · Three passes · BF16 · 8,192 parallel games</p>
+      <section aria-live="polite">
+        <div class="row">
+          <b id="phase">Waiting for the trainer</b><span id="amount"></span>
+        </div>
+        <progress id="bar" max="1"></progress>
+        <div class="row">
+          <p id="pace"></p>
+          <p id="safety"></p>
+        </div>
+      </section>
+      <div id="summary" class="grid"></div>
+      <nav>
+        <label
+          >Horizontal axis
+          <select id="axis">
+            <option value="gen">Generation</option>
+            <option value="hours">GPU hours</option>
+          </select></label
+        ><label
+          >History
+          <select id="range">
+            <option value="0">All</option>
+            <option value="25">Last 25</option>
+            <option value="100">Last 100</option>
+          </select></label
+        ><label
+          >Trend
+          <select id="smooth">
+            <option value="1">Raw</option>
+            <option value="5">5 generations</option>
+            <option value="10">10 generations</option>
+          </select></label
+        >
+      </nav>
+      <div id="view"></div>
+      <footer>
+        Gen 0 learns from Transformer V1 Gen 49–68. Each generation adds 2,048
+        games to replay, sets aside 21 whole games and trains for 48,000
+        updates. The last original replay group rolls out at Gen 20. GPU hours
+        sum generation times on the dedicated 5090, including validation and
+        checkpointing. Charts refresh every 10 seconds.
+      </footer>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        colors = ["#008077", "#c85b32", "#6552b6", "#427bab"],
+        valid = Number.isFinite;
+      const num = (n, d = 0) =>
+        valid(n)
+          ? n.toLocaleString("en-US", {
+              minimumFractionDigits: d,
+              maximumFractionDigits: d,
+            })
+          : "—";
+      const pc = (n) => (valid(n) ? num(n * 100, 2) + "%" : "—"),
+        loss = (n) => num(n, 4),
+        percent = (n) => num(n, 1) + "%",
+        sec = (n) => (valid(n) ? num(n, 1) + " s" : "—");
+      const ratio = (obj, i) =>
+        obj?.games ? obj.reached[i] / obj.games : undefined;
+      const card = (label, main, sub) =>
+        "<div><small>" +
+        label +
+        "</small><strong>" +
+        main +
+        "</strong><small>" +
+        sub +
+        "</small></div>";
+      const table = (head, rows) =>
+        '<div class="scroll"><table><thead><tr>' +
+        head.map((x) => "<th>" + x + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows
+          .map(
+            (r) =>
+              "<tr>" + r.map((x) => "<td>" + x + "</td>").join("") + "</tr>",
+          )
+          .join("") +
+        "</tbody></table></div>";
+      let data,
+        renders = [],
+        hours,
+        smooth;
+      let reading, recentRate;
+      function plot(title, rows, series, fmt = num, mode = "generation") {
+        const id = "chart" + renders.length;
+        const samples = rows.map((r, i) => ({
+          x:
+            mode === "generation"
+              ? hours
+                ? r.hours
+                : r.generation
+              : mode === "update"
+                ? r.updates
+                : r.time,
+          y: series.map(([_, f]) => {
+            const values = rows
+              .slice(
+                mode === "generation" ? Math.max(0, i - smooth + 1) : i,
+                i + 1,
+              )
+              .map(f)
+              .filter(valid);
+            return values.length
+              ? values.reduce((a, b) => a + b, 0) / values.length
+              : undefined;
+          }),
+        }));
+        renders.push(() => {
+          const el = $(id),
+            svg = el.querySelector("svg"),
+            tip = el.querySelector("output"),
+            width = Math.max(el.clientWidth - 32, 260);
+          const values = samples.flatMap((r) => r.y).filter(valid);
+          if (!values.length) {
+            svg.style.display = "none";
+            tip.textContent = "Waiting for the first measurement";
+            return;
+          }
+          const lo = Math.min(...values),
+            hi = Math.max(...values),
+            pad = (hi - lo) * 0.1 || Math.max(Math.abs(lo) * 0.05, 0.001);
+          const min = Math.max(0, lo - pad),
+            max = hi + pad,
+            first = samples[0].x,
+            last = samples.at(-1).x,
+            L = 70,
+            R = width - 14,
+            B = 148;
+          const X = (x) =>
+              first === last
+                ? (L + R) / 2
+                : L + ((x - first) / (last - first)) * (R - L),
+            Y = (y) => B - ((y - min) / (max - min)) * (B - 14);
+          const label = (x) =>
+            mode === "update"
+              ? num(x / 1000) + "k"
+              : mode === "hardware"
+                ? new Date(x * 1000).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : hours
+                  ? num(x, 2) + " h"
+                  : "G" + x;
+          let out = "";
+          for (let i = 0; i <= 3; i++) {
+            const y = min + ((max - min) * i) / 3;
+            out +=
+              '<path stroke="#e1e8ea" d="M' +
+              L +
+              " " +
+              Y(y) +
+              "H" +
+              R +
+              '"/><text x="' +
+              (L - 7) +
+              '" y="' +
+              (Y(y) + 4) +
+              '" text-anchor="end">' +
+              fmt(y) +
+              "</text>";
+          }
+          const count = Math.min(width < 420 ? 3 : 5, samples.length);
+          for (let i = 0; i < count; i++) {
+            const x =
+              samples[
+                Math.round(((samples.length - 1) * i) / Math.max(1, count - 1))
+              ].x;
+            out +=
+              '<text x="' +
+              X(x) +
+              '" y="170" text-anchor="' +
+              (count > 1 && i === count - 1 ? "end" : "middle") +
+              '">' +
+              label(x) +
+              "</text>";
+          }
+          series.forEach(([_, f], j) => {
+            const pts = samples.filter((r) => valid(r.y[j]));
+            if (!pts.length) return;
+            out +=
+              '<path fill="none" stroke="' +
+              colors[j] +
+              '" stroke-width="2.2" stroke-linejoin="round" d="M' +
+              pts.map((r) => X(r.x) + "," + Y(r.y[j])).join("L") +
+              '"/>';
+            for (const p of pts.length < 35 ? pts : pts.slice(-1))
+              out +=
+                '<circle cx="' +
+                X(p.x) +
+                '" cy="' +
+                Y(p.y[j]) +
+                '" r="3" fill="' +
+                colors[j] +
+                '"/>';
+          });
+          svg.setAttribute("viewBox", "0 0 " + width + " 181");
+          svg.innerHTML =
+            out +
+            '<line stroke="#779395" stroke-dasharray="3 3" y1="8" y2="148" opacity=".65"/>';
+          function show(p) {
+            const line = svg.lastElementChild;
+            for (const key of ["x1", "x2"]) line.setAttribute(key, X(p.x));
+            tip.textContent = [
+              label(p.x),
+              ...series.map(
+                ([name], j) => name + " " + (valid(p.y[j]) ? fmt(p.y[j]) : "—"),
+              ),
+            ].join(" · ");
+          }
+          svg.onpointermove = svg.onpointerdown = (e) => {
+            const rect = svg.getBoundingClientRect(),
+              x = ((e.clientX - rect.left) * width) / rect.width;
+            show(
+              samples.reduce((a, b) =>
+                Math.abs(X(a.x) - x) < Math.abs(X(b.x) - x) ? a : b,
+              ),
+            );
+          };
+          svg.onpointerleave = () => show(samples.at(-1));
+          show(samples.at(-1));
+        });
+        return (
+          '<article id="' +
+          id +
+          '"><h3>' +
+          title +
+          '</h3><div class="key">' +
+          series
+            .map(
+              ([name], i) =>
+                '<span><i style="background:' +
+                colors[i] +
+                '"></i>' +
+                name +
+                "</span>",
+            )
+            .join("") +
+          '</div><svg aria-label="' +
+          title +
+          '"></svg><output></output></article>'
+        );
+      }
+      function render() {
+        if (!data) return;
+        const l = data.live || {},
+          b = data.backup || {},
+          hw = data.history || [],
+          h = hw.at(-1) || {},
+          all = data.generations || [],
+          last = all.at(-1),
+          v = last?.validation;
+        const age = Date.now() / 1000 - (data.received || 0),
+          stale = age > 35,
+          up = data.active && !stale;
+        $("badge").className = up ? "" : "warn";
+        $("badge").textContent = !data.received
+          ? "Connecting…"
+          : (stale ? "Cached" : up ? "Live" : "Offline") +
+            " · " +
+            new Date(data.received * 1000).toLocaleTimeString();
+        $("phase").textContent =
+          (l.generation != null ? "Gen " + l.generation + " · " : "") +
+          (l.phase || "Waiting for the trainer");
+        const fit = ["Training", "Initialization"].includes(l.phase),
+          playing = l.phase === "Self-play";
+        // The first block includes compilation and upload. Use successive
+        // trainer timestamps so a slow refresh cannot skew the estimate.
+        if (
+          reading?.generation !== l.generation ||
+          reading?.phase !== l.phase
+        ) {
+          recentRate = null;
+        } else if (l.seconds > reading.seconds) {
+          const delta = playing
+            ? l.decisions - reading.decisions
+            : l.done - reading.done;
+          recentRate = delta > 0 ? delta / (l.seconds - reading.seconds) : null;
+        }
+        reading = l;
+        $("amount").textContent = l.total
+          ? num(l.done) +
+            " / " +
+            num(l.total) +
+            (fit ? " updates" : " completed games") +
+            " · " +
+            num((l.done / l.total) * 100, 1) +
+            "%"
+          : "";
+        if (l.total) $("bar").value = l.done / l.total;
+        else $("bar").removeAttribute("value");
+        $("pace").textContent =
+          l.error ||
+          [
+            recentRate && (playing || fit)
+              ? num(recentRate) + (playing ? " moves/s" : " updates/s")
+              : "",
+            l.tick ? "Move " + num(l.tick) : "",
+            l.seconds ? sec(l.seconds) : "",
+            fit && recentRate
+              ? "~" + sec((l.total - l.done) / recentRate) + " left in fit"
+              : "",
+            l.phase === "Preparing replay"
+              ? "Packing positions and compiling the training step"
+              : "",
+            l.phase === "Starting self-play"
+              ? "Preparing 8,192 parallel games and compiling search"
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        $("safety").textContent =
+          b.full != null
+            ? "Verified Mac backup · Gen " + b.full
+            : "Mac backup pending";
+        const curve = l.curve || data.curve || [],
+          point = curve.at(-1);
+        $("summary").innerHTML =
+          card(
+            "Validation mean",
+            num(v?.mean_score),
+            v
+              ? "Gen " + last.generation + " · 0 simulations"
+              : "Awaiting Gen 0",
+          ) +
+          card(
+            "Self-play mean",
+            num(last?.self_play?.mean_score),
+            "256 simulations · exploration",
+          ) +
+          card("Training loss", loss(point?.loss), "Last 1,000 updates") +
+          card(
+            "GPU utilization",
+            valid(h.gpu) ? num(h.gpu) + "%" : "—",
+            num(h.disk, 2) + " GiB free on disk",
+          );
+        renders = [];
+        hours = $("axis").value === "hours";
+        smooth = +$("smooth").value;
+        let elapsed = 0;
+        for (const r of all) {
+          elapsed += r.cycle_seconds;
+          r.hours = elapsed / 3600;
+        }
+        const rows = all.slice(-Number($("range").value)),
+          online = rows.filter((r) => r.self_play);
+        let html = "";
+        function training() {
+          return (
+            "<h2>Optimizer · Gen " +
+            (l.curve ? l.generation : (last?.generation ?? 0)) +
+            '</h2><p>Training loss averages 1,000 updates. The fixed probe uses the same 8,192 held-out positions throughout the fit.</p><div class="plots">' +
+            plot(
+              "Loss by update",
+              curve,
+              [
+                ["Training", (r) => r.loss],
+                ["Fixed probe", (r) => r.fixed],
+              ],
+              loss,
+              "update",
+            ) +
+            plot(
+              "Learning rate × 10⁶",
+              curve,
+              [["Rate", (r) => r.lr * 1e6]],
+              (n) => num(n, 2),
+              "update",
+            ) +
+            "</div>"
+          );
+        }
+        if (!last) html += training();
+        function games(key, title, caption) {
+          const list = key === "validation" ? rows : online,
+            o = (r) => r[key],
+            a = o(list.at(-1) || {}),
+            w = data.recent?.["10000"];
+          let out = "<h2>" + title + "</h2><p>" + caption + "</p>";
+          if (!a) return out;
+          out +=
+            '<div class="grid">' +
+            card("Median", num(a.median_score), num(a.games) + " games") +
+            card("1,536+", pc(ratio(a, 0)), num(a.reached[0]) + " games") +
+            card("6,144+", pc(ratio(a, 2)), num(a.reached[2]) + " games") +
+            card("12,288 wins", num(a.wins), pc(ratio(a, 3)) + " of games") +
+            "</div>";
+          out +=
+            '<div class="plots">' +
+            plot("Game score", list, [
+              ["Mean", (r) => o(r).mean_score],
+              ["Median", (r) => o(r).median_score],
+            ]) +
+            plot(
+              "Tile reach rate",
+              list,
+              [
+                ["1,536+", (r) => ratio(o(r), 0)],
+                ["3,072+", (r) => ratio(o(r), 1)],
+                ["6,144+", (r) => ratio(o(r), 2)],
+              ],
+              pc,
+            ) +
+            plot(
+              "12,288 win rate",
+              list,
+              [["Wins", (r) => ratio(o(r), 3)]],
+              pc,
+            ) +
+            plot(
+              "Fewer than 200 moves",
+              list,
+              [["Early exits", (r) => o(r).early / o(r).games]],
+              pc,
+            ) +
+            "</div>";
+          if (key === "self_play" && w)
+            out +=
+              "<p>" +
+              num(w.wins) +
+              " wins in the latest " +
+              num(w.count) +
+              " self-play games · " +
+              pc(w.wins / w.count) +
+              "</p>";
+          return (
+            out +
+            table(
+              [
+                "Gen",
+                "Mean",
+                "Median",
+                "1,536+",
+                "3,072+",
+                "6,144+",
+                "Wins",
+                "Win %",
+                "<200 moves",
+                "Avg moves",
+                "Time",
+              ],
+              [...list].reverse().map((r) => {
+                const a = o(r);
+                return [
+                  r.generation,
+                  num(a.mean_score),
+                  num(a.median_score),
+                  ...[0, 1, 2].map((i) => pc(ratio(a, i))),
+                  num(a.wins),
+                  pc(ratio(a, 3)),
+                  pc(a.early / a.games),
+                  num(a.mean_moves),
+                  sec(a.seconds),
+                ];
+              }),
+            )
+          );
+        }
+        html += games(
+          "validation",
+          "Validation · 0 simulations",
+          "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
+        );
+        if (last && last.generation > 0) {
+          const span = last.hours - all[0].hours;
+          const change = v.mean_score - all[0].validation.mean_score;
+          html +=
+            "<p>Change from Gen 0 · " +
+            num(change) +
+            " points over " +
+            num(span, 2) +
+            " GPU hours · " +
+            num(change / span) +
+            " points per GPU hour.</p>";
+        }
+        html += games(
+          "self_play",
+          "Self-play · 256 simulations",
+          "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
+        );
+        if (last) {
+          html += training();
+          const losses = (k) => [
+            ["Fixed", (r) => r.diagnostics.fixed[k]],
+            ["Recent", (r) => r.diagnostics.rolling?.[k]],
+            ["Replay", (r) => r.diagnostics.train[k]],
+          ];
+          html +=
+            '<h2>Learning across generations</h2><p>Fixed games come from the original holdout. Recent games are held out from the rolling window. Components show unweighted losses.</p><div class="plots">' +
+            plot(
+              "Weighted loss",
+              rows,
+              [["Training", (r) => r.last_loss], ...losses("total")],
+              loss,
+            ) +
+            plot("Policy loss", rows, losses("policy"), loss) +
+            plot("Future gain loss", rows, losses("gain"), loss) +
+            plot("Final score loss", rows, losses("final"), loss) +
+            plot("Milestones and survival", rows, losses("aux"), loss) +
+            plot(
+              "Self-play share of replay",
+              rows,
+              [["Positions", (r) => r.online_fraction]],
+              pc,
+            ) +
+            "</div>";
+          html += table(
+            [
+              "Gen",
+              "Train loss",
+              "Fixed",
+              "Recent",
+              "LR × 10⁶",
+              "Clipped",
+              "Moves/s",
+              "Updates/s",
+              "Cycle",
+              "Replay",
+              "Model versions",
+            ],
+            [...rows]
+              .reverse()
+              .map((r) => [
+                r.generation,
+                loss(r.last_loss),
+                loss(r.diagnostics.fixed.total),
+                loss(r.diagnostics.rolling?.total),
+                num(r.learning_rate * 1e6, 2),
+                pc(r.clipped),
+                num(r.self_play?.decisions_per_second),
+                num(r.updates / r.training_seconds),
+                sec(r.cycle_seconds),
+                pc(r.online_fraction),
+                r.self_play
+                  ? r.self_play.first_version + "–" + r.self_play.last_version
+                  : "—",
+              ]),
+          );
+        }
+        html +=
+          '<h2>RTX 5090 · Host</h2><div class="grid">' +
+          card(
+            "GPU memory",
+            num(h.used / 1024, 1) + " GiB",
+            num(h.total / 1024, 1) + " GiB total",
+          ) +
+          card("Power", num(h.power) + " W", num(h.temp) + " °C") +
+          card(
+            "CPU cores",
+            num(h.cores, 2),
+            num(h.ram, 1) + " GiB RAM in use",
+          ) +
+          card(
+            "Free storage",
+            num(h.disk, 2) + " GiB",
+            "Verified backup before pruning",
+          ) +
+          '</div><div class="plots">' +
+          plot(
+            "GPU utilization",
+            hw,
+            [["GPU", (r) => r.gpu]],
+            percent,
+            "hardware",
+          ) +
+          plot(
+            "Free storage · GiB",
+            hw,
+            [["Disk", (r) => r.disk]],
+            (n) => num(n, 2),
+            "hardware",
+          ) +
+          "</div>";
+        const saved = [...document.querySelectorAll(".scroll")].map((el) => [
+          el.scrollTop,
+          el.scrollLeft,
+        ]);
+        $("view").innerHTML = html;
+        renders.forEach((f) => f());
+        document.querySelectorAll(".scroll").forEach((el, i) => {
+          if (saved[i]) [el.scrollTop, el.scrollLeft] = saved[i];
+        });
+      }
+      async function refresh() {
+        try {
+          const r = await fetch("/metrics", { cache: "no-store" });
+          if (!r.ok) throw Error("connection");
+          data = await r.json();
+          render();
+        } catch (e) {
+          $("badge").textContent = "Connection interrupted";
+          $("badge").className = "warn";
+          console.error(e);
+        }
+      }
+      for (const k of ["axis", "range", "smooth"]) $(k).onchange = render;
+      window.addEventListener("resize", render);
+      refresh();
+      setInterval(refresh, 10000);
+    </script>
+  </body>
+</html>

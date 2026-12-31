@@ -74,9 +74,22 @@ class LabDashboardTest(unittest.TestCase):
         self.assertTrue(allowed("192.168.1.22"))
         self.assertFalse(allowed("192.168.2.22"))
 
-    def get(self, path, host="localhost:8768"):
+    def test_swipe_feed_and_archive_are_independent(self):
+        (self.root / "swipe.html").write_text("Online")
+        (self.root / "lab.html").write_text("Archived")
+        self.assertEqual(gzip.decompress(self.get("/", swipe=True)[2]), b"Online")
+        self.assertEqual(gzip.decompress(self.get("/")[2]), b"Archived")
+        feed = dashboard.Feed(self.cache)
+        feed.publish({"sample": {"gpu": 99}, "generations": [{"generation": 0}]})
+        latest = json.loads(feed.encode())
+        self.assertEqual(latest["history"], [{"gpu": 99}])
+        self.assertEqual(latest["generations"], [{"generation": 0}])
+
+    def get(self, path, host="localhost:8768", swipe=False):
         # Exercise real request parsing and response serialization without a socket.
-        server = SimpleNamespace(server_port=8768, feed=dashboard.Feed(self.cache))
+        server = SimpleNamespace(
+            server_port=8768, feed=dashboard.Feed(self.cache), swipe=swipe
+        )
         request = Mock()
         request.getsockname.return_value = ("127.0.0.1", 8768)
         request.makefile.return_value = io.BytesIO(
