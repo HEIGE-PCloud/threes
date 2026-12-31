@@ -279,8 +279,9 @@ def checkpoint(root, g, out, state, stream, row, progress):
     live(root, g, "Saving checkpoint")
     trial.save(out / "state.npz", state)
     trial.save(out / "model.npz", state[3])
-    with streams.compressed(out / "stream.zst", True) as f:
-        stream.write(f)
+    if stream is not None:
+        with streams.compressed(out / "stream.zst", True) as f:
+            stream.write(f)
     row["checkpoint_seconds"] = time.monotonic() - start
     row["cycle_seconds"] = time.time() - row["started"]
     row["finished"] = time.time()
@@ -289,7 +290,7 @@ def checkpoint(root, g, out, state, stream, row, progress):
         progress.update(best=g, best_mean=score)
     progress.update(
         latest=g,
-        games=g * GAMES,
+        games=progress.get("games", 0) + row.get("self_play", {}).get("games", 0),
         steps=int(state[-1]),
         positions=progress.get("positions", 0)
         + row.get("self_play", {}).get("positions", 0),

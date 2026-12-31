@@ -72,7 +72,9 @@ def policy(weights, states, keys, simulations, gamma, explore, tree="baseline"):
     return result, jnp.ones_like(result.action, dtype=bool)
 
 
-def advance(stream, weights, simulations, gamma, explore, tree="baseline"):
+def advance(
+    stream, weights, simulations, gamma, explore, tree="baseline", *, refill=True
+):
     ids, states, next_id = stream
 
     # Each game has distinct streams for search and real draws. Both depend
@@ -89,6 +91,15 @@ def advance(stream, weights, simulations, gamma, explore, tree="baseline"):
     done = jax.vmap(game.terminal)(after.board)
     rows = jnp.concatenate([result.observation, result.policy], axis=1)
     event = Step(ids, rows, jax.vmap(game.score)(after.board), after.board.max(1), done)
+
+    if not refill:
+        # Idle lanes repeat their final legal move until compaction. The game
+        # key and move index stay fixed, and the collector keeps only the first
+        # terminal event. Never start a replacement deal in a frozen cohort.
+        def keep(old, new):
+            return jnp.where(done.reshape((-1,) + (1,) * (old.ndim - 1)), old, new)
+
+        return stream._replace(states=jax.tree.map(keep, states, after)), event
 
     def replace(_):
         offset = done.astype(jnp.uint32).cumsum()

@@ -48,12 +48,13 @@ def online_rate(age, initial_age=432000):
     return 1.6e-5 / jnp.sqrt(1 + jnp.maximum(0, age - initial_age) / 4800000.0)
 
 
-def weighted_loss(w, rows, score_weight, *, aux_count=8):
+def weighted_loss(w, rows, score_weight, *, aux_count=8, mask=None):
     """Change the training objective only. Keep standard evaluation targets."""
     policy, gain, final, aux = learn.loss_terms(w, rows, aux_count=aux_count)
-    return (
-        policy + score_weight * gain + 0.5 * score_weight * final + 0.25 * aux
-    ).mean()
+    losses = policy + score_weight * gain + 0.5 * score_weight * final + 0.25 * aux
+    if mask is None:
+        return losses.mean()
+    return jnp.where(mask, losses, 0.0).sum() / mask.sum()
 
 
 @partial(
@@ -77,12 +78,22 @@ def block(
     initial_age=432000,
     outcome=None,
     aux_count=8,
+    indices=None,
 ):
     if aux_count != 8 and score_weight is None:
         raise ValueError("auxiliary ablation requires a score model")
     perms = jnp.asarray(learn.permutations())
 
-    def objective(w, rows):
+    if indices is not None and (
+        indices.shape != (steps, batch)
+        or score_weight is None
+        or outcome is not None
+        or row_start is not None
+        or valid_rows is not None
+    ):
+        raise ValueError("invalid shuffled block")
+
+    def objective(w, rows, mask):
         net = attention.mixed(w) if bf16 else w
         if outcome is not None:
             if score_weight is not None:
@@ -90,21 +101,26 @@ def block(
             return learn.outcome_loss(net, rows, outcome)
         if score_weight is None:
             return learn.loss(net, rows)
-        return weighted_loss(net, rows, score_weight, aux_count=aux_count)
+        return weighted_loss(net, rows, score_weight, aux_count=aux_count, mask=mask)
 
-    def update(carry, _):
+    def update(carry, order):
         weights, m, v, ema, age = carry
         t = age + 1
         draw, aug = random.split(random.fold_in(key, t))
-        idx = random.randint(
-            draw, (batch,), 0, len(boards) if valid_rows is None else valid_rows
-        )
+        if order is None:
+            mask = None
+            idx = random.randint(
+                draw, (batch,), 0, len(boards) if valid_rows is None else valid_rows
+            )
+        else:
+            mask = order >= 0
+            idx = jnp.maximum(order, 0)
         if row_start is not None:
             # Select a contiguous replay window without repacking the GPU array.
             idx = idx + row_start
         rows = jnp.concatenate([boards[idx].astype(jnp.float32), other[idx]], axis=1)
         rows = rows[:, perms[random.randint(aug, (), 0, 8)]]
-        cost, grad = jax.value_and_grad(objective)(weights, rows)
+        cost, grad = jax.value_and_grad(objective)(weights, rows, mask)
         norm = jnp.sqrt(sum((g * g).sum() for g in jax.tree.leaves(grad)))
         grad = jax.tree.map(lambda g: g / jnp.maximum(norm, 1.0), grad)
         m = jax.tree.map(lambda a, g: 0.9 * a + 0.1 * g, m, grad)
@@ -121,7 +137,21 @@ def block(
         ema = jax.tree.map(lambda a, w: a + alpha * (w - a), ema, weights)
         return (weights, m, v, ema, t), jnp.stack([cost, norm, lr])
 
-    return lax.scan(update, state, None, length=steps)
+    if indices is None:
+        return lax.scan(update, state, None, length=steps)
+
+    # A final partially filled block must not advance Adam, EMA or the LR clock
+    # for empty minibatches. Entirely padded rows always start with -1.
+    def ordered(carry, order):
+        return lax.cond(
+            order[0] >= 0,
+            update,
+            lambda s, _: (s, jnp.zeros(3, dtype=jnp.float32)),
+            carry,
+            order,
+        )
+
+    return lax.scan(ordered, state, indices)
 
 
 def data(source, last):
