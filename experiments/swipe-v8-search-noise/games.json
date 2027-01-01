@@ -1,0 +1,610 @@
+{
+  "games": {
+    "256": {
+      "games": 2048,
+      "mean_score": 616033.3447265625,
+      "median_score": 617313.0,
+      "max_score": 1623264,
+      "mean_moves": 1584.466796875,
+      "positions": 3244988,
+      "reached": [
+        1869,
+        1699,
+        1195,
+        300
+      ],
+      "wins": 300,
+      "early": 33,
+      "percentiles": [
+        69209.4,
+        250398.75,
+        790476.0,
+        1595075.4
+      ],
+      "histogram": [
+        77,
+        53,
+        49,
+        167,
+        26,
+        481,
+        840,
+        355
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        6,
+        10,
+        32,
+        58,
+        69,
+        170,
+        504,
+        895,
+        300
+      ],
+      "settings": {
+        "generation": 12,
+        "sha256": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+        "seed": 812800000,
+        "games": 2048,
+        "simulations": 256,
+        "exploration_noise": false,
+        "sample_moves": false,
+        "actor": {
+          "passes": 6,
+          "value": "discounted_gain",
+          "discount": 0.995,
+          "scale": "board_score_plus_floor",
+          "floor": 25000,
+          "exploration": 0.14,
+          "batch": 2048,
+          "search": {
+            "simulations": 256
+          }
+        },
+        "revision": "04eb6eb5ff05700b127c67f50a4b26f19e54256c",
+        "jax": "0.6.2",
+        "device": "NVIDIA GeForce RTX 5090",
+        "precision": "bf16",
+        "parameters": 1025570,
+        "architecture": "swipe-line-v8",
+        "discount": 0.995
+      },
+      "seconds": 708.7555191162974,
+      "csv_sha256": "6150c6ddd9559960767ea1c0d04e42889e700702b0bbf07cb7220a1695e5ddfd"
+    },
+    "512": {
+      "games": 2048,
+      "mean_score": 731129.982421875,
+      "median_score": 726490.5,
+      "max_score": 1622160,
+      "mean_moves": 1699.203125,
+      "positions": 3479968,
+      "reached": [
+        1929,
+        1805,
+        1408,
+        427
+      ],
+      "wins": 427,
+      "early": 25,
+      "percentiles": [
+        88687.2,
+        265728.0,
+        798620.25,
+        1595423.4
+      ],
+      "histogram": [
+        52,
+        32,
+        35,
+        124,
+        15,
+        382,
+        920,
+        488
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        9,
+        24,
+        34,
+        49,
+        124,
+        397,
+        981,
+        427
+      ],
+      "settings": {
+        "generation": 12,
+        "sha256": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+        "seed": 812800000,
+        "games": 2048,
+        "simulations": 512,
+        "exploration_noise": false,
+        "sample_moves": false,
+        "actor": {
+          "passes": 6,
+          "value": "discounted_gain",
+          "discount": 0.995,
+          "scale": "board_score_plus_floor",
+          "floor": 25000,
+          "exploration": 0.14,
+          "batch": 2048,
+          "search": {
+            "simulations": 512
+          }
+        },
+        "revision": "13d2d7dc91152a32723fd5e58bc4edaa0decb499",
+        "jax": "0.6.2",
+        "device": "NVIDIA GeForce RTX 5090",
+        "precision": "bf16",
+        "parameters": 1025570,
+        "architecture": "swipe-line-v8",
+        "discount": 0.995
+      },
+      "seconds": 1376.5190154765733,
+      "csv_sha256": "32f58fc79b26cb38a0e746d7a6eed00f361aa734a2c5ca7834fcd3e080fb1276"
+    },
+    "1024": {
+      "games": 2048,
+      "mean_score": 803499.0,
+      "median_score": 740844.0,
+      "max_score": 1623804,
+      "mean_moves": 1758.39697265625,
+      "positions": 3601197,
+      "reached": [
+        1953,
+        1843,
+        1497,
+        529
+      ],
+      "wins": 529,
+      "early": 13,
+      "percentiles": [
+        156996.6000000016,
+        267727.5,
+        1594371.75,
+        1596596.7
+      ],
+      "histogram": [
+        38,
+        28,
+        29,
+        110,
+        14,
+        332,
+        912,
+        585
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        1,
+        5,
+        15,
+        28,
+        44,
+        110,
+        346,
+        968,
+        529
+      ],
+      "settings": {
+        "generation": 12,
+        "sha256": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+        "seed": 812800000,
+        "games": 2048,
+        "simulations": 1024,
+        "exploration_noise": false,
+        "sample_moves": false,
+        "actor": {
+          "passes": 6,
+          "value": "discounted_gain",
+          "discount": 0.995,
+          "scale": "board_score_plus_floor",
+          "floor": 25000,
+          "exploration": 0.14,
+          "batch": 2048,
+          "search": {
+            "simulations": 1024
+          }
+        },
+        "revision": "13d2d7dc91152a32723fd5e58bc4edaa0decb499",
+        "jax": "0.6.2",
+        "device": "NVIDIA GeForce RTX 5090",
+        "precision": "bf16",
+        "parameters": 1025570,
+        "architecture": "swipe-line-v8",
+        "discount": 0.995
+      },
+      "seconds": 2750.6967054689303,
+      "csv_sha256": "3b3220bfc2ab96c6902cc38fe0c2788dcce6edbc372e7831d008b551a7edf1e0"
+    }
+  },
+  "paired": {
+    "512_minus_256": {
+      "score": [
+        115096.6376953125,
+        85870.08844111185,
+        144323.18694951315
+      ],
+      "early_percent": [
+        -0.390625,
+        -1.0107727767059116,
+        0.2295227767059116
+      ],
+      "6144_percent": [
+        10.400390625,
+        7.598289163098359,
+        13.202492086901641
+      ],
+      "win_percent": [
+        6.201171875,
+        3.909477676177726,
+        8.492866073822274
+      ]
+    },
+    "1024_minus_256": {
+      "score": [
+        187465.6552734375,
+        157272.698450878,
+        217658.612095997
+      ],
+      "early_percent": [
+        -0.9765625,
+        -1.5805101325928885,
+        -0.37261486740711136
+      ],
+      "6144_percent": [
+        14.74609375,
+        11.952803712099126,
+        17.539383787900874
+      ],
+      "win_percent": [
+        11.181640625,
+        8.776267723732952,
+        13.587013526267048
+      ]
+    },
+    "1024_minus_512": {
+      "score": [
+        72369.017578125,
+        40509.76331583879,
+        104228.27184041121
+      ],
+      "early_percent": [
+        -0.5859375,
+        -1.0918381205417043,
+        -0.08003687945829563
+      ],
+      "6144_percent": [
+        4.345703125,
+        1.5464070483303503,
+        7.14499920166965
+      ],
+      "win_percent": [
+        4.98046875,
+        2.42093492361189,
+        7.54000257638811
+      ]
+    },
+    "256_minus_256_scaled": {
+      "score": [
+        -106712.25732421875,
+        -135480.28263029203,
+        -77944.23201814546
+      ],
+      "early_percent": [
+        1.611328125,
+        1.0658696513125343,
+        2.1567865986874657
+      ],
+      "6144_percent": [
+        -13.4765625,
+        -16.39080900767516,
+        -10.56231599232484
+      ],
+      "win_percent": [
+        -2.587890625,
+        -4.7825725782409485,
+        -0.3932086717590515
+      ]
+    },
+    "512_minus_256_scaled": {
+      "score": [
+        8384.38037109375,
+        -20819.78341189939,
+        37588.54415408689
+      ],
+      "early_percent": [
+        1.220703125,
+        0.7450009430531188,
+        1.6964053069468812
+      ],
+      "6144_percent": [
+        -3.076171875,
+        -5.86879787247004,
+        -0.28354587752995997
+      ],
+      "win_percent": [
+        3.61328125,
+        1.2737010040797716,
+        5.952861495920228
+      ]
+    },
+    "1024_minus_256_scaled": {
+      "score": [
+        80753.39794921875,
+        51237.52666742414,
+        110269.26923101336
+      ],
+      "early_percent": [
+        0.634765625,
+        0.29071600646755247,
+        0.9788152435324475
+      ],
+      "6144_percent": [
+        1.26953125,
+        -1.3999681332581932,
+        3.9390306332581932
+      ],
+      "win_percent": [
+        8.59375,
+        6.140320739303143,
+        11.047179260696858
+      ]
+    },
+    "256_minus_256_halving": {
+      "score": [
+        -136264.599609375,
+        -165369.5694172316,
+        -107159.6298015184
+      ],
+      "early_percent": [
+        1.513671875,
+        0.9511553914755765,
+        2.0761883585244236
+      ],
+      "6144_percent": [
+        -14.94140625,
+        -17.81045461257544,
+        -12.072357887424559
+      ],
+      "win_percent": [
+        -5.029296875,
+        -7.2820646370822395,
+        -2.77652911291776
+      ]
+    },
+    "512_minus_256_halving": {
+      "score": [
+        -21167.9619140625,
+        -51031.79668521647,
+        8695.872857091465
+      ],
+      "early_percent": [
+        1.123046875,
+        0.6280223978640634,
+        1.6180713521359364
+      ],
+      "6144_percent": [
+        -4.541015625,
+        -7.296836471670911,
+        -1.7851947783290893
+      ],
+      "win_percent": [
+        1.171875,
+        -1.2493029710667858,
+        3.593052971066786
+      ]
+    },
+    "1024_minus_256_halving": {
+      "score": [
+        51201.0556640625,
+        21560.115509256186,
+        80841.99581886882
+      ],
+      "early_percent": [
+        0.537109375,
+        0.16709311039775704,
+        0.9071256396022429
+      ],
+      "6144_percent": [
+        -0.1953125,
+        -2.8481495536308254,
+        2.4575245536308254
+      ],
+      "win_percent": [
+        6.15234375,
+        3.641008644113907,
+        8.663678855886094
+      ]
+    }
+  },
+  "other_256": {
+    "scaled": {
+      "games": 2048,
+      "mean_score": 722745.6020507812,
+      "median_score": 720547.5,
+      "max_score": 1617432,
+      "mean_moves": 1731.6845703125,
+      "positions": 3546490,
+      "reached": [
+        2024,
+        1910,
+        1471,
+        353
+      ],
+      "wins": 353,
+      "early": 0,
+      "percentiles": [
+        212943.9,
+        267388.5,
+        797061.75,
+        1595163.0
+      ],
+      "histogram": [
+        2,
+        6,
+        16,
+        113,
+        22,
+        418,
+        1037,
+        434
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        3,
+        20,
+        114,
+        439,
+        1118,
+        353
+      ],
+      "settings": {
+        "generation": 12,
+        "sha256": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+        "seed": 812800000,
+        "games": 2048,
+        "simulations": 256,
+        "exploration_noise": false,
+        "sample_moves": false,
+        "actor": {
+          "passes": 6,
+          "value": "discounted_gain",
+          "discount": 0.995,
+          "scale": "board_score_plus_floor",
+          "floor": 25000,
+          "exploration": 0.14,
+          "batch": 2048,
+          "search": {
+            "simulations": 256
+          }
+        },
+        "revision": "77402396656952500590ffa9deb1d87a5d8f1d62",
+        "jax": "0.6.2",
+        "device": "NVIDIA GeForce RTX 5090",
+        "precision": "bf16",
+        "parameters": 1025570,
+        "architecture": "swipe-line-v8",
+        "discount": 0.995,
+        "root_method": "scaled",
+        "policy": "visits"
+      },
+      "seconds": 703.0018050821964,
+      "csv_sha256": "17be26fab06f01d389a759f705e1d9b492e3176a6589bd817f5faf0336b5b3a8"
+    },
+    "halving": {
+      "games": 2048,
+      "mean_score": 752297.9443359375,
+      "median_score": 731550.0,
+      "max_score": 1620675,
+      "mean_moves": 1750.11962890625,
+      "positions": 3584245,
+      "reached": [
+        2020,
+        1931,
+        1501,
+        403
+      ],
+      "wins": 403,
+      "early": 2,
+      "percentiles": [
+        239528.7,
+        268172.25,
+        797238.75,
+        1595249.1
+      ],
+      "histogram": [
+        6,
+        8,
+        14,
+        89,
+        19,
+        411,
+        1045,
+        456
+      ],
+      "tiles": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        6,
+        20,
+        89,
+        430,
+        1098,
+        403
+      ],
+      "settings": {
+        "generation": 12,
+        "sha256": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+        "seed": 812800000,
+        "games": 2048,
+        "simulations": 256,
+        "exploration_noise": false,
+        "sample_moves": false,
+        "actor": {
+          "passes": 6,
+          "value": "discounted_gain",
+          "discount": 0.995,
+          "scale": "board_score_plus_floor",
+          "floor": 25000,
+          "exploration": 0.14,
+          "batch": 2048,
+          "search": {
+            "simulations": 256
+          }
+        },
+        "revision": "77402396656952500590ffa9deb1d87a5d8f1d62",
+        "jax": "0.6.2",
+        "device": "NVIDIA GeForce RTX 5090",
+        "precision": "bf16",
+        "parameters": 1025570,
+        "architecture": "swipe-line-v8",
+        "discount": 0.995,
+        "root_method": "halving",
+        "policy": "finalist_softmax"
+      },
+      "seconds": 696.4748857626691,
+      "csv_sha256": "6c7146315d618b544a2666747adaa320828b8f58aba8769c61d961ea5b9c8893"
+    }
+  }
+}

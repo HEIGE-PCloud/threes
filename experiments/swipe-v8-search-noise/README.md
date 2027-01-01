@@ -1,5 +1,14 @@
 # Search randomness and simulation budgets in Threes
 
+**1,024 simulations won 529 of 2,048 games (25.83%).** On the same deals,
+256 simulations won 300 (14.65%). The mean score gain was 30.43% at
+3.88 times the elapsed cost. Independent searches still disagreed on about
+2.8% of moves at all three budgets. More search changed which moves the
+agent preferred, with little change in repeatability.
+
+Jump to [full-game results](#complete-games-on-identical-deals) or
+[the noise estimates](#how-much-imitation-error-comes-from-search-randomness).
+
 The frozen Swipe-Line V8 Gen 12 model searches using conventional PUCT
 with no exploration noise or move sampling. We tested how often independent
 searches disagree, how much randomness contributes to policy imitation
@@ -82,6 +91,7 @@ includes compilation and completing the longest games on the RTX 5090.
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 256 | 616,033 | 617,313 | 33 | 58.35% | 300 | 14.65% | 11.8 |
 | 512 | 731,130 | 726,490.5 | 25 | 68.75% | 427 | 20.85% | 22.9 |
+| 1,024 | 803,499 | 740,844 | 13 | 73.10% | 529 | 25.83% | 45.8 |
 
 Moving from 256 to 512 gained 115,097 points per game (+18.68%, paired
 95% interval +85,870 to +144,323 points). The win-rate gain was 6.20
@@ -89,8 +99,35 @@ percentage points (95% interval +3.91 to +8.49). Both budgets won 73 of
 the same deals. There were 354 wins unique to 512 and 227 unique to 256.
 A stronger average player can still lose games a weaker player wins.
 
+Moving from 512 to 1,024 gained a further 72,369 points (+9.90%, paired
+95% interval +40,510 to +104,228 points). The win-rate gain was 4.98
+percentage points (+2.42 to +7.54). The overall increase from 256 to 1,024
+was 11.18 percentage points (+8.78 to +13.59). These are unadjusted
+intervals across deals for this checkpoint.
+
+| Standard PUCT | Reached 1,536 | Reached 3,072 | Reached 6,144 | Wins among games reaching 6,144 |
+| ---: | ---: | ---: | ---: | ---: |
+| 256 | 1,869 | 1,699 | 1,195 | 25.10% |
+| 512 | 1,929 | 1,805 | 1,408 | 30.33% |
+| 1,024 | 1,953 | 1,843 | 1,497 | 35.34% |
+
+More games reached 6,144 and a higher share of those went on to win. The
+sets of games and board arrangements at 6,144 differ across players, so
+these percentages cannot isolate the causal effect of searching more only
+in the late game.
+
 The [earlier 256-simulation sequential-halving player](../swipe-v8-g12/README.md)
 averaged 752,298 with 403 wins in 11.6 minutes. The mean score difference
 for conventional 512 relative to halving was −21,168 (−51,032 to +8,696).
 The win-rate difference was +1.17 percentage points (−1.25 to +3.59).
 Neither metric clearly separated these players on this panel.
+
+Compared with 256-simulation halving, 1,024 conventional simulations reached
+6,144 in four fewer games but won 126 more. The 1,024 player scored 51,201
+points more per game (+21,560 to +80,842) and won 6.15 percentage points
+more often (+3.64 to +8.66). The test leaves open whether training on those
+more expensive labels would produce a better student per GPU-hour.
+
+[Full game summaries and paired intervals](games.json) include both the
+root-scaled and sequential-halving controls. All checksums and game IDs were
+verified before computing the comparisons.
