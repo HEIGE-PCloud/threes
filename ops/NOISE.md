@@ -107,3 +107,11 @@ python -m scripts.jax_zero.line_noise_report results > noise.json
 python -m scripts.jax_zero.line_noise_report results --methods \
     --control ../swipe-search-g12/results/v8-g12-s256 > games.json
 ```
+
+For the repeatable fraction of a change between budgets, take the difference
+between the two visit vectors from each nested tree. The average dot product
+between differences from distinct repeats estimates the squared length of
+the true mean change. Divide by the mean squared length of individual
+changes. Equivalently, subtract the sample variance of the differences from
+their mean square before dividing. This preserves the dependence between a
+search and its own prefix.

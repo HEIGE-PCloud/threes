@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "revision": "13d2d7dc91152a32723fd5e58bc4edaa0decb499",
+    "teacher": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+    "held_sha256": "1e1b9015c7cf0c52b52b34e3fe9f50331c8b86229d8873346467ab14041eff15",
+    "control_sha256": "6150c6ddd9559960767ea1c0d04e42889e700702b0bbf07cb7220a1695e5ddfd",
+    "budgets": [
+      256,
+      512,
+      1024
+    ],
+    "repeats": 8,
+    "seed": 913201000,
+    "positions": 131072,
+    "batch": 8192,
+    "jax": "0.6.2",
+    "device": "NVIDIA GeForce RTX 5090",
+    "exploration": false,
+    "sampling": false,
+    "discount": 0.995
+  },
+  "parts": {
+    "0": "43a4af9d25428e644303e58c18411c956a14107a715286c6024921a4f01b2969",
+    "1": "e243a2345806201bbcf2727786e1801bbb27fa3f3de61b07a77affc8ec8c0d43",
+    "2": "6c616966d8a8c55c16be1df81448dee9b197142272e9e551823a38e4694e55c7",
+    "3": "f08b2ea1b3d300153ed7fc5401f96a3efc174ba0e03d8e7c8d4cd01935c40983",
+    "4": "06e22b9f1a77f0692f1d5d0d3e8e0b137347bd225a58c94bc6d0dbfe830a58eb",
+    "5": "b227d35b7e6c94ddbd10714ad94b6fbb4bc2d6438358c3b56eb85ad991443bc4",
+    "6": "1cfcbc1716b7681db51e5b6138954e7878125bf6d40666e63b08792d31691562",
+    "7": "180e76cb041a65e3a0cd739cafce36c3c0919938cb486279cf3cde5cde68d458"
+  },
+  "panel": "6d0477248c0d1722c2356f1b5a5ad14ca47a618e064817e2d48130a319d5d9c8"
+}

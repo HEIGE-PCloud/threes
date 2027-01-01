@@ -44,6 +44,15 @@ class NoiseTest(unittest.TestCase):
         self.assertAlmostEqual(a[2] - 2, 1.96 / np.sqrt(3))
         np.testing.assert_allclose(report.interval(x.repeat(5), ids.repeat(5)), a)
 
+    def test_shift_uses_off_diagonal_products(self):
+        rng = np.random.default_rng(91)
+        p, q = rng.dirichlet(np.ones(4), size=(2, 8, 10))
+        signal, total = report.shift(p, q)
+        changes = q - p
+        products = np.einsum("ijk,ljk->ilj", changes, changes)
+        np.testing.assert_allclose(signal, products[~np.eye(8, dtype=bool)].mean(0))
+        np.testing.assert_allclose(total, products[np.eye(8, dtype=bool)].mean(0))
+
     def test_nested_matches_standalone(self):
         net = tiny()
         stream = rollout.start(np.uint32(120010000), 6)

@@ -116,6 +116,16 @@ def repeat_switch(a, b):
     return out
 
 
+def shift(p, q):
+    """Estimate the repeatable part of a squared change across nested budgets."""
+    delta = q - p
+    observed = (delta**2).sum(-1).mean(0)
+    # Equivalent to averaging the dot product over *distinct* repeats.
+    # This includes the dependence between each tree and its own prefix.
+    signal = observed - delta.var(0, ddof=1).sum(-1)
+    return signal, observed
+
+
 def panel(folder, partial):
     manifest = read(folder / "manifest.json")
     cfg = manifest["settings"]
@@ -186,10 +196,12 @@ def summarize(folder, partial=False):
             "budgets": {},
             "changes": {},
         }
+    disagreements = []
     for i, n in enumerate(BUDGETS):
         values, ratios = terms(
             counts[:, :, i, :].astype(float) / n, moves[:, :, i], policies
         )
+        disagreements.append(values["different_move_percent"])
         for stage, m in masks.items():
             out = {k: interval(x[m], ids[m]) for k, x in values.items()}
             out.update(
@@ -198,7 +210,12 @@ def summarize(folder, partial=False):
             result["stages"][stage]["budgets"][str(n)] = out
     for i, j in itertools.combinations(range(len(BUDGETS)), 2):
         values = compare(moves[:, :, i], moves[:, :, j])
+        values["change_in_disagreement_pp"] = disagreements[j] - disagreements[i]
         repeats = repeat_switch(moves[:, :, i], moves[:, :, j])
+        signal, observed = shift(
+            counts[:, :, i] / BUDGETS[i], counts[:, :, j] / BUDGETS[j]
+        )
+        repeats["repeatable_squared_shift_percent"] = (100 * signal, observed)
         for stage, m in masks.items():
             key = f"{BUDGETS[i]}_to_{BUDGETS[j]}"
             out = {k: interval(x[m], ids[m]) for k, x in values.items()}
