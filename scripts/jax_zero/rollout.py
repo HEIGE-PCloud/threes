@@ -73,7 +73,15 @@ def policy(weights, states, keys, simulations, gamma, explore, tree="baseline"):
 
 
 def advance(
-    stream, weights, simulations, gamma, explore, tree="baseline", *, refill=True
+    stream,
+    weights,
+    simulations,
+    gamma,
+    explore,
+    tree="baseline",
+    *,
+    refill=True,
+    frozen_search=None,
 ):
     ids, states, next_id = stream
 
@@ -85,7 +93,14 @@ def advance(
     pair = jax.vmap(keys)(ids, states.moves)
     # The mixed-budget experiment retains every policy label, including fast
     # searches. The mask is only needed by diagnostics and drops out of the JIT.
-    result, _ = policy(weights, states, pair[:, 0], simulations, gamma, explore, tree)
+    if frozen_search is None:
+        result, _ = policy(
+            weights, states, pair[:, 0], simulations, gamma, explore, tree
+        )
+    else:
+        if explore or refill or tree != "baseline":
+            raise ValueError("experimental search requires frozen evaluation")
+        result = frozen_search(weights, states, pair[:, 0], simulations)
     draws = jax.vmap(lambda k: random.uniform(k, (5,)))(pair[:, 1])
     after, _ = jax.vmap(game.transition)(states, result.action, draws)
     done = jax.vmap(game.terminal)(after.board)

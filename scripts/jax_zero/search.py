@@ -142,7 +142,7 @@ def select(node, visits, total, root, *, probability=False, exploration=PUCT):
     )
 
 
-def descend(tree, root, key, *, probability=False, exploration=PUCT):
+def descend(tree, root, key, root_choice=None, *, probability=False, exploration=PUCT):
     """Vmap masks lanes as soon as they hit an unseen outcome or terminate."""
 
     def step(carry):
@@ -156,10 +156,15 @@ def descend(tree, root, key, *, probability=False, exploration=PUCT):
             probability=probability,
             exploration=exploration,
         )
+        rng, sub = random.split(rng)
+        draw = random.uniform(sub, (5,))
+        if root_choice is not None:
+            move, planned, use_draw = root_choice
+            action = jnp.where(idx == 0, move, action)
+            draw = jnp.where((idx == 0) & use_draw, planned, draw)
         forced = node.win >= 0
         action = jnp.where(forced, node.win, action)
-        rng, sub = random.split(rng)
-        nxt, outcome = game.transition(state, action, random.uniform(sub, (5,)))
+        nxt, outcome = game.transition(state, action, draw)
         tag = (idx * 4 + action) * OUTCOMES + outcome
         match = tree.tag == tag
         done = forced | game.terminal(nxt.board)
@@ -227,7 +232,7 @@ def initialize(root, keys, simulations, explore):
     return root, initial
 
 
-def grow(weights, states, keys, tree, start, stop, gamma):
+def grow(weights, states, keys, tree, start, stop, gamma, *, root_plan=None):
     """Continue after start completed simulations until stop are complete."""
     probability = isinstance(weights, OutcomeModel)
     exploration = weights.exploration if probability else PUCT
@@ -244,7 +249,13 @@ def grow(weights, states, keys, tree, start, stop, gamma):
 
     def simulate(i, tree):
         sub = jax.vmap(random.fold_in, in_axes=(0, None))(keys, i)
-        leaf, tag, gain, done = walk(tree, states, sub)
+        if root_plan is None:
+            leaf, tag, gain, done = walk(tree, states, sub)
+        else:
+            if not network.discounted_gain(weights):
+                raise ValueError("root experiments require discounted gain")
+            choice, weight = root_plan(tree.visits[:, 0], tree.total[:, 0])
+            leaf, tag, gain, done = walk(tree, states, sub, choice)
         _, node = evaluate(weights, leaf)
         # Terminal transitions get a backup but no searchable child.
         tree = tree._replace(
@@ -258,7 +269,14 @@ def grow(weights, states, keys, tree, start, stop, gamma):
         if probability:
             terminal = outcome_value(leaf.board, weights.utility)
             return backup(tree, tag, gain, jnp.where(done, terminal, node.value), 1.0)
-        return backup(tree, tag, gain, jnp.where(done, 0.0, node.value), gamma)
+        value = jnp.where(done, 0.0, node.value)
+        if root_plan is not None and weight is not None:
+            # Only the first evaluation of each distinct root outcome is
+            # stratified. Its incoming edge is necessarily at the root.
+            # Scale this contribution alone, never the stored edge reward.
+            gain = gain * weight
+            value = value * weight
+        return backup(tree, tag, gain, value, gamma)
 
     return lax.fori_loop(start + 1, stop + 1, simulate, tree)
 

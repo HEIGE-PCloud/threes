@@ -18,6 +18,7 @@ from . import (
     line_online,
     line_sync,
     rollout,
+    root_trial,
     v1,
     v1_eval,
 )
@@ -26,10 +27,14 @@ CHUNK = 8
 RANKS = (12, 13, 14, 15)
 
 
-@partial(jax.jit, static_argnames=("simulations",))
-def play(stream, model, simulations):
+@partial(jax.jit, static_argnames=("simulations", "method"))
+def play(stream, model, simulations, method="baseline"):
+    planner = None if method == "baseline" else partial(root_trial.run, method=method)
+
     def step(s, _):
-        return rollout.advance(s, model, simulations, 0.995, False, refill=False)
+        return rollout.advance(
+            s, model, simulations, 0.995, False, refill=False, frozen_search=planner
+        )
 
     return jax.lax.scan(step, stream, None, length=CHUNK)
 
@@ -118,7 +123,7 @@ def load_actor(root, gen, config):
     return line_corrections.checkpoint(root, gen)
 
 
-def run(root, gen, out, seed, count, sims, revision):
+def run(root, gen, out, seed, count, sims, revision, method="baseline"):
     if jax.default_backend() != "gpu":
         raise RuntimeError("expected a GPU")
     if count < 1 or sims < 0 or seed < 0 or seed + count + 31 >= 2**32:
@@ -146,6 +151,9 @@ def run(root, gen, out, seed, count, sims, revision):
         settings.update(
             architecture=config["architecture"], discount=config["discount"]
         )
+    if method != "baseline":
+        settings["root_method"] = method
+        settings["policy"] = "visits" if method == "scaled" else "finalist_softmax"
     dest = out / "settings.json"
     if dest.exists() and v1.read(dest) != settings:
         raise ValueError("different benchmark settings")
@@ -185,7 +193,7 @@ def run(root, gen, out, seed, count, sims, revision):
         if dest.exists():
             stream, events = load_chunk(dest, lanes)
         else:
-            next_stream, events = jax.device_get(play(stream, net, sims))
+            next_stream, events = jax.device_get(play(stream, net, sims, method))
             save_chunk(dest, next_stream, lanes, events)
             stream = jax.device_put(next_stream)
         consume(games, first, lanes, events, tick)
@@ -222,8 +230,20 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=791400000)
     p.add_argument("--games", type=int, default=1000)
     p.add_argument("--simulations", type=int, default=1024)
+    p.add_argument(
+        "--method", choices=("baseline", *root_trial.METHODS), default="baseline"
+    )
     a = p.parse_args()
     a.output.mkdir(exist_ok=True, parents=True)
     with (a.output / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(a.root, a.generation, a.output, a.seed, a.games, a.simulations, a.revision)
+        run(
+            a.root,
+            a.generation,
+            a.output,
+            a.seed,
+            a.games,
+            a.simulations,
+            a.revision,
+            a.method,
+        )
