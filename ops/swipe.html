@@ -584,12 +584,13 @@
       }
       function render() {
         if (!data) return;
-        const v8 = data.settings?.architecture === "swipe-line-v8";
+        const v9 = data.settings?.architecture === "swipe-line-v9";
+        const gainModel = v9 || data.settings?.architecture === "swipe-line-v8";
         const v7 = data.settings?.architecture === "swipe-line-v7";
-        const scoreModel = v8 || v7 || data.settings?.architecture === "swipe-line-v6";
-        const target = v8 ? "Discounted gain" : "Final score";
-        const fixedMSE = v8 ? "Fixed gain MSE" : "Fixed score MSE";
-        const errorKey = v8 ? "gain_mae" : "final_mae";
+        const scoreModel = gainModel || v7 || data.settings?.architecture === "swipe-line-v6";
+        const target = gainModel ? "Discounted gain" : "Final score";
+        const fixedMSE = gainModel ? "Fixed gain MSE" : "Fixed score MSE";
+        const errorKey = gainModel ? "gain_mae" : "final_mae";
         const v5 = data.settings?.architecture === "swipe-line-v5";
         const v4 = data.settings?.architecture === "swipe-line-v4";
         const v2 = data.settings?.architecture === "swipe-line-v2";
@@ -601,15 +602,17 @@
             "1,003,963 parameters · Six passes · BF16 · 4,096 games · Two epochs · No replay";
           $("notes").textContent =
             "Gen 0 starts from the original 384k checkpoint. Each model finishes all 4,096 games before the next model trains. Each fresh position is used exactly twice. Adam and EMA persist across generations. Charts refresh every 10 seconds.";
-        } else if (v7 || v8) {
-          const version = v8 ? "V8" : "V7";
+        } else if (v7 || gainModel) {
+          const version = v9 ? "V9" : gainModel ? "V8" : "V7";
           document.title = "Swipe-Line " + version + " · Threes";
           $("heading").textContent = "Swipe-Line " + version;
           $("architecture").textContent =
             "1,025,570 parameters · Six passes · BF16 · Policy 64 · Value 128" +
-            (v8 ? " · Discounted gain · γ = 0.995" : "");
-          $("notes").textContent =
-            "Gen 0 trains for 384,000 updates on V1 Gen 134–163. Each round adds 2,048 training games, holds out 21 and runs 12,000 updates. Replay keeps 20 groups (40,960 games). " + version + " replaces the last V1 group at Gen 20.";
+            (gainModel ? " · Discounted gain · γ = 0.995" : "") +
+            (v9 ? " · Root-scaled PUCT" : "");
+          $("notes").textContent = v9
+            ? "V8 history ends at Gen 12. V9 starts at Gen 13 with the same optimizer, EMA and active games. Each round adds 2,048 training games and holds out 21. Training uses 12,000 updates and a 20-group replay window."
+            : "Gen 0 trains for 384,000 updates on V1 Gen 134–163. Each round adds 2,048 training games, holds out 21 and runs 12,000 updates. Replay keeps 20 groups (40,960 games). " + version + " replaces the last V1 group at Gen 20.";
         } else if (scoreModel) {
           document.title = "Swipe-Line V6 · Threes";
           $("heading").textContent = "Swipe-Line V6";
@@ -869,17 +872,19 @@
           "validation",
           "Validation · 0 simulations",
           sync ? "Each trained model plays the same 2,048 deals without exploration. Gen 0 is the same starting checkpoint as V2."
+            : v9 ? "All checkpoints play the same 2,048 deals without exploration. V8 Gen 12 averaged 250,154. V9 starts at Gen 13."
             : scoreModel ? "Each checkpoint plays the same 2,048 deals with exploration off. Gen 0 is the first checkpoint after 384,000 initialization updates."
             : v5 ? "Each checkpoint plays the same 2,048 deals with exploration off. V4 Gen 31 averaged 302,456. V5 starts at Gen 32."
             : v4 ? "Each checkpoint plays the same 2,048 deals with exploration off. V2 Gen 20 averaged 298,305. V4 starts at Gen 21."
             : v2 ? "Each checkpoint plays the same 2,048 deals with exploration off. Swipe-Line V1 Gen 66 averaged 241,120 on these deals."
             : "Each checkpoint plays the same 2,048 deals with exploration off. Transformer V1 Gen 68 averaged 80,071 on these deals.",
         );
-        if (last && last.generation > 0) {
-          const span = last.hours - all[0].hours;
-          const change = v.mean_score - all[0].validation.mean_score;
+        const anchor = v9 ? all.find(r => r.generation === 12) : all[0];
+        if (last && anchor && last.generation > anchor.generation) {
+          const span = last.hours - anchor.hours;
+          const change = v.mean_score - anchor.validation.mean_score;
           html +=
-            "<p>Change from Gen 0 · " +
+            "<p>Change from Gen " + anchor.generation + " · " +
             num(change) +
             " points over " +
             num(span, 2) +
@@ -895,6 +900,47 @@
             : v5 ? "Each group contains 2,048 completed training games through Gen 31 and 4,096 from Gen 32. Games can span checkpoints. Short games finish first."
             : "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",
         );
+        if (v9) {
+          const fresh = rows.filter(r => r.generation > 12);
+          const probes = fresh.filter(r => r.corrections);
+          const c = probes.at(-1)?.corrections;
+          html += "<h2>What V9 learns from search</h2>";
+          if (!fresh.length) {
+            html += "<p>The first measurement arrives with Gen 13. Games already in progress keep their earlier V8 targets.</p>";
+          } else {
+            html += "<p>Scaled PUCT supplied " + pc(last.scaled_group_fraction) +
+              " of positions in the latest group and " + pc(last.scaled_replay_fraction) +
+              " of the training window. Each position counts once, including moves in games that span the switch.</p>";
+            html += '<div class="plots">' +
+              plot("Scaled PUCT targets", fresh, [
+                ["New group", r => r.scaled_group_fraction],
+                ["Replay", r => r.scaled_replay_fraction],
+              ], pc) +
+              plot("Disagreement with search", probes, [
+                ["Before training", r => r.corrections.disagreements / r.corrections.unique],
+                ["After training", r => (r.corrections.disagreements - r.corrections.learned + r.corrections.lost) / r.corrections.unique],
+              ], pc) +
+              plot("Corrections adopted", probes, [
+                ["Share of disagreements", r => r.corrections.learned / r.corrections.disagreements],
+              ], pc) +
+              plot("Agreement gained and lost", probes, [
+                ["Gained", r => r.corrections.learned / r.corrections.unique],
+                ["Lost", r => r.corrections.lost / r.corrections.unique],
+              ], pc) + "</div>";
+            if (c) {
+              html += "<p>Gen " + probes.at(-1).generation + " · On " + num(c.unique) +
+                " new held-out moves with a unique visit leader, training changed " + num(c.learned) +
+                " greedy choices to match search and " + num(c.lost) +
+                " away from it. Search includes exploration. Agreement measures imitation.</p>";
+              html += "<h3>Discounted future gain by largest tile</h3><p>Post-training EMA predictions and realized gains in points on the same held-out positions.</p>" +
+                table(["Largest tile", "Positions", "Predicted", "Actual", "Prediction − actual"],
+                  [["Below 384", "opening"], ["384–768", "middle"], ["1,536+", "late"]].map(([label,k]) => {
+                    const m = c.gain[k];
+                    return [label, num(m?.n), num(m?.predicted), num(m?.actual), num(m?.predicted - m?.actual)];
+                  }));
+            }
+          }
+        }
         if (last) {
           if (curve.length) html += training();
           const losses = (k) => [
@@ -905,7 +951,7 @@
           html +=
             '<h2>Learning across generations</h2><p>' +
             (scoreModel ? "Loss adds policy cross-entropy and mean squared error on " +
-              (v8 ? "discounted gain divided by (25,000 + current score). Search converts predictions back to points." : "final score divided by 1,594,323.") +
+              (gainModel ? "discounted gain divided by (25,000 + current score). Search converts predictions back to points." : "final score divided by 1,594,323.") +
               " Fixed uses the original holdout. Recent uses held-out games in the current window. Replay samples training positions."
             : sync ? "Fixed uses the original held-out positions. Fresh compares the same sample of new training positions before and after both epochs. Opening crowding counts games already lost or with at most one empty cell after 50 moves."
               : "Fixed games come from the original holdout. Recent games are held out from the rolling window.") +

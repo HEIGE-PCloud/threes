@@ -162,7 +162,7 @@ def main():
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8768)
     version = parser.add_mutually_exclusive_group()
-    for n in range(1, 9):
+    for n in range(1, 10):
         version.add_argument(
             "--swipe" if n == 1 else f"--swipe-v{n}",
             dest="swipe_version",

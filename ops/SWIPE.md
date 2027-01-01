@@ -254,3 +254,35 @@ stream, up to 20 recent V8 replay groups and the original V1 source files.
 For an interrupted Gen 0 use `initial-fit.json` and its matching state file.
 The generation backup agent begins transferring after Gen 0 publishes.
 Create `run/STOP` for a stop at a generation boundary.
+
+## Swipe-Line V9 · root-scaled PUCT
+
+The [V9 service](swipe-v9.conf) runs [the launcher](train-swipe-v9.sh)
+from `/workspace/swipe-line-v9` with trainer revision
+`c762d11f239c2a183b286ef46d9543b7273f2505`. V8 stays stopped.
+V9 inherits Gen 0–12 as read-only history. The Gen 12 manifest pins
+the EMA, Adam state at step 528,000, replay and streams. The first new
+checkpoint is Gen 13. Leave the parent checkpoint unchanged.
+
+At the root, PUCT uses `Q / (Q + max(V, 128 + S / 12))` for exploitation.
+V is the root's predicted remaining discounted gain in points. Selection
+below the root and discounted backups retain the V8 rules. The actor
+keeps 256 simulations, 10% root prior noise, the existing sampling rule
+for the first 24 moves and unsharpened visit fractions as targets.
+Training and zero-search validation use the V8 schedule.
+
+The [dashboard](http://127.0.0.1:8769/) uses `--swipe-v9`. Scaled target
+shares count individual moves, excluding each game's V8 prefix and all
+holdouts. The correction panel compares pre-fit and post-fit greedy EMA
+moves on up to 16,384 held-out positions collected with the pre-fit EMA.
+It excludes tied visit leaders from agreement statistics. The teacher
+includes exploration noise. Agreement alone cannot establish move quality.
+Gain calibration uses realized discounted points on the same sample.
+
+The Mac backup agent uses `~/Threes-Backups/swipe-line-v9` and the
+original V1 source. For restoration, keep `trainer.revision`, V9 run
+metadata, Gen 0–12 history including the Gen 12 manifest, all generation
+metrics and manifests, and Gen 13's `prefixes.json` after that checkpoint
+publishes. Restore the latest full checkpoint with the actor stream,
+the 20 most recent replay groups with episode files, and V1 Gen 134–163.
+Use `run/STOP` for a stop after the next checkpoint.
