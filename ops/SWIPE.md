@@ -258,7 +258,7 @@ Create `run/STOP` for a stop at a generation boundary.
 ## Swipe-Line V9 · root-scaled PUCT
 
 The [V9 service](swipe-v9.conf) runs [the launcher](train-swipe-v9.sh)
-from `/workspace/swipe-line-v9` with trainer revision
+from `/workspace/swipe-line-v9` with initial trainer revision
 `c762d11f239c2a183b286ef46d9543b7273f2505`. V8 stays stopped.
 V9 inherits Gen 0–12 as read-only history. The Gen 12 manifest pins
 the EMA, Adam state at step 528,000, replay and streams. The first new
@@ -267,9 +267,35 @@ checkpoint is Gen 13. Leave the parent checkpoint unchanged.
 At the root, PUCT uses `Q / (Q + max(V, 128 + S / 12))` for exploitation.
 V is the root's predicted remaining discounted gain in points. Selection
 below the root and discounted backups retain the V8 rules. The actor
-keeps 256 simulations, 10% root prior noise, the existing sampling rule
+starts with 256 simulations, 10% root prior noise, the existing sampling rule
 for the first 24 moves and unsharpened visit fractions as targets.
 Training and zero-search validation use the V8 schedule.
+
+### Tiered self-play
+
+The optional `endgame` schedule in `run/settings.json` applies to new
+decisions from `after_generation + 1`. The original `actor.json` pins the
+base search. Use the commit in the updated settings for `trainer.revision`
+when restoring. Without the schedule, V9 stays at 256 throughout.
+
+| Largest tile before the move | Total simulations |
+| --- | ---: |
+| Up to 1,536 | 256 |
+| 3,072 | 384 |
+| 6,144 | 512 |
+
+Each extension compacts the current trees and continues for another 128
+visits with the original noise and per-game keys. Each GPU batch holds up
+to 4,608 or 2,304 trees respectively. Overflow runs in additional batches.
+Labels use the final visit fractions. A deal already in flight retains
+its earlier targets. The next decision uses the new schedule immediately.
+
+`search_counts` and `mean_simulations` cover all newly searched decisions
+in the collection interval, excluding padding. Scores cover completed
+training games, which may span the switch. Fixed-budget benchmark commands
+and validation keep their explicit simulation counts.
+
+### Monitoring and recovery
 
 The [dashboard](http://127.0.0.1:8769/) uses `--swipe-v9`. Scaled target
 shares count individual moves, excluding each game's V8 prefix and all

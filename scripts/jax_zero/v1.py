@@ -89,6 +89,13 @@ def self_play_settings(inference, tree):
         info["inference"] = inference
     if tree != "baseline":
         info["tree"] = tree
+    if tree == rollout.ENDGAME_TREE:
+        from .root_trial import ENDGAME_STAGES
+
+        info["tiers"] = [
+            {"tile": 3 << (rank - 3), "simulations": stop}
+            for rank, stop in ENDGAME_STAGES
+        ]
     if tree in rollout.MIXED_TREES:
         fast = rollout.FAST_SIMULATIONS
         full = rollout.full_lanes(BATCH)
@@ -100,6 +107,20 @@ def self_play_settings(inference, tree):
             policy_labels="all",
         )
     return info
+
+
+def search_counts(decisions, extended):
+    """Convert cumulative counts into disjoint budgets for newly searched moves."""
+    higher = 0
+    counts = {}
+    for stop, n in sorted(extended.items(), reverse=True):
+        counts[str(stop)] = n - higher
+        higher = n
+    counts[str(SIMULATIONS)] = decisions - higher
+    if min(counts.values()) < 0:
+        raise ValueError("inconsistent search counts")
+    mean = sum(int(k) * n for k, n in counts.items()) / decisions
+    return {"search_counts": counts, "mean_simulations": mean}
 
 
 def collect(
@@ -123,10 +144,17 @@ def collect(
     begin = stream.history.tick
     if inference != "baseline":
         model = network.Inference(model, inference)
+    settings = self_play_settings(inference, tree)
+    extended_counts = {tier["simulations"]: 0 for tier in settings.get("tiers", [])}
+    budget = {}
     while len(stream.ready) < total:
-        stream.advance(model, g - 1, simulations=SIMULATIONS, tree=tree)
+        extended = stream.advance(model, g - 1, simulations=SIMULATIONS, tree=tree)
         elapsed = time.monotonic() - start
         decisions = BATCH * (stream.history.tick - begin)
+        if tree == rollout.ENDGAME_TREE:
+            for stop in extended_counts:
+                extended_counts[stop] += extended[stop]
+            budget = search_counts(decisions, extended_counts)
         live(
             root,
             g,
@@ -137,6 +165,7 @@ def collect(
             decisions=decisions,
             rate=decisions / elapsed,
             tick=stream.history.tick,
+            **budget,
         )
     episodes = [stream.ready.popleft() for _ in range(total)]
     # Choose whole games across the entire completion interval.
@@ -166,7 +195,8 @@ def collect(
     elapsed = time.monotonic() - start
     result.update(
         seconds=elapsed,
-        **self_play_settings(inference, tree),
+        **settings,
+        **budget,
         discount=network.discount(model),
         decisions=BATCH * (stream.history.tick - begin),
         first_version=int(games[:, 4].min()),

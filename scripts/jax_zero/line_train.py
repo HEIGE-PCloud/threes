@@ -216,6 +216,8 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
                 passes=config["actor"]["passes"],
                 train_games=config["games"],
                 held_games=config["extra"],
+                endgame="endgame" in config
+                and g > config["endgame"]["after_generation"],
             )
             check_group(
                 out,

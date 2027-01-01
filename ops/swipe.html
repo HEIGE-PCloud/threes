@@ -585,6 +585,13 @@
       function render() {
         if (!data) return;
         const v9 = data.settings?.architecture === "swipe-line-v9";
+        const endgame = v9 && data.settings.endgame;
+        function searchMix(s) {
+          if (!s?.search_counts || !s.decisions) return "";
+          return Object.entries(s.search_counts)
+            .map(([n, count]) => pc(count / s.decisions) + " at " + n)
+            .join(" · ") + " · " + num(s.mean_simulations, 1) + " simulations per move";
+        }
         const gainModel = v9 || data.settings?.architecture === "swipe-line-v8";
         const v7 = data.settings?.architecture === "swipe-line-v7";
         const scoreModel = gainModel || v7 || data.settings?.architecture === "swipe-line-v6";
@@ -697,6 +704,7 @@
               ? num(recentRate) + (playing ? " moves/s" : " updates/s")
               : "",
             l.tick ? "Move " + num(l.tick) : "",
+            playing && endgame ? searchMix(l) : "",
             l.epoch ? "Epoch " + l.epoch + " of 2" : "",
             sync && playing && l.width ? num(l.width) + " GPU lanes" : "",
             sync && valid(l.crowded) ? pc(l.crowded / l.total) + " crowded or out by move 50" : "",
@@ -733,6 +741,7 @@
             num(last?.self_play?.mean_score),
             sync && last?.self_play
               ? "Gen " + last.self_play.first_version + " · 256 simulations"
+              : last?.self_play?.search_counts ? num(last.self_play.mean_simulations, 1) + " simulations/move · exploration"
               : "256 simulations · exploration",
           )) +
           card("Training loss", loss(point?.loss), "Last 1,000 updates") +
@@ -894,8 +903,10 @@
         }
         html += games(
           "self_play",
-          "Self-play · 256 simulations",
+          endgame ? "Self-play · 256 → 384 → 512 simulations" : "Self-play · 256 simulations",
           sync ? "Each generation here identifies the frozen model that played all 4,096 deals with exploration. Its games train the next generation."
+            : endgame ? `From Gen ${endgame.after_generation + 1}, each move starts with 256 simulations. A 3,072 tile adds 128 and a 6,144 tile adds another 128. Games can span generations. Counts cover new decisions, including unfinished games.` +
+              (last?.self_play?.search_counts ? " Gen " + last.generation + " · " + searchMix(last.self_play) + "." : "")
             : scoreModel ? `8,192 games run in parallel. Each group reports ${num(data.settings.games)} completed training games with exploration. Games can span model versions. Short games finish first.`
             : v5 ? "Each group contains 2,048 completed training games through Gen 31 and 4,096 from Gen 32. Games can span checkpoints. Short games finish first."
             : "Each group contains 2,048 finished training games. A game can span several checkpoints. Short games finish first.",

@@ -7,10 +7,12 @@ import jax
 import jax.numpy as jnp
 from jax import lax
 
-from . import game, network, search
+from . import budget_search, game, network, search
 
 SCALED = ("scaled", "full-tree")
 METHODS = (*SCALED, "halving", "stratified")
+# (minimum pre-move rank, total visits), in increasing order.
+ENDGAME_STAGES = ((13, 384), (14, 512))
 
 
 def utility(node, visits, total):
@@ -23,6 +25,72 @@ def scaled_action(node, visits, total):
     # Reuse the ordinary PUCT exploration term, legal mask and root coverage.
     q = utility(node, visits, total)
     return search.select(node, visits, q * visits, True, probability=True)
+
+
+def scaled_plan(root, visits, total):
+    action = jax.vmap(scaled_action)(root, visits, total)
+    return (action, jnp.zeros((len(action), 5)), jnp.zeros_like(action, bool)), None
+
+
+def endgame(weights, states, keys, simulations, explore, *, widths=(4608, 2304)):
+    """Extend V9 searches at 3,072 and 6,144 without capping eligible lanes."""
+    if simulations != 256 or not network.discounted_gain(weights):
+        raise ValueError("expected V9 with a 256-simulation base")
+    if len(widths) != len(ENDGAME_STAGES) or min(widths) < 1:
+        raise ValueError("expected one positive batch width per extension")
+    obs, root = search.evaluate(weights, states)
+    root, tree = search.initialize(root, keys, simulations, explore)
+    ranks = states.board.max(1)
+
+    def stage(inputs, arena, start, stop, level):
+        observations, nodes, boards, rng, largest = inputs
+        arena = search.grow(
+            weights,
+            boards,
+            rng,
+            arena,
+            start,
+            stop,
+            game.GAIN_DISCOUNT,
+            root_plan=partial(scaled_plan, nodes),
+        )
+        result = search.finish(
+            observations,
+            nodes,
+            boards,
+            rng,
+            arena.visits[:, 0],
+            arena.total[:, 0],
+            stop,
+            explore,
+        )
+        if level == len(ENDGAME_STAGES):
+            return result
+        rank, budget = ENDGAME_STAGES[level]
+        eligible = largest >= rank
+        batch = len(rng)
+        width = min(widths[level], batch)
+        # The inference shape is static, but the GPU can run multiple batches
+        # or skip this stage entirely. Padding is excluded from later stages.
+        size = ((batch + width - 1) // width) * width
+        indices = jnp.nonzero(eligible, size=size, fill_value=batch)[0]
+
+        def extend(i, output):
+            targets = lax.dynamic_slice_in_dim(indices, i * width, width)
+            lanes = jnp.minimum(targets, batch - 1)
+            subset = jax.tree.map(lambda x: x[lanes], inputs[:-1])
+            valid_ranks = jnp.where(targets < batch, largest[lanes], 0)
+            compact = budget_search._compact(arena, lanes, budget - stop)
+            longer = stage((*subset, valid_ranks), compact, stop, budget, level + 1)
+            return jax.tree.map(
+                lambda x, y: x.at[targets].set(y, mode="drop"), output, longer
+            )
+
+        batches = (eligible.sum() + width - 1) // width
+        return lax.fori_loop(0, batches, extend, result)
+
+    result = stage((obs, root, states, keys, ranks), tree, 0, simulations, 0)
+    return result, ranks >= ENDGAME_STAGES[-1][0]
 
 
 def ranking(node, visits, total):
@@ -119,9 +187,8 @@ def run(weights, states, keys, simulations, *, method, explore=False):
 
     def plan(mask, visits, total):
         if method in SCALED:
-            action = jax.vmap(scaled_action)(root, visits, total)
-        else:
-            action = jax.vmap(balanced)(mask, root.prior, visits)
+            return scaled_plan(root, visits, total)
+        action = jax.vmap(balanced)(mask, root.prior, visits)
         if method == "stratified":
             draw, use, weight = jax.vmap(chance)(
                 supports, action, visits, limit, root.win

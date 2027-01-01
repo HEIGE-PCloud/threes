@@ -55,7 +55,17 @@ class Games:
         self.stream, events = rollout.chunk(
             self.stream, w, simulations, self.history.gamma, True, chunk, True, tree
         )
-        self.ready.extend(self.history.push(jax.device_get(events), version))
+        events = jax.device_get(events)
+        self.ready.extend(self.history.push(events, version))
+        if tree == rollout.ENDGAME_TREE:
+            from .root_trial import ENDGAME_STAGES
+
+            # Rows contain the pre-move board. Step.rank is the post-move rank.
+            largest = events.rows[..., :16].max(-1)
+            return {
+                budget: int(np.count_nonzero(largest >= rank))
+                for rank, budget in ENDGAME_STAGES
+            }
 
     def write(self, f):
         h = self.history

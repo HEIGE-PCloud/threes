@@ -1,6 +1,6 @@
 """Swipe-line self-play using a pinned choice from the offline routing screen."""
 
-from . import attention, game, network, search, training_search, v1
+from . import attention, game, network, rollout, search, training_search, v1
 
 UTILITY = [1, 2, 4, 8]
 
@@ -98,6 +98,7 @@ def collect(
     passes=3,
     train_games=None,
     held_games=None,
+    endgame=False,
 ):
     """Use the current network, never the frozen calibration checkpoint."""
     scalar = network.scalar_score(weights)
@@ -111,6 +112,10 @@ def collect(
         raise ValueError("scalar search and replay discount must match the model")
     if len(stream.stream.ids) != v1.BATCH:
         raise ValueError("wrong self-play batch")
+    if endgame:
+        if tree != "root-scaled":
+            raise ValueError("endgame extension requires the V9 actor")
+        tree = rollout.ENDGAME_TREE
     return v1.collect(
         root,
         generation,

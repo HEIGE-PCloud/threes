@@ -9,7 +9,16 @@ import jax
 import numpy as np
 
 from . import architecture_trial as trial
-from . import game, line_actor, line_bootstrap, line_million, line_model, line_train, v1
+from . import (
+    game,
+    line_actor,
+    line_bootstrap,
+    line_million,
+    line_model,
+    line_train,
+    rollout,
+    v1,
+)
 from . import scale_trial as scale
 from . import v1_metrics as metrics
 from . import v1_stream as streams
@@ -115,8 +124,8 @@ def v8_settings(commit):
     }
 
 
-def v9_settings(commit):
-    return v8_settings(commit) | {
+def v9_settings(commit, *, endgame_after=None):
+    config = v8_settings(commit) | {
         "architecture": "swipe-line-v9",
         "scaled_after": V8_GENERATION,
         "v8_sha256": V8_MANIFEST,
@@ -124,6 +133,14 @@ def v9_settings(commit):
             "root-scaled", MODEL["depth"], scalar=True, gain=True
         ),
     }
+    if endgame_after is not None:
+        if type(endgame_after) is not int or endgame_after < V8_GENERATION:
+            raise ValueError("invalid V9 endgame boundary")
+        config["endgame"] = {
+            "after_generation": endgame_after,
+            **v1.self_play_settings("baseline", rollout.ENDGAME_TREE),
+        }
+    return config
 
 
 def completed(config, latest):
@@ -135,6 +152,10 @@ def completed(config, latest):
 
 
 def restore(root, initial, config):
+    if "endgame" in config:
+        boundary = config["endgame"]["after_generation"]
+        if v1.read(root / "progress.json")["latest"] < boundary:
+            raise ValueError("missing V9 endgame boundary checkpoint")
     if "scaled_after" in config:
         boundary = config["scaled_after"]
         parent = v1.folder(root, boundary)
@@ -382,8 +403,10 @@ def run(
     scalar = v6 or v7 or v8 or v9
     if scalar != (initial is None):
         raise ValueError("provide an initial checkpoint only for V2, V4 and V5")
+    path = root / "settings.json"
     if v9:
-        config = v9_settings(commit)
+        schedule = v1.read(path).get("endgame", {}) if path.exists() else {}
+        config = v9_settings(commit, endgame_after=schedule.get("after_generation"))
     elif v8:
         config = v8_settings(commit)
     elif v7:
@@ -392,7 +415,6 @@ def run(
         config = v6_settings(commit)
     else:
         config = (v5_settings if v5 else v4_settings if v4 else settings)(commit)
-    path = root / "settings.json"
     if path.exists() and v1.read(path) != config:
         raise ValueError("settings mismatch")
     v1.save(path, config)

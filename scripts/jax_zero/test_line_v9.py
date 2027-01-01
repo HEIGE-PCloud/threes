@@ -3,15 +3,87 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import jax
 import numpy as np
 
-from . import line_actor, line_online, line_progress, rollout, root_trial
+from . import line_actor, line_online, line_progress, rollout, root_trial, v1, v1_stream
 from .test_line_gain import tiny
 
 
 class V9Tests(unittest.TestCase):
+    def test_endgame_settings(self):
+        cfg = line_online.v9_settings("test", endgame_after=37)
+        schedule = cfg.pop("endgame")
+        self.assertEqual(cfg, line_online.v9_settings("test"))
+        self.assertEqual(schedule["after_generation"], 37)
+        self.assertEqual(schedule["simulations"], 256)
+        self.assertEqual(
+            schedule["tiers"],
+            [
+                {"tile": 3072, "simulations": 384},
+                {"tile": 6144, "simulations": 512},
+            ],
+        )
+        self.assertEqual(
+            v1.search_counts(8, {384: 5, 512: 2}),
+            {
+                "search_counts": {"256": 3, "384": 3, "512": 2},
+                "mean_simulations": 368,
+            },
+        )
+        with self.assertRaises(ValueError):
+            line_online.v9_settings("test", endgame_after=11)
+
+    def test_endgame_visits(self):
+        # Force overflow and a partial batch at both tiers, including an
+        # immediately winning pair and a padded lane whose real board is late.
+        ranks = np.array([12, 14, 14, 13, 14, 12, 13, 13, 14], dtype=np.int32)
+        w = tiny()
+        keys = jax.random.split(jax.random.key(432), len(ranks))
+        s = rollout.start(np.uint32(1234), len(ranks)).states
+        s = s._replace(board=s.board.at[:, 0].set(ranks).at[1, 1].set(14))
+
+        @jax.jit
+        def run(weights, states, rng):
+            return root_trial.endgame(weights, states, rng, 256, True, widths=(3, 1))
+
+        result, mask = jax.device_get(run(w, s, keys))
+        np.testing.assert_array_equal(mask, ranks >= 14)
+        np.testing.assert_array_equal(result.visits.sum(1), (ranks - 10) * 128)
+        np.testing.assert_allclose(result.policy.sum(1), 1, atol=1e-6)
+        self.assertEqual(result.policy[1].max(), 1)
+        for rank, budget in [(12, 256), (13, 384), (14, 512)]:
+            reference = jax.jit(
+                lambda weights, states, rng, budget=budget: root_trial.run(
+                    weights, states, rng, budget, method="scaled", explore=True
+                )
+            )
+            expected = jax.device_get(reference(w, s, keys))
+            for actual, target in zip(result, expected, strict=True):
+                np.testing.assert_allclose(
+                    actual[ranks == rank], target[ranks == rank], rtol=1e-5, atol=1e-5
+                )
+        for rank in [12, 13, 14]:
+            uniform = s._replace(board=s.board.at[:, :2].set(rank))
+            result, mask = jax.device_get(run(w, uniform, keys))
+            np.testing.assert_array_equal(result.visits.sum(1), (rank - 10) * 128)
+            np.testing.assert_array_equal(mask, rank == 14)
+
+    def test_counts_use_pre_move_board(self):
+        stream = v1_stream.Games(1234, 3)
+        rows = np.zeros((2, 3, 30), dtype=np.float32)
+        rows[:, :, 15] = [[12, 13, 14], [13, 14, 14]]
+        post = np.array([[13, 14, 14], [13, 14, 14]])
+        events = rollout.Step(np.ones_like(post), rows, post, post, post == 15)
+        with patch.object(rollout, "chunk", return_value=(stream.stream, events)):
+            counts = stream.advance(None, 37, chunk=2, tree=rollout.ENDGAME_TREE)
+        self.assertEqual(counts, {384: 5, 512: 3})
+        self.assertEqual(
+            v1.search_counts(6, counts)["search_counts"], {"256": 1, "384": 2, "512": 3}
+        )
+
     def test_continuation_only(self):
         cfg = line_online.v9_settings("test")
         old = line_online.v8_settings("test")
