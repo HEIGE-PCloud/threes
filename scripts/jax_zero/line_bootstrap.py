@@ -169,9 +169,13 @@ def check_rows(rows, ep):
             or not np.array_equal(cards, cards.astype("u1"))
         ):
             raise ValueError("invalid board or nonfinite replay")
+        # Visit fractions such as 353/384 round in float32. Accumulate in
+        # float64 so the tolerance covers only storage and division rounding.
+        mass = policy.sum(axis=1, dtype=np.float64)
         if (
             np.any(policy < 0)
-            or np.any(policy.sum(axis=1) != 1)
+            or np.any(policy > 1)
+            or np.any(np.abs(mass - 1) > np.finfo(np.float32).eps)
             or np.any((block[:, 22:26] < 0) & (policy > 0))
         ):
             raise ValueError("invalid search policy")

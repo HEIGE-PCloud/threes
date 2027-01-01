@@ -11,6 +11,25 @@ from . import line_bootstrap as seed
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_384_visit_rounding(self):
+        # Gen 38, with the GPU's rounded reciprocal of 384.
+        ep = np.array([[10, 1, 20, 13, 31, 37, 0]])
+        row = np.zeros((1, 34), "f")
+        row[0, 0] = 13
+        row[0, 30:33] = [13, 1, 20]
+        visits = np.array([1, 353, 28, 2], dtype="f")
+        row[0, 26:30] = visits * np.float32(1 / 384)
+        self.assertGreater(row[0, 26:30].sum(), 1)
+        seed.check_rows(row, ep)
+        for delta in (-1 / 384, 1 / 384, 1e-6):
+            bad = row.copy()
+            bad[0, 27] += delta
+            with self.assertRaisesRegex(ValueError, "invalid search policy"):
+                seed.check_rows(bad, ep)
+        row[0, 22] = -1000
+        with self.assertRaisesRegex(ValueError, "invalid search policy"):
+            seed.check_rows(row, ep)
+
     def test_split_and_policy_checks(self):
         ep = np.array([[10, 2, 20, 6, 1, 2, 0], [11, 1, 50, 8, 2, 2, 1]])
         seen = set()
