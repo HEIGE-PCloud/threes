@@ -141,7 +141,12 @@ def _direction_inputs(w, rows):
             refined = _pass(refined, b)
         x = x + jnp.tanh(w["repeat_gate"]) * (refined - x)
 
-    lines = _ordered(normalize(x, w["norm"]))
+    x = normalize(x, w["norm"])
+    if "recurrent" in w:
+        from .line_reasoning import recurrent
+
+        x = recurrent(x, w["blocks"], w["recurrent"])
+    lines = _ordered(x)
     lanes = nn.gelu(linear(lines, w["pool"]))
     h = _pool(lanes, w.get("pool_query"))
     # Describe each direction by itself, its opposite and the other axis.
@@ -149,7 +154,8 @@ def _direction_inputs(w, rows):
     opposite = axes[:, :, ::-1].reshape(h.shape)
     other = jnp.repeat((axes[:, ::-1, 0] + axes[:, ::-1, 1]) * 0.5, 2, axis=1)
     features = jnp.concatenate([h, opposite, other], axis=-1)
-    return normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"]), lanes
+    hidden = normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"])
+    return hidden, lanes, lines
 
 
 def direction_features(w, rows):
@@ -157,7 +163,7 @@ def direction_features(w, rows):
     return _direction_inputs(w, rows)[0]
 
 
-def policy_logits(w, hidden, rows, lanes=None):
+def policy_logits(w, hidden, rows, lanes=None, lines=None):
     policy = hidden
     if "policy_hidden" in w:
         policy = nn.gelu(linear(hidden, w["policy_hidden"]))
@@ -168,12 +174,22 @@ def policy_logits(w, hidden, rows, lanes=None):
         if lanes is None:
             raise ValueError("ordered lane features required")
         logits = logits + lane_scores(lanes, w["lane_policy"])
+    if "action" in w:
+        from .line_reasoning import action_scores
+
+        if lines is None:
+            raise ValueError("oriented cells required")
+        logits = logits + action_scores(lines, w)
+    if "latent" in w:
+        from .line_reasoning import latent_scores
+
+        logits = logits + latent_scores(hidden, w["latent"])
     return jnp.where(rows[:, 22:26] > -1000, logits, -1e6)
 
 
 def forward(w, rows):
-    hidden, lanes = _direction_inputs(w, rows)
-    logits = policy_logits(w, hidden, rows, lanes)
+    hidden, lanes, lines = _direction_inputs(w, rows)
+    logits = policy_logits(w, hidden, rows, lanes, lines)
     value = hidden
     if "value_hidden" in w:
         # Transform each direction before pooling so the score can depend on
