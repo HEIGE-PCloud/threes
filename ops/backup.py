@@ -36,6 +36,7 @@ SYNC = "swipe-line-v3"
 V4 = "swipe-line-v4"
 V5 = "swipe-line-v5"
 V6 = "swipe-line-v6"
+V7 = "swipe-line-v7"
 SWIPE_AGES = {
     "swipe-line-v1": 96000,
     "swipe-line-v2": 384000,
@@ -43,6 +44,7 @@ SWIPE_AGES = {
     V4: 384000,
     V5: 384000,
     V6: 384000,
+    V7: 384000,
 }
 
 
@@ -58,17 +60,23 @@ def replay_start(settings, full):
 def expected_steps(settings, generation):
     arch = settings.get("architecture")
     initial = SWIPE_AGES.get(arch, 432000)
-    if arch == V6:
+    if arch in (V6, V7):
+        schedule = (2048, 21, 20) if arch == V7 else (4096, 42, 4)
         if (
             settings["steps"] != 12000
-            or settings["games"] != 4096
-            or settings["extra"] != 42
-            or settings["window"] != 4
+            or (settings["games"], settings["extra"], settings["window"]) != schedule
             or settings["actor"].get("scale") != 1594323
             or settings["discount"] != 1.0
             or settings["score_loss"] != "mse"
         ):
-            raise ValueError("invalid V6 configuration")
+            raise ValueError(f"invalid {arch} configuration")
+        if arch == V7 and (
+            settings["parameters"] != 1025570
+            or settings["model"]["policy_hidden"] != 64
+            or settings["model"]["value_hidden"] != 128
+            or not settings["model"]["scalar_score"]
+        ):
+            raise ValueError("invalid V7 model")
         return initial + generation * settings["steps"]
     if arch == V5 and (
         settings["group_switch_after"] != 31
@@ -332,8 +340,10 @@ def pull(args):
                 or progress["games"] != 31 * 2048 + (full - 31) * 4096
             ):
                 raise ValueError("incorrect V4 parent or V5 game count")
-            if settings.get("architecture") == V6 and progress["games"] != full * 4096:
-                raise ValueError("incorrect V6 game count")
+            if settings.get("architecture") in (V6, V7) and (
+                progress["games"] != full * settings["games"]
+            ):
+                raise ValueError("incorrect final-score run game count")
             publish(base / "progress.json", progress)
         status = {"generation": generation, "full": full, "time": time.time()}
         publish(base / "verified.json", status)

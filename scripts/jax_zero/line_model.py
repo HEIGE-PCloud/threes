@@ -13,9 +13,20 @@ from jax import nn
 from .attention import linear, lookup, normalize
 
 
-def initialize(seed, *, depth=3, width=32, line_hidden=224, scalar_score=False):
+def initialize(
+    seed,
+    *,
+    depth=3,
+    width=32,
+    line_hidden=224,
+    scalar_score=False,
+    policy_hidden=0,
+    value_hidden=0,
+):
     if min(depth, width, line_hidden) < 1:
         raise ValueError("positive line dimensions required")
+    if min(policy_hidden, value_hidden) < 0 or (value_hidden and not scalar_score):
+        raise ValueError("invalid hidden dimensions for Swipe-Line heads")
     rng = np.random.default_rng(seed)
 
     def dense(i, o, std=None):
@@ -39,19 +50,23 @@ def initialize(seed, *, depth=3, width=32, line_hidden=224, scalar_score=False):
     if not scalar_score:
         k = np.arange(25, dtype="f")
         value[1][8:] = np.concatenate([-0.12 * (k - 6) ** 2, -0.12 * (k - 9) ** 2])
-    return jax.device_put(
-        {
-            "lines": rng.normal(0, 0.5, (16, width)).astype("f"),
-            "context": dense(21, width),
-            "blocks": tuple(block() for _ in range(depth)),
-            "norm": norm(width),
-            "pool": dense(4 * width, 96),
-            "direction": dense(3 * 96, 160),
-            "out_norm": norm(160),
-            "policy": dense(160, 1, 0.005),
-            "value": value,
-        }
-    )
+    weights = {
+        "lines": rng.normal(0, 0.5, (16, width)).astype("f"),
+        "context": dense(21, width),
+        "blocks": tuple(block() for _ in range(depth)),
+        "norm": norm(width),
+        "pool": dense(4 * width, 96),
+        "direction": dense(3 * 96, 160),
+        "out_norm": norm(160),
+        "policy": dense(160, 1, 0.005),
+        "value": value,
+    }
+    # Build optional branches last to keep the original seeded trunk identical.
+    for name, size in (("policy", policy_hidden), ("value", value_hidden)):
+        if size:
+            weights[name + "_hidden"] = dense(160, size)
+            weights[name] = dense(size, 1, 0.005)
+    return jax.device_put(weights)
 
 
 def mixed(w):
@@ -122,6 +137,13 @@ def forward(w, rows):
     other = jnp.repeat((axes[:, ::-1, 0] + axes[:, ::-1, 1]) * 0.5, 2, axis=1)
     features = jnp.concatenate([h, opposite, other], axis=-1)
     hidden = normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"])
-    logits = linear(hidden, w["policy"])[..., 0]
-    pooled = ((hidden[:, 0] + hidden[:, 1]) + (hidden[:, 2] + hidden[:, 3])) * 0.25
+    policy = value = hidden
+    if "policy_hidden" in w:
+        policy = nn.gelu(linear(hidden, w["policy_hidden"]))
+    if "value_hidden" in w:
+        # Transform each direction before pooling so the score can depend on
+        # differences between directions while remaining invariant under D4.
+        value = nn.gelu(linear(hidden, w["value_hidden"]))
+    logits = linear(policy, w["policy"])[..., 0]
+    pooled = ((value[:, 0] + value[:, 1]) + (value[:, 2] + value[:, 3])) * 0.25
     return jnp.where(rows[:, 22:26] > -1000, logits, -1e6), linear(pooled, w["value"])

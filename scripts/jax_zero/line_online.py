@@ -88,6 +88,19 @@ def v6_settings(commit):
     }
 
 
+def v7_settings(commit):
+    cfg = v6_settings(commit)
+    return cfg | {
+        "architecture": "swipe-line-v7",
+        "parameters": 1025570,
+        "model": cfg["model"] | {"policy_hidden": 64, "value_hidden": 128},
+        "games": v1.GAMES,
+        "extra": v1.HOLD,
+        "window": 20,
+        "replay_keep": 24,
+    }
+
+
 def completed(config, latest):
     old = min(latest, config.get("group_switch_after", 0))
     return (
@@ -137,9 +150,9 @@ def restore(root, initial, config):
         ):
             raise ValueError("actor boundary mismatch")
         return progress, state, stream
-    if config["architecture"] == "swipe-line-v6":
+    if config["model"].get("scalar_score"):
         if (root / "progress.json").exists() or initial is not None:
-            raise ValueError("V6 needs a fresh run or its own Gen 0")
+            raise ValueError("final-score training needs a fresh run or its own Gen 0")
         return {}, template, streams.Games(SEED, v1.BATCH, gamma=1.0)
     if (root / "progress.json").exists() or v1.digest(initial) != CHECKSUM:
         raise ValueError("missing or incorrect initial checkpoint")
@@ -172,6 +185,16 @@ def paired_source(groups, size):
     ]
 
 
+def online_source(groups, config):
+    """Select the warm-start replay window identically on launch and restore."""
+    size = config["window"]
+    if config["games"] == 2 * v1.GAMES:
+        return paired_source(groups, size)
+    if config["games"] != v1.GAMES or len(groups) < size:
+        raise ValueError("invalid initialization groups")
+    return groups[-size:]
+
+
 def window(root, source, latest, config=None):
     def status(_, generation):
         v1.live(root, latest + 1, "Verifying replay", source_generation=generation)
@@ -181,12 +204,11 @@ def window(root, source, latest, config=None):
     boundary = config.get("group_switch_after", 0)
     pools, held = line_million.groups(source, status)
     fixed = metrics.sample(np.concatenate(held), metrics.SIZE, line_million.SEED)
-    # A fresh V6 fit sees the *whole* original 30-group dataset. Online
-    # replay starts with just the newest four pairs, including on restart.
-    if config["architecture"] == "swipe-line-v6":
+    # The initial fit and fixed holdout always see all 30 source groups.
+    if config["model"].get("scalar_score"):
         if latest < 0:
             return pools, held, fixed
-        pools, held = paired_source(pools, size), paired_source(held, size)
+        pools, held = online_source(pools, config), online_source(held, config)
     # Match the held-out window used by uninterrupted training after a restart.
     pools, held = pools[latest:], held[latest:]
     seen = set()
@@ -300,19 +322,23 @@ def initialize_score(root, config, state, stream, pools, fixed, progress):
     return state
 
 
-def run(root, source, initial, commit, *, v4=False, v5=False, v6=False):
+def run(root, source, initial, commit, *, v4=False, v5=False, v6=False, v7=False):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
-    if v6 != (initial is None):
+    scalar = v6 or v7
+    if scalar != (initial is None):
         raise ValueError("provide an initial checkpoint only for V2, V4 and V5")
-    config = (
-        v6_settings if v6 else v5_settings if v5 else v4_settings if v4 else settings
-    )(commit)
+    if v7:
+        config = v7_settings(commit)
+    elif v6:
+        config = v6_settings(commit)
+    else:
+        config = (v5_settings if v5 else v4_settings if v4 else settings)(commit)
     path = root / "settings.json"
     if path.exists() and v1.read(path) != config:
         raise ValueError("settings mismatch")
     v1.save(path, config)
-    line_actor.prepare(root, variant="base", passes=MODEL["depth"], scalar=v6)
+    line_actor.prepare(root, variant="base", passes=MODEL["depth"], scalar=scalar)
     progress, state, stream = restore(root, initial, config)
     print(
         "Restored optimizer step",
@@ -326,17 +352,14 @@ def run(root, source, initial, commit, *, v4=False, v5=False, v6=False):
         flush=True,
     )
     pools, held, fixed = window(
-        root, source, progress.get("latest", -1 if v6 else 0), config
+        root, source, progress.get("latest", -1 if scalar else 0), config
     )
-    if not progress and v6:
+    if not progress and scalar:
         if (root / "STOP").exists():
             v1.live(root, 0, "Stopped")
             return
         state = initialize_score(root, config, state, stream, pools, fixed, progress)
-        pools, held = (
-            paired_source(pools, config["window"]),
-            paired_source(held, config["window"]),
-        )
+        pools, held = online_source(pools, config), online_source(held, config)
     elif not progress:
         publish_initial(root, state, stream, pools, fixed, progress)
     line_train.train(
@@ -348,7 +371,7 @@ def run(root, source, initial, commit, *, v4=False, v5=False, v6=False):
         pools,
         held,
         fixed,
-        minimum=(8 if v5 or v6 else 26) * 4194304,
+        minimum=line_train.MIN_ROWS if v7 else (8 if v5 or v6 else 26) * 4194304,
     )
 
 
@@ -372,12 +395,19 @@ if __name__ == "__main__":
         action="store_true",
         help="Fit the five-output model on original V1 replay, then continue online",
     )
+    version.add_argument(
+        "--v7",
+        action="store_true",
+        help="Train nonlinear policy and value heads with 20 groups of 2,048 games",
+    )
     a = p.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
     with (a.run / "trainer.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
-            run(a.run, a.source, a.initial, a.commit, v4=a.v4, v5=a.v5, v6=a.v6)
+            run(
+                a.run, a.source, a.initial, a.commit, v4=a.v4, v5=a.v5, v6=a.v6, v7=a.v7
+            )
         except BaseException as exc:
             v1.save(a.run / "failure.json", {"error": str(exc), "time": time.time()})
             raise

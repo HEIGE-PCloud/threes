@@ -17,6 +17,7 @@ from . import (
     search,
     v1_metrics,
 )
+from .test_line_model import examples
 
 
 def tiny():
@@ -26,6 +27,52 @@ def tiny():
 
 
 class ScoreTest(unittest.TestCase):
+    def test_nonlinear_heads_preserve_symmetries_and_train(self):
+        perms = learn.permutations()
+        x = examples()[:2]
+        x[:, 26] = 1
+        x[:, 32] = game.SCORE_SCALE
+        rows = jnp.asarray(x[:, perms].reshape(-1, 34))
+        for p, v in ((64, 0), (0, 128), (64, 128)):
+            w = line_model.initialize(
+                31,
+                depth=1,
+                width=6,
+                line_hidden=12,
+                scalar_score=True,
+                policy_hidden=p,
+                value_hidden=v,
+            )
+            self.assertTrue(network.scalar_score(w))
+            for name in ("blocks", "lines", "direction"):
+                for a, c in zip(
+                    jax.tree.leaves(tiny()[name]), jax.tree.leaves(w[name]), strict=True
+                ):
+                    np.testing.assert_array_equal(a, c)
+            logits, values = network.forward(line_model.mixed(w), rows)
+            np.testing.assert_array_equal(logits == -1e6, rows[:, 22:26] < 0)
+            logits = np.asarray(logits).reshape(2, 8, 4)
+            values = np.asarray(values).reshape(2, 8)
+            np.testing.assert_allclose(
+                logits, logits[:, 0, perms[:, 22:26] - 22], atol=2e-6
+            )
+            np.testing.assert_allclose(
+                values, np.broadcast_to(values[:, :1], values.shape), atol=2e-6
+            )
+        state, stats = scale_trial.block(
+            scale_trial.initial(w),
+            rows[:, :16].astype("u1"),
+            rows[:, 16:],
+            jax.random.key(23),
+            batch=8,
+            steps=2,
+            bf16=True,
+            score_weight=1.0,
+        )
+        self.assertTrue(np.isfinite(stats).all())
+        for k in ("policy_hidden", "value_hidden", "policy", "value"):
+            self.assertTrue(np.any(w[k][0] != state[0][k][0]))
+
     def test_five_outputs_and_targets(self):
         self.assertEqual(game.SCORE_SCALE, 1594323)
         w = tiny()

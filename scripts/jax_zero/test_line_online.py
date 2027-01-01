@@ -67,6 +67,56 @@ class OnlineTests(unittest.TestCase):
         )
         np.testing.assert_array_equal(np.concatenate(unseen), -np.concatenate(paired))
 
+    def test_v7_fresh_fit_and_replay_after_restart(self):
+        cfg = line_online.v7_settings("sha")
+        self.assertEqual((cfg["games"], cfg["extra"], cfg["window"]), (2048, 21, 20))
+        self.assertGreaterEqual(cfg["replay_keep"], 20)
+        self.assertEqual(line_online.completed(cfg, 20), (40960, 420))
+        for key in ("actor", "discount", "steps", "score_weight", "initial_age"):
+            self.assertEqual(cfg[key], line_online.v6_settings("sha")[key])
+        progress, state, stream = line_online.restore(self.root, None, cfg)
+        self.assertEqual((progress, int(state[-1]), stream.history.gamma), ({}, 0, 1))
+        self.assertEqual(state[0]["policy_hidden"][0].shape, (160, 64))
+        self.assertEqual(state[0]["value_hidden"][0].shape, (160, 128))
+        data = [np.array([[i]]) for i in range(134, 164)]
+        valid = [-x for x in data]
+        with (
+            patch.object(line_million, "groups", return_value=(data, valid)),
+            patch.object(v1_metrics, "SIZE", 30),
+            patch.object(line_online.line_bootstrap, "FILES", ()),
+            patch.object(line_online.streams, "compressed", return_value=nullcontext()),
+            patch.object(line_online.streams, "get") as get,
+            patch.object(line_online.line_train, "check_group"),
+        ):
+            pools, held, fixed = line_online.window(self.root, None, -1, cfg)
+            self.assertEqual((len(pools), len(held)), (30, 30))
+            rolling = line_online.online_source(pools, cfg)
+            np.testing.assert_array_equal(
+                np.concatenate(rolling).ravel(), np.arange(144, 164)
+            )
+            for g in range(22):
+                if g:
+                    path = v1.folder(self.root, g)
+                    path.mkdir()
+                    v1.save(path / "hashes.json", {})
+                    rolling = rolling[1:] + [np.array([[g]])]
+                if g in (0, 1, 19, 20, 21):
+                    get.side_effect = [
+                        np.array([[sign * i]])
+                        for i in range(max(1, g - 19), g + 1)
+                        for sign in (1, -1)
+                    ]
+                    restored, recent, check = line_online.window(
+                        self.root, None, g, cfg
+                    )
+                    np.testing.assert_array_equal(check, fixed)
+                    np.testing.assert_array_equal(
+                        np.concatenate(restored), np.concatenate(rolling)
+                    )
+                    np.testing.assert_array_equal(
+                        np.concatenate(recent), -np.concatenate(rolling)
+                    )
+
     def test_initial_fit_restarts_at_last_saved_update(self):
         def block(state, *args, **kwargs):
             self.assertFalse(kwargs["online"])
