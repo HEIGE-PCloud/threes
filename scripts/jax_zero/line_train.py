@@ -9,7 +9,7 @@ from pathlib import Path
 import jax
 import numpy as np
 
-from . import line_actor, line_bootstrap, line_model, v1
+from . import game, line_actor, line_bootstrap, line_model, v1
 from . import scale_trial as scale
 from . import v1_metrics as metrics
 from . import v1_stream as streams
@@ -56,6 +56,26 @@ def settings(commit):
         "commit": commit,
         "jax": jax.__version__,
     }
+
+
+def check_gain(rows):
+    """Check every stored return, including the final insertion and episode cuts."""
+    if not len(rows) or rows[-1, 31] != 1:
+        raise ValueError("incomplete discounted replay")
+    # Bounded blocks include a one-row lookahead across nonterminal boundaries.
+    for i in range(0, len(rows), 65536):
+        block = rows[i : i + 65536]
+        following = rows[i : i + len(block) + 1]
+        points = game.POINTS[following[:, :16].astype("u1")].sum(1, dtype=np.int32)
+        nxt = np.roll(points, -1)[: len(block)]
+        future = np.roll(following[:, 33], -1)[: len(block)]
+        end = block[:, 31] == 1
+        predicted = np.where(end, block[:, 32], nxt) - points[: len(block)]
+        predicted = predicted.astype("f") + np.where(end, 0, future) * np.float32(
+            game.GAIN_DISCOUNT
+        )
+        if not np.array_equal(predicted, block[:, 33]):
+            raise ValueError("incorrect discounted gain in replay")
 
 
 def check_group(path, g, train, held, seen, seed=PLAY_SEED, *, games=None, extra=None):
@@ -205,6 +225,9 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
                 games=config["games"],
                 extra=config["extra"],
             )
+            if config.get("model", {}).get("discounted_gain"):
+                check_gain(rows)
+                check_gain(unseen)
             pools = (pools + [rows])[-window_size:]
             hold = (hold + [unseen])[-window_size:]
             recent = metrics.sample(np.concatenate(hold), metrics.SIZE, v1.SEED + g)

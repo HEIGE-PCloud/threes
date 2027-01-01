@@ -93,12 +93,14 @@ def scalar_predict(model, rows):
 def diagnostics(model, rows):
     if network.scalar_score(model):
         p, score = jax.device_get(scalar_predict(model, rows))
-        points = score * game.SCORE_SCALE
-        truth = rows[:, 32]
+        gain = network.discounted_gain(model)
+        label = "gain" if gain else "final"
+        points = score if gain else score * game.SCORE_SCALE
+        truth = rows[:, 33 if gain else 32]
         return compare(p, rows[:, 26:30]) | {
-            "final_predicted": float(points.mean()),
-            "final_actual": float(truth.mean()),
-            "final_mae": float(np.abs(points - truth).mean()),
+            label + "_predicted": float(points.mean()),
+            label + "_actual": float(truth.mean()),
+            label + "_mae": float(np.abs(points - truth).mean()),
         }
     p, gain, final, alive = jax.device_get(predict(model, rows))
     stats = compare(p, rows[:, 26:30])

@@ -85,7 +85,11 @@ def evaluate(weights, states):
     obs = jax.vmap(game.observation)(states, legal)
     if network.scalar_score(weights):
         p, v = network.predict(weights, obs)
-        points = jnp.zeros_like(win)
+        points = (
+            jax.vmap(game.score)(states.board)
+            if network.discounted_gain(weights)
+            else jnp.zeros_like(win)
+        )
         # A winning swipe still inserts the pending card. Its line cannot
         # affect the score. Average the possible tile values for a bonus hint.
         offsets = jnp.arange(3)
@@ -94,7 +98,11 @@ def evaluate(weights, states):
             jnp.maximum(0, states.hint[:, None] - offsets)
         ]
         expected = jnp.where(offsets < width[:, None], inserted, 0).sum(1) / width
-        forced_value = (won_points + expected) / game.SCORE_SCALE
+        forced_value = (
+            won_points - points + expected
+            if network.discounted_gain(weights)
+            else (won_points + expected) / game.SCORE_SCALE
+        )
     elif isinstance(weights, OutcomeModel):
         logits, y = network.forward(weights.weights, obs)
         p = jax.nn.softmax(logits)
@@ -224,9 +232,14 @@ def grow(weights, states, keys, tree, start, stop, gamma):
     probability = isinstance(weights, OutcomeModel)
     exploration = weights.exploration if probability else PUCT
     # Both terminal objectives use Q directly, with no intermediate gains.
-    scalar = network.scalar_score(weights)
+    terminal_score = network.final_score(weights)
+    if network.discounted_gain(weights):
+        # Pin the objective even when a caller uses the legacy search default.
+        gamma = game.GAIN_DISCOUNT
     walk = jax.vmap(
-        partial(descend, probability=probability or scalar, exploration=exploration)
+        partial(
+            descend, probability=probability or terminal_score, exploration=exploration
+        )
     )
 
     def simulate(i, tree):
@@ -239,7 +252,7 @@ def grow(weights, states, keys, tree, start, stop, gamma):
             tag=tree.tag.at[:, i].set(jnp.where(done, -1, tag)),
             gain=tree.gain.at[:, i].set(gain),
         )
-        if scalar:
+        if terminal_score:
             terminal = jax.vmap(game.score)(leaf.board) / game.SCORE_SCALE
             return backup(tree, tag, gain, jnp.where(done, terminal, node.value), 1.0)
         if probability:

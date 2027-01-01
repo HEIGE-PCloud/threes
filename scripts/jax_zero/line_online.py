@@ -9,7 +9,7 @@ import jax
 import numpy as np
 
 from . import architecture_trial as trial
-from . import line_actor, line_bootstrap, line_million, line_model, line_train, v1
+from . import game, line_actor, line_bootstrap, line_million, line_model, line_train, v1
 from . import scale_trial as scale
 from . import v1_metrics as metrics
 from . import v1_stream as streams
@@ -101,6 +101,18 @@ def v7_settings(commit):
     }
 
 
+def v8_settings(commit):
+    cfg = v7_settings(commit)
+    return cfg | {
+        "architecture": "swipe-line-v8",
+        "model": cfg["model"] | {"discounted_gain": True},
+        "actor": line_actor.settings(
+            "baseline", MODEL["depth"], scalar=True, gain=True
+        ),
+        "discount": game.GAIN_DISCOUNT,
+    }
+
+
 def completed(config, latest):
     old = min(latest, config.get("group_switch_after", 0))
     return (
@@ -153,7 +165,7 @@ def restore(root, initial, config):
     if config["model"].get("scalar_score"):
         if (root / "progress.json").exists() or initial is not None:
             raise ValueError("final-score training needs a fresh run or its own Gen 0")
-        return {}, template, streams.Games(SEED, v1.BATCH, gamma=1.0)
+        return {}, template, streams.Games(SEED, v1.BATCH, gamma=config["discount"])
     if (root / "progress.json").exists() or v1.digest(initial) != CHECKSUM:
         raise ValueError("missing or incorrect initial checkpoint")
     state = trial.restore(initial, template)
@@ -203,6 +215,10 @@ def window(root, source, latest, config=None):
     size = config["window"]
     boundary = config.get("group_switch_after", 0)
     pools, held = line_million.groups(source, status)
+    if config["model"].get("discounted_gain"):
+        for train, valid in zip(pools, held, strict=True):
+            line_train.check_gain(train)
+            line_train.check_gain(valid)
     fixed = metrics.sample(np.concatenate(held), metrics.SIZE, line_million.SEED)
     # The initial fit and fixed holdout always see all 30 source groups.
     if config["model"].get("scalar_score"):
@@ -231,6 +247,9 @@ def window(root, source, latest, config=None):
             games=v1.GAMES if i <= boundary else config["games"],
             extra=v1.HOLD if i <= boundary else config["extra"],
         )
+        if config["model"].get("discounted_gain"):
+            line_train.check_gain(train)
+            line_train.check_gain(valid)
         return train, valid
 
     for group in replay_groups(latest, size, boundary):
@@ -322,13 +341,17 @@ def initialize_score(root, config, state, stream, pools, fixed, progress):
     return state
 
 
-def run(root, source, initial, commit, *, v4=False, v5=False, v6=False, v7=False):
+def run(
+    root, source, initial, commit, *, v4=False, v5=False, v6=False, v7=False, v8=False
+):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
-    scalar = v6 or v7
+    scalar = v6 or v7 or v8
     if scalar != (initial is None):
         raise ValueError("provide an initial checkpoint only for V2, V4 and V5")
-    if v7:
+    if v8:
+        config = v8_settings(commit)
+    elif v7:
         config = v7_settings(commit)
     elif v6:
         config = v6_settings(commit)
@@ -338,7 +361,9 @@ def run(root, source, initial, commit, *, v4=False, v5=False, v6=False, v7=False
     if path.exists() and v1.read(path) != config:
         raise ValueError("settings mismatch")
     v1.save(path, config)
-    line_actor.prepare(root, variant="base", passes=MODEL["depth"], scalar=scalar)
+    line_actor.prepare(
+        root, variant="base", passes=MODEL["depth"], scalar=scalar, gain=v8
+    )
     progress, state, stream = restore(root, initial, config)
     print(
         "Restored optimizer step",
@@ -371,7 +396,7 @@ def run(root, source, initial, commit, *, v4=False, v5=False, v6=False, v7=False
         pools,
         held,
         fixed,
-        minimum=line_train.MIN_ROWS if v7 else (8 if v5 or v6 else 26) * 4194304,
+        minimum=line_train.MIN_ROWS if v7 or v8 else (8 if v5 or v6 else 26) * 4194304,
     )
 
 
@@ -400,13 +425,26 @@ if __name__ == "__main__":
         action="store_true",
         help="Train nonlinear policy and value heads with 20 groups of 2,048 games",
     )
+    version.add_argument(
+        "--v8",
+        action="store_true",
+        help="Use normalized discounted gains with CNN-style search",
+    )
     a = p.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
     with (a.run / "trainer.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             run(
-                a.run, a.source, a.initial, a.commit, v4=a.v4, v5=a.v5, v6=a.v6, v7=a.v7
+                a.run,
+                a.source,
+                a.initial,
+                a.commit,
+                v4=a.v4,
+                v5=a.v5,
+                v6=a.v6,
+                v7=a.v7,
+                v8=a.v8,
             )
         except BaseException as exc:
             v1.save(a.run / "failure.json", {"error": str(exc), "time": time.time()})

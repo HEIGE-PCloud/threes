@@ -18,6 +18,16 @@ INVERSE = np.argsort(LINES.reshape(4, 16), axis=1).astype("i")
 POINTS = np.array([0, 0, 0] + [3 ** (i - 2) for i in range(3, 16)], dtype="i")
 # One 12,288 tile. A completed board can have more points than this.
 SCORE_SCALE = int(POINTS[-1])
+# V8 predicts future score gain in units of (current points + this floor).
+# The floor keeps the opening well scaled even when no points have been earned.
+GAIN_FLOOR = 25000
+GAIN_DISCOUNT = 0.995
+
+
+def gain_scale(rows):
+    """Positive state-only divisor. Never use future scores or game length."""
+    board = rows[:, :16].astype(jnp.int32)
+    return (GAIN_FLOOR + jnp.asarray(POINTS)[board].sum(1)).astype(jnp.float32)
 
 
 class State(NamedTuple):

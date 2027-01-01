@@ -10,6 +10,8 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax, nn
 
+from . import game
+
 SUPPORT = np.array([0] + [3 * 2**i for i in range(24)], dtype="f")
 # Channels, residual blocks, cell projection, hidden units.
 ARCHITECTURES = {
@@ -137,13 +139,25 @@ class SplitPrediction(NamedTuple):
     value: dict
 
 
+def discounted_gain(weights):
+    return isinstance(weights, dict) and "lines" in weights and "gain" in weights
+
+
 def scalar_score(weights):
     """Static check for the five-output Swipe-Line architecture."""
     return (
         isinstance(weights, dict)
         and "lines" in weights
-        and weights["value"][1].shape == (1,)
+        and ("gain" in weights or weights["value"][1].shape == (1,))
     )
+
+
+def final_score(weights):
+    return scalar_score(weights) and not discounted_gain(weights)
+
+
+def discount(weights):
+    return 1.0 if final_score(weights) else game.GAIN_DISCOUNT
 
 
 def predict(weights, obs):
@@ -152,6 +166,9 @@ def predict(weights, obs):
         _, v = predict(weights.value, obs)
         return p, v
     logits, y = forward(weights, obs)
+    if discounted_gain(weights):
+        # Train on the unconstrained scalar, but back up nonnegative points.
+        return nn.softmax(logits), jnp.maximum(0.0, y[:, 0]) * game.gain_scale(obs)
     if scalar_score(weights):
         return nn.softmax(logits), y[:, 0]
     return nn.softmax(logits), nn.softmax(y[:, 8:33]) @ jnp.asarray(SUPPORT)

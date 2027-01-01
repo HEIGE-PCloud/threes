@@ -48,7 +48,7 @@ def summary(games):
 def play(model, sims, count, report, seed=SEED, *, tree="baseline"):
     stream = rollout.start(jnp.uint32(seed), count)
     result = np.zeros((count, 4), dtype=np.int64)
-    gamma = 1.0 if network.scalar_score(model) else 0.995
+    gamma = network.discount(model)
     for turn in range(0, 20000, 16):
         stream, ev = rollout.chunk(stream, model, sims, gamma, False, 16, True, tree)
         ids, done, points, ranks = jax.device_get((ev.ids, ev.done, ev.points, ev.rank))

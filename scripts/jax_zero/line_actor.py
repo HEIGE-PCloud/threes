@@ -5,12 +5,21 @@ from . import attention, game, network, search, training_search, v1
 UTILITY = [1, 2, 4, 8]
 
 
-def settings(tree, passes=3, *, scalar=False):
+def settings(tree, passes=3, *, scalar=False, gain=False):
     target = (
         {"value": "final_score", "scale": game.SCORE_SCALE}
         if scalar
         else {"milestones": UTILITY}
     )
+    if gain:
+        if not scalar or tree != "baseline":
+            raise ValueError("discounted gain requires scalar baseline search")
+        target = {
+            "value": "discounted_gain",
+            "discount": game.GAIN_DISCOUNT,
+            "scale": "board_score_plus_floor",
+            "floor": game.GAIN_FLOOR,
+        }
     return {
         "passes": passes,
         **target,
@@ -20,7 +29,7 @@ def settings(tree, passes=3, *, scalar=False):
     }
 
 
-def prepare(root, *, report=None, variant=None, passes=3, scalar=False):
+def prepare(root, *, report=None, variant=None, passes=3, scalar=False, gain=False):
     """Pin once at initialization. Resume from the run directory alone."""
     path = root / "actor.json"
     if report is None and variant is None:
@@ -31,7 +40,7 @@ def prepare(root, *, report=None, variant=None, passes=3, scalar=False):
             if params.get("tree") == "staged"
             else "baseline"
         )
-        if settings(tree, passes, scalar=scalar) != config:
+        if settings(tree, passes, scalar=scalar, gain=gain) != config:
             raise ValueError("incompatible self-play settings")
         return tree
     if variant in ("policy768", "drift768") and report is None:
@@ -58,7 +67,7 @@ def prepare(root, *, report=None, variant=None, passes=3, scalar=False):
         tree = training_search.Plan.from_settings(
             meta["plans"][variant], v1.BATCH, v1.SIMULATIONS
         )
-    config = settings(tree, passes, scalar=scalar)
+    config = settings(tree, passes, scalar=scalar, gain=gain)
     if path.exists():
         if v1.read(path) != config:
             raise ValueError("cannot change search during a run")
@@ -88,9 +97,13 @@ def collect(
 ):
     """Use the current network, never the frozen calibration checkpoint."""
     scalar = network.scalar_score(weights)
-    tree = prepare(root, passes=passes, scalar=scalar)
-    if scalar and (stream.history.gamma != 1.0 or tree != "baseline"):
-        raise ValueError("scalar score requires undiscounted baseline search")
+    tree = prepare(
+        root, passes=passes, scalar=scalar, gain=network.discounted_gain(weights)
+    )
+    if scalar and (
+        stream.history.gamma != network.discount(weights) or tree != "baseline"
+    ):
+        raise ValueError("scalar search and replay discount must match the model")
     if len(stream.stream.ids) != v1.BATCH:
         raise ValueError("wrong self-play batch")
     return v1.collect(

@@ -29,6 +29,25 @@ class Transfers(unittest.TestCase):
         for bad in ({"window": 4}, {"games": 4096}, {"parameters": 994786}):
             with self.assertRaises(ValueError):
                 expected_steps(cfg | bad, 1)
+        gain = cfg | {
+            "architecture": "swipe-line-v8",
+            "discount": 0.995,
+            "actor": {
+                "value": "discounted_gain",
+                "floor": 25000,
+                "scale": "board_score_plus_floor",
+                "discount": 0.995,
+            },
+            "model": cfg["model"] | {"discounted_gain": True},
+        }
+        self.assertEqual(expected_steps(gain, 20), 624000)
+        for bad in (
+            {"discount": 1.0},
+            {"model": cfg["model"]},
+            {"actor": cfg["actor"]},
+        ):
+            with self.assertRaises(ValueError):
+                expected_steps(gain | bad, 1)
 
     def test_v6_without_parent(self):
         cfg = {

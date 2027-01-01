@@ -20,6 +20,7 @@ def initialize(
     width=32,
     line_hidden=224,
     scalar_score=False,
+    discounted_gain=False,
     policy_hidden=0,
     value_hidden=0,
 ):
@@ -27,6 +28,8 @@ def initialize(
         raise ValueError("positive line dimensions required")
     if min(policy_hidden, value_hidden) < 0 or (value_hidden and not scalar_score):
         raise ValueError("invalid hidden dimensions for Swipe-Line heads")
+    if discounted_gain and not scalar_score:
+        raise ValueError("discounted gain requires the scalar head")
     rng = np.random.default_rng(seed)
 
     def dense(i, o, std=None):
@@ -66,6 +69,10 @@ def initialize(
         if size:
             weights[name + "_hidden"] = dense(160, size)
             weights[name] = dense(size, 1, 0.005)
+    if discounted_gain:
+        # A distinct tree key tags the target through jit, EMA and checkpoint
+        # restore. The initial tensors and parameter count are identical to V7.
+        weights["gain"] = weights.pop("value")
     return jax.device_put(weights)
 
 
@@ -146,4 +153,5 @@ def forward(w, rows):
         value = nn.gelu(linear(hidden, w["value_hidden"]))
     logits = linear(policy, w["policy"])[..., 0]
     pooled = ((value[:, 0] + value[:, 1]) + (value[:, 2] + value[:, 3])) * 0.25
-    return jnp.where(rows[:, 22:26] > -1000, logits, -1e6), linear(pooled, w["value"])
+    head = w["gain"] if "gain" in w else w["value"]
+    return jnp.where(rows[:, 22:26] > -1000, logits, -1e6), linear(pooled, head)

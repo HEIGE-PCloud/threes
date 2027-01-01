@@ -61,12 +61,17 @@ def outcome_loss(w, rows, mode):
 
 
 def scalar_terms(w, rows):
-    """Per-position visit cross-entropy and squared normalized terminal score."""
+    """Visit cross-entropy and MSE on normalized final score or future gain."""
     logits, value = network.forward(w, rows[:, :26])
     if value.shape[-1] != 1:
-        raise ValueError("expected one final-score output")
+        raise ValueError("expected one scalar output")
     policy = -(nn.log_softmax(logits) * rows[:, 26:30]).sum(1)
-    return policy, jnp.square(value[:, 0] - rows[:, 32] / game.SCORE_SCALE)
+    target = (
+        rows[:, 33] / game.gain_scale(rows)
+        if network.discounted_gain(w)
+        else rows[:, 32] / game.SCORE_SCALE
+    )
+    return policy, jnp.square(value[:, 0] - target)
 
 
 def loss_terms(w, rows, *, aux_count=8):

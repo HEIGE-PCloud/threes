@@ -167,7 +167,7 @@ def collect(
     result.update(
         seconds=elapsed,
         **self_play_settings(inference, tree),
-        discount=1.0 if network.scalar_score(model) else 0.995,
+        discount=network.discount(model),
         decisions=BATCH * (stream.history.tick - begin),
         first_version=int(games[:, 4].min()),
         last_version=int(games[:, 5].max()),
