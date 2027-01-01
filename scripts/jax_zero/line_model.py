@@ -19,12 +19,15 @@ def initialize(
     depth=3,
     width=32,
     line_hidden=224,
+    cell_hidden=None,
     scalar_score=False,
     discounted_gain=False,
     policy_hidden=0,
     value_hidden=0,
 ):
-    if min(depth, width, line_hidden) < 1:
+    if cell_hidden is None:
+        cell_hidden = 4 * width
+    if min(depth, width, line_hidden, cell_hidden) < 1:
         raise ValueError("positive line dimensions required")
     if min(policy_hidden, value_hidden) < 0 or (value_hidden and not scalar_score):
         raise ValueError("invalid hidden dimensions for Swipe-Line heads")
@@ -45,8 +48,8 @@ def initialize(
             "read": dense(4 * width, line_hidden),
             "write": dense(line_hidden, 4 * width),
             "ln2": norm(width),
-            "up": dense(width, 4 * width),
-            "down": dense(4 * width, width),
+            "up": dense(width, cell_hidden),
+            "down": dense(cell_hidden, width),
         }
 
     value = dense(160, 1 if scalar_score else 58, 0.005)

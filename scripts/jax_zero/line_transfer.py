@@ -85,7 +85,7 @@ def greedy(p):
     return 3 - p[:, ::-1].argmax(1)
 
 
-def evaluate(name, net):
+def evaluate(name, net, *, deal=DEAL):
     line_noise.guard()
     begin = time.monotonic()
 
@@ -96,8 +96,8 @@ def evaluate(name, net):
             )
 
     progress("Playing greedy games", run=name, done=0, total=GAMES)
-    games = v1_eval.play(net, 0, GAMES, log, seed=DEAL)
-    np.testing.assert_array_equal(games[:, 0], DEAL + np.arange(GAMES))
+    games = v1_eval.play(net, 0, GAMES, log, seed=deal)
+    np.testing.assert_array_equal(games[:, 0], deal + np.arange(GAMES))
     if (games[:, 1] <= 0).any():
         raise ValueError("unfinished deals")
     path = OUT / f"{name}.npy"
