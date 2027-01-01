@@ -80,18 +80,8 @@ class Feed:
             "-p",
             str(args.ssh_port),
             args.host,
-            "cd /workspace/swipe-line-v6 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
-            if args.swipe_v6
-            else "cd /workspace/swipe-line-v5 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
-            if args.swipe_v5
-            else "cd /workspace/swipe-line-v4 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
-            if args.swipe_v4
-            else "cd /workspace/swipe-line-v3 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
-            if args.swipe_v3
-            else "cd /workspace/swipe-line-v2 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
-            if args.swipe_v2
-            else "cd /workspace/swipe-line-v1 && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
-            if args.swipe
+            f"cd /workspace/swipe-line-v{args.swipe_version} && exec ../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_feed"
+            if args.swipe_version
             else "cd /workspace/threes-lab && exec /usr/bin/python3 -Bu -m scripts.jax_zero.lab_feed results",
         ]
         while True:
@@ -171,12 +161,14 @@ def main():
     parser.add_argument("--ssh-port", type=int, required=True)
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8768)
-    parser.add_argument("--swipe", action="store_true")
-    parser.add_argument("--swipe-v2", action="store_true")
-    parser.add_argument("--swipe-v3", action="store_true")
-    parser.add_argument("--swipe-v4", action="store_true")
-    parser.add_argument("--swipe-v5", action="store_true")
-    parser.add_argument("--swipe-v6", action="store_true")
+    version = parser.add_mutually_exclusive_group()
+    for n in range(1, 8):
+        version.add_argument(
+            "--swipe" if n == 1 else f"--swipe-v{n}",
+            dest="swipe_version",
+            action="store_const",
+            const=n,
+        )
     parser.add_argument("--lan", type=ipaddress.ip_network)
     parser.add_argument("--cache", type=Path, default=BASE / "latest.json")
     args = parser.parse_args()
@@ -184,14 +176,7 @@ def main():
         parser.error("use a private IPv4 LAN")
     feed = Feed(args.cache)
     with Server(("0.0.0.0" if args.lan else "127.0.0.1", args.port), Page) as server:
-        server.swipe = (
-            args.swipe
-            or args.swipe_v2
-            or args.swipe_v3
-            or args.swipe_v4
-            or args.swipe_v5
-            or args.swipe_v6
-        )
+        server.swipe = args.swipe_version is not None
         server.lan = args.lan
         server.feed = feed
         threading.Thread(target=feed.follow, args=(args,), daemon=True).start()

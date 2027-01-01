@@ -183,3 +183,38 @@ It shows MSE and policy loss separately. The backup agent uses
 Gen 0 has been validated and published. Restore V6 metadata, the latest
 complete checkpoint and up to four recent V6 replay groups alongside
 the original V1 initialization data. Use `run/STOP` for a clean boundary.
+
+## Swipe-Line V7 · nonlinear heads
+
+The [V7 service](swipe-v7.conf) runs [the launcher](train-swipe-v7.sh)
+from `/workspace/swipe-line-v7` on the 5090. The trainer revision is
+`0b4eb817e27e240c95466a2c9b0102100cf7261f`. Keep its SHA in
+`trainer.revision`. V6 stopped after Gen 12 and has a separate Mac backup.
+
+V7 has 1,025,570 parameters. All four directions use the same 160 → 64
+GELU projection and scalar policy readout. Value uses a separate 160 → 128
+GELU projection on each direction, then averages the four vectors before
+the scalar readout. The loss, normalized terminal score, undiscounted
+backups and 256 simulations per move are unchanged from V6.
+
+Gen 0 starts with fresh weights, Adam and EMA. It uses all 30 V1 groups
+from Gen 134 through 163 for 384,000 updates, with separate whole-game
+holdouts. The fixed probe uses the original holdouts throughout the run.
+Online replay starts with V1 Gen 144–163. Each round replaces the oldest
+group with 2,048 finished games and holds out another 21. The 20 groups
+contain 40,960 training games. Gen 20 is the first fully V7 window.
+The 8,192 active games can span multiple checkpoints, so completion groups
+can contain moves made by older models.
+
+Each round runs 12,000 optimizer updates with a batch of 2,048 positions.
+The EMA checkpoint plays 2,048 fixed validation deals without search.
+The dashboard uses `--swipe-v7`. The Mac backup uses the V1 source,
+`--remote /workspace/swipe-line-v7` and its own destination
+`~/Threes-Backups/swipe-line-v7`.
+
+If initialization is interrupted, restore the matching `initial-fit.json`
+and `initial-<step>.npz` with the actor and settings files. After Gen 0,
+restore the latest complete checkpoint, run metadata and up to 20 most
+recent online replay groups. Both paths require V1 Gen 134–163. Only
+acknowledged backups are eligible for pruning. Use `run/STOP` to stop
+at the next generation boundary.
