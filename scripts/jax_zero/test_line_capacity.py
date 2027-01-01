@@ -6,6 +6,7 @@ import numpy as np
 
 from . import learn, line_model, line_online
 from . import line_capacity as cap
+from .line_capacity_probe import interval
 from .test_line_model import examples
 
 
@@ -34,6 +35,20 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(len(np.unique(rel)), 10)
         for p in learn.permutations()[:, :16]:
             np.testing.assert_array_equal(rel[np.ix_(p, p)], rel)
+
+    def test_clustered_interval(self):
+        values = np.array([1.0, 2.0, 4.0])
+        ids = np.arange(3)
+        mean, lo, hi = interval(values, ids, 1.96)
+        half = 1.96 * values.std(ddof=1) / np.sqrt(len(values))
+        np.testing.assert_allclose(
+            [mean, lo, hi], [values.mean(), mean - half, mean + half]
+        )
+        # Duplicating observations within each game adds no independent evidence.
+        repeated = interval(values.repeat(4), ids.repeat(4), 1.96)
+        np.testing.assert_allclose(repeated, [mean, lo, hi])
+        with self.assertRaises(ValueError):
+            interval(values, np.zeros(3), 1.96)
 
     def test_active_branches_and_symmetries(self):
         # Exercise nonzero outputs so a disconnected or asymmetric branch fails.
