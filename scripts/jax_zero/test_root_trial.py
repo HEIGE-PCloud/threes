@@ -83,6 +83,12 @@ class RootTest(unittest.TestCase):
                 )
 
     def test_exact_first_round_matches_exhaustive_expectation(self):
+        # Compare a single-lane search with nine batched leaves. GPU matmuls
+        # can otherwise round differently for the two batch shapes.
+        with jax.default_matmul_precision("highest"):
+            self.check_first_round()
+
+    def check_first_round(self):
         # All four actions move three lines, with two possible next hints.
         # Six evaluations per move exhaust the support in the first round.
         s = position()
