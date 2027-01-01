@@ -1,0 +1,64 @@
+{
+  "distillation": {
+    "revision": "0d01d133fa118b4feaed38b66f324e8b95c1dc60",
+    "teacher": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+    "simulations": 256,
+    "exploration": false,
+    "arms": [
+      "visits",
+      "sharp",
+      "hard",
+      "pairwise",
+      "student"
+    ],
+    "train_seeds": [
+      834100000,
+      834102048,
+      834104096,
+      834106144
+    ],
+    "games_per_round": 2048,
+    "positions_per_round": 1048576,
+    "updates_per_round": 3000,
+    "held": 131072,
+    "eval_seed": 812800000,
+    "final_seed": 851600000,
+    "final_games": 8192,
+    "fit_seed": 418397,
+    "precision": "bf16",
+    "batch": 2048,
+    "ema": 0.999,
+    "lr_scale": 4.0,
+    "jax": "0.6.2"
+  },
+  "corrections": {
+    "revision": "f58557dae89a7fbce1f37ebf15488f38f82067d7",
+    "teacher": "60372987c41907e4c49e1f4aeeb87c64bd017278df52287b48d056601e1d7c20",
+    "source": "3ff2662eaf42ed42a38f66136e7cb93ffc308e30ea9f839bbbf2bde39f72984e",
+    "objective": "stock-256-visit-ce",
+    "seed": 192734,
+    "train": 1048576,
+    "dev": 32768,
+    "held": 131072,
+    "arms": [
+      "mlp",
+      "hidden",
+      "raw",
+      "both"
+    ],
+    "splits": [
+      [
+        "validation",
+        812800000,
+        2048
+      ],
+      [
+        "fresh",
+        851600000,
+        8192
+      ]
+    ],
+    "lightgbm": "4.6.0",
+    "jax": "0.6.2"
+  }
+}
