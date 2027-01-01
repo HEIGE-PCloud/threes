@@ -101,3 +101,17 @@ fitted students to assess whether including them helped.
 Run `python experiments/swipe-v8-g12-capacity/check.py results` on the archived
 results directory to verify checksums, game IDs, statistics and intervals.
 The checker uses NumPy and does not need a GPU.
+
+## Independent comparison
+
+After seeing the ordered-line result on the first panel, we added a new test
+of the strongest fixed-budget challenger. Choose the highest mean among
+head, attention, hybrid and lanes. Freeze this choice and both exported EMAs
+before revealing any new scores. Evaluate it against base on 32,768 new
+deals starting at 892,400,000. Report the paired mean score difference
+on this second panel separately. Win counts and tile rates are secondary.
+This addresses selection on the first panel. It still uses one training seed.
+
+Save the analysis commit in confirm.revision and run
+`../threes-lab/.venv/bin/python -Bu -m scripts.jax_zero.line_capacity_confirm`.
+Read results/confirmation.json after both runs finish.

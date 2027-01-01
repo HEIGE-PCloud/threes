@@ -6,6 +6,7 @@ import numpy as np
 
 from . import learn, line_model, line_online
 from . import line_capacity as cap
+from .line_capacity_confirm import select
 from .line_capacity_probe import ablate, interval
 from .test_line_model import examples
 
@@ -35,6 +36,20 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(len(np.unique(rel)), 10)
         for p in learn.permutations()[:, :16]:
             np.testing.assert_array_equal(rel[np.ix_(p, p)], rel)
+
+    def test_fixed_budget_selection(self):
+        scores = {
+            "base": 1,
+            "head": 2,
+            "attention": 3,
+            "hybrid": 4,
+            "lanes": 5,
+            "8m": 6,
+        }
+        self.assertEqual(
+            select({k: {"games": {"mean_score": v}} for k, v in scores.items()}),
+            "lanes",
+        )
 
     def test_clustered_interval(self):
         values = np.array([1.0, 2.0, 4.0])
