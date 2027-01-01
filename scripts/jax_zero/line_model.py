@@ -121,7 +121,8 @@ def _pass(x, b):
     return x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
 
 
-def forward(w, rows):
+def direction_features(w, rows):
+    """One shared 160-dimensional representation per U, D, L, R action."""
     tiles = rows[:, :16].astype("i").reshape(-1, 4, 4)
     ctx = jnp.concatenate(
         [nn.one_hot(rows[:, 16].astype("i"), 16), rows[:, 17:22]], axis=1
@@ -143,15 +144,25 @@ def forward(w, rows):
     opposite = axes[:, :, ::-1].reshape(h.shape)
     other = jnp.repeat((axes[:, ::-1, 0] + axes[:, ::-1, 1]) * 0.5, 2, axis=1)
     features = jnp.concatenate([h, opposite, other], axis=-1)
-    hidden = normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"])
-    policy = value = hidden
+    return normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"])
+
+
+def policy_logits(w, hidden, rows):
+    policy = hidden
     if "policy_hidden" in w:
         policy = nn.gelu(linear(hidden, w["policy_hidden"]))
+    logits = linear(policy, w["policy"])[..., 0]
+    return jnp.where(rows[:, 22:26] > -1000, logits, -1e6)
+
+
+def forward(w, rows):
+    hidden = direction_features(w, rows)
+    logits = policy_logits(w, hidden, rows)
+    value = hidden
     if "value_hidden" in w:
         # Transform each direction before pooling so the score can depend on
         # differences between directions while remaining invariant under D4.
         value = nn.gelu(linear(hidden, w["value_hidden"]))
-    logits = linear(policy, w["policy"])[..., 0]
     pooled = ((value[:, 0] + value[:, 1]) + (value[:, 2] + value[:, 3])) * 0.25
     head = w["gain"] if "gain" in w else w["value"]
-    return jnp.where(rows[:, 22:26] > -1000, logits, -1e6), linear(pooled, head)
+    return logits, linear(pooled, head)
