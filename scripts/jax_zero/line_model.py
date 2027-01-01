@@ -118,11 +118,15 @@ def _pool(x, query):
 def _pass(x, b):
     lines = _ordered(normalize(x, b["ln"]))
     x = x + _exchange(linear(nn.gelu(linear(lines, b["read"])), b["write"]))
-    return x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
+    x = x + linear(nn.gelu(linear(normalize(x, b["ln2"]), b["up"])), b["down"])
+    if "attention" in b:
+        from .line_capacity import attend
+
+        x = attend(x, b["attention"])
+    return x
 
 
-def direction_features(w, rows):
-    """One shared 160-dimensional representation per U, D, L, R action."""
+def _direction_inputs(w, rows):
     tiles = rows[:, :16].astype("i").reshape(-1, 4, 4)
     ctx = jnp.concatenate(
         [nn.one_hot(rows[:, 16].astype("i"), 16), rows[:, 17:22]], axis=1
@@ -138,26 +142,38 @@ def direction_features(w, rows):
         x = x + jnp.tanh(w["repeat_gate"]) * (refined - x)
 
     lines = _ordered(normalize(x, w["norm"]))
-    h = _pool(nn.gelu(linear(lines, w["pool"])), w.get("pool_query"))
+    lanes = nn.gelu(linear(lines, w["pool"]))
+    h = _pool(lanes, w.get("pool_query"))
     # Describe each direction by itself, its opposite and the other axis.
     axes = h.reshape(len(h), 2, 2, -1)
     opposite = axes[:, :, ::-1].reshape(h.shape)
     other = jnp.repeat((axes[:, ::-1, 0] + axes[:, ::-1, 1]) * 0.5, 2, axis=1)
     features = jnp.concatenate([h, opposite, other], axis=-1)
-    return normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"])
+    return normalize(nn.gelu(linear(features, w["direction"])), w["out_norm"]), lanes
 
 
-def policy_logits(w, hidden, rows):
+def direction_features(w, rows):
+    """One shared 160-dimensional representation per U, D, L, R action."""
+    return _direction_inputs(w, rows)[0]
+
+
+def policy_logits(w, hidden, rows, lanes=None):
     policy = hidden
     if "policy_hidden" in w:
         policy = nn.gelu(linear(hidden, w["policy_hidden"]))
     logits = linear(policy, w["policy"])[..., 0]
+    if "lane_policy" in w:
+        from .line_capacity import lane_scores
+
+        if lanes is None:
+            raise ValueError("ordered lane features required")
+        logits = logits + lane_scores(lanes, w["lane_policy"])
     return jnp.where(rows[:, 22:26] > -1000, logits, -1e6)
 
 
 def forward(w, rows):
-    hidden = direction_features(w, rows)
-    logits = policy_logits(w, hidden, rows)
+    hidden, lanes = _direction_inputs(w, rows)
+    logits = policy_logits(w, hidden, rows, lanes)
     value = hidden
     if "value_hidden" in w:
         # Transform each direction before pooling so the score can depend on
