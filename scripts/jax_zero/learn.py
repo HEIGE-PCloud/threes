@@ -44,9 +44,19 @@ def outcome_targets(rows):
     return jnp.concatenate([ranks >= jnp.arange(9, 16), survive], axis=1)
 
 
+def pairwise_policy_loss(logits, labels, legal):
+    """Rank the one-hot teacher choice above each other legal move."""
+    winner = (logits * labels).sum(1, keepdims=True)
+    rivals = legal & (labels == 0)
+    penalties = jnp.where(rivals, nn.softplus(logits - winner), 0.0)
+    return (penalties.sum(1) / jnp.maximum(1, rivals.sum(1))).mean()
+
+
 def outcome_loss(w, rows, mode):
     """Retain policy distillation. Neither score column contributes a gradient."""
     logits, y = network.forward(w, rows[:, :26])
+    if mode == "pairwise":
+        return pairwise_policy_loss(logits, rows[:, 26:30], rows[:, 22:26] == 0)
     policy = -(nn.log_softmax(logits) * rows[:, 26:30]).sum(1)
     if mode == "policy":
         return policy.mean()
