@@ -14,8 +14,8 @@ def require(ok, msg):
         raise ValueError(msg)
 
 
-def read(folder, name, record, spec):
-    path = folder / f"{name}.npy"
+def read(folder, name, record, spec, prefix=""):
+    path = folder / f"{prefix}{name}.npy"
     g = record["games"]
     require(hashlib.sha256(path.read_bytes()).hexdigest() == g["sha256"], path)
     rows = np.load(path, allow_pickle=False)
@@ -42,6 +42,40 @@ def read(folder, name, record, spec):
     )
 
 
+def check_paired(delta, stats):
+    m = delta.mean(0)
+    half = 1.96 * delta.std(0, ddof=1) / np.sqrt(len(delta))
+    for i, key in enumerate(("score", "early_percent", "6144_percent", "win_percent")):
+        np.testing.assert_allclose(stats[key], [m[i], m[i] - half[i], m[i] + half[i]])
+
+
+def confirm(folder, results):
+    info = json.loads((folder / "confirmation.json").read_text())
+    digest = hashlib.sha256((folder / "report.json").read_bytes()).hexdigest()
+    require(info["screen"] == digest, "different screen")
+    require(
+        info["games"] == 32768
+        and info["seed"] == 892400000
+        and info["simulations"] == 0,
+        "different confirmation spec",
+    )
+    winner = max(
+        ("head", "attention", "lanes", "hybrid"),
+        key=lambda k: results[k]["games"]["mean_score"],
+    )
+    require(winner == info["selected"], "selection changed")
+    arrays = {}
+    for name in ("base", winner):
+        summary = info["results"][name]
+        require(summary["model"] == results[name]["model"], "weights changed")
+        arrays[name] = read(
+            folder, name, results[name] | {"games": summary}, info, prefix="confirm-"
+        )
+        print(name, arrays[name].mean(0), summary["wins"])
+    check_paired(arrays[winner] - arrays["base"], info["paired"])
+    print("Independent comparison", info["paired"])
+
+
 def check(folder):
     report = json.loads((folder / "report.json").read_text())
     spec = report["settings"]
@@ -65,15 +99,7 @@ def check(folder):
             end = curve[-1]
             refs = ["original"] if name == "base" else ["original", "base"]
             for ref in refs:
-                delta = x - data[ref]
-                m = delta.mean(0)
-                half = 1.96 * delta.std(0, ddof=1) / np.sqrt(len(delta))
-                for i, key in enumerate(
-                    ("score", "early_percent", "6144_percent", "win_percent")
-                ):
-                    np.testing.assert_allclose(
-                        g["vs_" + ref][key], [m[i], m[i] - half[i], m[i] + half[i]]
-                    )
+                check_paired(x - data[ref], g["vs_" + ref])
         delta = x[:, 0] - data["base"][:, 0]
         mean = delta.mean()
         half = z * delta.std(ddof=1) / np.sqrt(len(delta))
@@ -86,6 +112,8 @@ def check(folder):
             f"{name:10s} {x[:, 0].mean():7.0f} {x[:, 1].mean():6.2f} {x[:, 2].mean():5.2f} {g['wins']:5d}  "
             f"{end['train']['kl']:.6f}  {end['held']['kl']:.6f}  {comparison}"
         )
+    if (folder / "confirmation.json").exists():
+        confirm(folder, results)
 
 
 if __name__ == "__main__":
