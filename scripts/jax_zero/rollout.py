@@ -61,7 +61,13 @@ def policy(weights, states, keys, simulations, gamma, explore, tree="baseline"):
             gamma=gamma,
             explore=explore,
         )
-    if tree == "baseline":
+    if tree == "root-scaled":
+        from . import root_trial
+
+        result = root_trial.run(
+            weights, states, keys, simulations, method="scaled", explore=explore
+        )
+    elif tree == "baseline":
         result = search.search(weights, states, keys, simulations, gamma, explore)
     else:
         from . import fast_tree

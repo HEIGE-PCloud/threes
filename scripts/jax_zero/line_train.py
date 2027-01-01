@@ -9,7 +9,7 @@ from pathlib import Path
 import jax
 import numpy as np
 
-from . import game, line_actor, line_bootstrap, line_model, v1
+from . import game, line_actor, line_bootstrap, line_model, line_progress, v1
 from . import scale_trial as scale
 from . import v1_metrics as metrics
 from . import v1_stream as streams
@@ -202,8 +202,10 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             "started": time.time(),
             "updates": config["steps"] if g else config["initial_age"],
         }
-        recent = None
+        recent = correction_probe = None
         if g:
+            if "scaled_after" in config:
+                starts = line_progress.prefixes(stream)
             v1.live(root, g, "Starting self-play")
             current, rows, unseen = line_actor.collect(
                 root,
@@ -232,6 +234,14 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             hold = (hold + [unseen])[-window_size:]
             recent = metrics.sample(np.concatenate(hold), metrics.SIZE, v1.SEED + g)
             row["self_play"] = current
+            if "scaled_after" in config:
+                stats, fresh = line_progress.record(
+                    root, out, g, config["scaled_after"], window_size, starts, pools
+                )
+                row.update(stats)
+                correction_probe = line_progress.prepare(
+                    state[3], unseen, fresh, config["seed"] + g
+                )
         state, curve, probe, count, elapsed = v1.fit(
             root,
             g,
@@ -246,6 +256,8 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             steps=config["steps"],
             switch_after=config.get("switch_after", 0),
         )
+        if correction_probe is not None:
+            row["corrections"] = line_progress.finish(state[3], correction_probe)
         diag, validation = v1.validate(
             root,
             g,

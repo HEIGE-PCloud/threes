@@ -20,6 +20,8 @@ FIT_SEED = 71003001
 WINDOW = line_million.LAST - line_million.FIRST + 1
 MODEL = line_million.MODELS["large"]
 CHECKSUM = "36c85eb8e6180432a06eab9b850891dd50ef97ed684ce661a114d9fd3241019f"
+V8_GENERATION = 12
+V8_MANIFEST = "4ff0e9c81628c1c4cf482dd0632c6c2447b30cf3392edfd1f060add8e9fa163f"
 V2_GENERATION = 20
 V2_MANIFEST = "c91589e85aeea9c75586a79ff25a259acf6d5fa653bcab2e1d82ba456788c2d4"
 V4_GENERATION = 31
@@ -113,6 +115,17 @@ def v8_settings(commit):
     }
 
 
+def v9_settings(commit):
+    return v8_settings(commit) | {
+        "architecture": "swipe-line-v9",
+        "scaled_after": V8_GENERATION,
+        "v8_sha256": V8_MANIFEST,
+        "actor": line_actor.settings(
+            "root-scaled", MODEL["depth"], scalar=True, gain=True
+        ),
+    }
+
+
 def completed(config, latest):
     old = min(latest, config.get("group_switch_after", 0))
     return (
@@ -122,6 +135,16 @@ def completed(config, latest):
 
 
 def restore(root, initial, config):
+    if "scaled_after" in config:
+        boundary = config["scaled_after"]
+        parent = v1.folder(root, boundary)
+        if (
+            not v1.folder(root, 0).is_dir()
+            or not (parent / "hashes.json").is_file()
+            or v1.digest(parent / "hashes.json") != config["v8_sha256"]
+            or v1.read(root / "progress.json")["latest"] < boundary
+        ):
+            raise ValueError("expected V8 Gen 12 history")
     switch = config.get("switch_after", 0)
     if switch:
         parent = v1.folder(root, switch)
@@ -342,14 +365,26 @@ def initialize_score(root, config, state, stream, pools, fixed, progress):
 
 
 def run(
-    root, source, initial, commit, *, v4=False, v5=False, v6=False, v7=False, v8=False
+    root,
+    source,
+    initial,
+    commit,
+    *,
+    v4=False,
+    v5=False,
+    v6=False,
+    v7=False,
+    v8=False,
+    v9=False,
 ):
     if jax.default_backend() != "gpu":
         raise RuntimeError("GPU required")
-    scalar = v6 or v7 or v8
+    scalar = v6 or v7 or v8 or v9
     if scalar != (initial is None):
         raise ValueError("provide an initial checkpoint only for V2, V4 and V5")
-    if v8:
+    if v9:
+        config = v9_settings(commit)
+    elif v8:
         config = v8_settings(commit)
     elif v7:
         config = v7_settings(commit)
@@ -362,7 +397,11 @@ def run(
         raise ValueError("settings mismatch")
     v1.save(path, config)
     line_actor.prepare(
-        root, variant="base", passes=MODEL["depth"], scalar=scalar, gain=v8
+        root,
+        variant="root-scaled" if v9 else "base",
+        passes=MODEL["depth"],
+        scalar=scalar,
+        gain=v8 or v9,
     )
     progress, state, stream = restore(root, initial, config)
     print(
@@ -396,7 +435,9 @@ def run(
         pools,
         held,
         fixed,
-        minimum=line_train.MIN_ROWS if v7 or v8 else (8 if v5 or v6 else 26) * 4194304,
+        minimum=line_train.MIN_ROWS
+        if v7 or v8 or v9
+        else (8 if v5 or v6 else 26) * 4194304,
     )
 
 
@@ -430,6 +471,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Use normalized discounted gains with CNN-style search",
     )
+    version.add_argument(
+        "--v9",
+        action="store_true",
+        help="Continue V8 Gen 12 with root-scaled PUCT and the same value objective",
+    )
     a = p.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
     with (a.run / "trainer.lock").open("a") as lock:
@@ -445,6 +491,7 @@ if __name__ == "__main__":
                 v6=a.v6,
                 v7=a.v7,
                 v8=a.v8,
+                v9=a.v9,
             )
         except BaseException as exc:
             v1.save(a.run / "failure.json", {"error": str(exc), "time": time.time()})

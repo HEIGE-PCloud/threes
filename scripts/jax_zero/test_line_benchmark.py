@@ -11,7 +11,11 @@ from . import line_benchmark as bench
 
 class BenchmarkTest(unittest.TestCase):
     def test_checkpoint_objective_and_integrity(self):
-        for config in (line_online.v7_settings("a"), line_online.v8_settings("b")):
+        for config in (
+            line_online.v7_settings("a"),
+            line_online.v8_settings("b"),
+            line_online.v9_settings("c"),
+        ):
             with TemporaryDirectory() as d:
                 root = Path(d)
                 folder = v1.folder(root, 12)

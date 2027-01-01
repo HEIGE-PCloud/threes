@@ -11,9 +11,11 @@ def settings(tree, passes=3, *, scalar=False, gain=False):
         if scalar
         else {"milestones": UTILITY}
     )
+    if tree == "root-scaled" and not gain:
+        raise ValueError("root scaling requires discounted gain")
     if gain:
-        if not scalar or tree != "baseline":
-            raise ValueError("discounted gain requires scalar baseline search")
+        if not scalar or tree not in ("baseline", "root-scaled"):
+            raise ValueError("discounted gain requires scalar PUCT search")
         target = {
             "value": "discounted_gain",
             "discount": game.GAIN_DISCOUNT,
@@ -38,15 +40,17 @@ def prepare(root, *, report=None, variant=None, passes=3, scalar=False, gain=Fal
         tree = (
             training_search.Plan.from_settings(params, v1.BATCH, v1.SIMULATIONS)
             if params.get("tree") == "staged"
-            else "baseline"
+            else params.get("tree", "baseline")
         )
+        if isinstance(tree, str) and tree not in ("baseline", "root-scaled"):
+            raise ValueError("unknown pinned search")
         if settings(tree, passes, scalar=scalar, gain=gain) != config:
             raise ValueError("incompatible self-play settings")
         return tree
     if variant in ("policy768", "drift768") and report is None:
         tree = training_search.Plan(variant.removesuffix("768"), direct=3)
-    elif variant == "base" and report is None:
-        tree = "baseline"
+    elif variant in ("base", "root-scaled") and report is None:
+        tree = "baseline" if variant == "base" else variant
     else:
         if not report or not variant:
             raise ValueError("choose a completed routing report and variant")
@@ -101,7 +105,8 @@ def collect(
         root, passes=passes, scalar=scalar, gain=network.discounted_gain(weights)
     )
     if scalar and (
-        stream.history.gamma != network.discount(weights) or tree != "baseline"
+        stream.history.gamma != network.discount(weights)
+        or tree not in ("baseline", "root-scaled")
     ):
         raise ValueError("scalar search and replay discount must match the model")
     if len(stream.stream.ids) != v1.BATCH:

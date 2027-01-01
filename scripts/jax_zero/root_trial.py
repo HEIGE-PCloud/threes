@@ -1,4 +1,4 @@
-"""Frozen V8 search ablations. Production policy targets are unchanged."""
+"""V8 search ablations and the root-scaled PUCT teacher for V9."""
 
 from functools import partial
 from typing import NamedTuple
@@ -100,13 +100,15 @@ def chance(supports, move, visits, limit, win):
     return draw, use, jnp.where(use, weight, 1.0)
 
 
-def run(weights, states, keys, simulations, *, method):
+def run(weights, states, keys, simulations, *, method, explore=False):
+    if explore and method != "scaled":
+        raise ValueError("only root-scaled PUCT is enabled for online training")
     if method not in METHODS or not network.discounted_gain(weights):
         raise ValueError("expected V8 and a known root experiment")
     if simulations < 8 or simulations % 2:
         raise ValueError("need two stages with at least four visits each")
     obs, root = search.evaluate(weights, states)
-    root, tree = search.initialize(root, keys, simulations, False)
+    root, tree = search.initialize(root, keys, simulations, explore)
     legal = root.prior > 0
     half = simulations // 2
     if method == "stratified":
@@ -150,7 +152,7 @@ def run(weights, states, keys, simulations, *, method):
             tree.visits[:, 0],
             tree.total[:, 0],
             simulations,
-            False,
+            explore,
         )
     tree = grow(tree, legal, 0, half)
     scores = jax.vmap(ranking)(root, tree.visits[:, 0], tree.total[:, 0])

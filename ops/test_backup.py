@@ -41,6 +41,18 @@ class Transfers(unittest.TestCase):
             "model": cfg["model"] | {"discounted_gain": True},
         }
         self.assertEqual(expected_steps(gain, 20), 624000)
+        v9 = gain | {
+            "architecture": "swipe-line-v9",
+            "scaled_after": 12,
+            "actor": gain["actor"]
+            | {"search": {"tree": "root-scaled", "simulations": 256}},
+        }
+        self.assertEqual(expected_steps(v9, 12), 528000)
+        self.assertEqual(expected_steps(v9, 13), 540000)
+        with self.assertRaises(ValueError):
+            expected_steps(v9 | {"actor": gain["actor"]}, 13)
+        with self.assertRaises(ValueError):
+            expected_steps(v9, 11)
         for bad in (
             {"discount": 1.0},
             {"model": cfg["model"]},

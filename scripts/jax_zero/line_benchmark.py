@@ -102,12 +102,12 @@ def load_chunk(path, lanes):
 def load_actor(root, gen, config):
     """V7 and V8 have the same tensor shapes but different value units and keys."""
     version = config["architecture"]
-    if version in ("swipe-line-v7", "swipe-line-v8"):
-        settings = (
-            line_online.v8_settings
-            if version.endswith("8")
-            else line_online.v7_settings
-        )
+    if version in ("swipe-line-v7", "swipe-line-v8", "swipe-line-v9"):
+        settings = {
+            "swipe-line-v7": line_online.v7_settings,
+            "swipe-line-v8": line_online.v8_settings,
+            "swipe-line-v9": line_online.v9_settings,
+        }[version]
         expected = settings(config["commit"])
         for key in ("actor", "model", "discount", "parameters"):
             if config[key] != expected[key]:
@@ -123,12 +123,18 @@ def load_actor(root, gen, config):
     return line_corrections.checkpoint(root, gen)
 
 
-def run(root, gen, out, seed, count, sims, revision, method="baseline"):
+def run(root, gen, out, seed, count, sims, revision, method=None):
     if jax.default_backend() != "gpu":
         raise RuntimeError("expected a GPU")
     if count < 1 or sims < 0 or seed < 0 or seed + count + 31 >= 2**32:
         raise ValueError("invalid budget or game range")
     config = v1.read(root / "settings.json")
+    if method is None:
+        method = (
+            "scaled"
+            if sims and config["architecture"] == "swipe-line-v9"
+            else "baseline"
+        )
     weights = load_actor(root, gen, config)
     net = line_actor.model(weights, 6)
     width = ((count + 31) // 32) * 32
@@ -147,7 +153,7 @@ def run(root, gen, out, seed, count, sims, revision, method="baseline"):
         "precision": "bf16",
         "parameters": sum(x.size for x in jax.tree.leaves(weights)),
     }
-    if config["architecture"] in ("swipe-line-v7", "swipe-line-v8"):
+    if config["architecture"] in ("swipe-line-v7", "swipe-line-v8", "swipe-line-v9"):
         settings.update(
             architecture=config["architecture"], discount=config["discount"]
         )
@@ -234,9 +240,7 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=791400000)
     p.add_argument("--games", type=int, default=1000)
     p.add_argument("--simulations", type=int, default=1024)
-    p.add_argument(
-        "--method", choices=("baseline", *root_trial.METHODS), default="baseline"
-    )
+    p.add_argument("--method", choices=("baseline", *root_trial.METHODS), default=None)
     a = p.parse_args()
     a.output.mkdir(exist_ok=True, parents=True)
     with (a.output / "lock").open("a") as lock:
