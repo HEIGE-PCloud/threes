@@ -153,7 +153,11 @@ def run(root, gen, out, seed, count, sims, revision, method="baseline"):
         )
     if method != "baseline":
         settings["root_method"] = method
-        settings["policy"] = "visits" if method == "scaled" else "finalist_softmax"
+        settings["policy"] = (
+            "visits" if method in root_trial.SCALED else "finalist_softmax"
+        )
+        if method == "full-tree":
+            settings["scale_gain_at_all_depths"] = True
     dest = out / "settings.json"
     if dest.exists() and v1.read(dest) != settings:
         raise ValueError("different benchmark settings")

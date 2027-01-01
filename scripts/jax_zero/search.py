@@ -128,11 +128,23 @@ def last_max(x):
     return 3 - jnp.argmax(x[..., ::-1], axis=-1)
 
 
-def select(node, visits, total, root, *, probability=False, exploration=PUCT):
+def scaled_utility(node, q):
+    """Scale only the selection term, relative to this position's gain forecast."""
+    scale = jnp.maximum(node.value, 128.0 + node.points / 12.0)
+    return q / (q + scale)
+
+
+def select(
+    node, visits, total, root, *, probability=False, exploration=PUCT, scale_gain=False
+):
     q = jnp.where(visits > 0, total / jnp.maximum(1, visits), node.value)
     prior = node.prior
     u = exploration * jnp.sqrt(visits.sum() + 1) * prior / (1 + visits)
-    puct = (q if probability else q / (q + 128.0 + node.points / 12.0)) + u
+    if scale_gain:
+        # Unvisited moves also need their first-play estimate in selection units.
+        puct = scaled_utility(node, q) + u
+    else:
+        puct = (q if probability else q / (q + 128.0 + node.points / 12.0)) + u
     uncovered = (prior > 0) & (visits == 0)
     coverage = jnp.where(uncovered, prior, -jnp.inf)
     return last_max(
@@ -142,7 +154,16 @@ def select(node, visits, total, root, *, probability=False, exploration=PUCT):
     )
 
 
-def descend(tree, root, key, root_choice=None, *, probability=False, exploration=PUCT):
+def descend(
+    tree,
+    root,
+    key,
+    root_choice=None,
+    *,
+    probability=False,
+    exploration=PUCT,
+    scale_gain=False,
+):
     """Vmap masks lanes as soon as they hit an unseen outcome or terminate."""
 
     def step(carry):
@@ -155,6 +176,7 @@ def descend(tree, root, key, root_choice=None, *, probability=False, exploration
             idx == 0,
             probability=probability,
             exploration=exploration,
+            scale_gain=scale_gain,
         )
         rng, sub = random.split(rng)
         draw = random.uniform(sub, (5,))
@@ -232,18 +254,25 @@ def initialize(root, keys, simulations, explore):
     return root, initial
 
 
-def grow(weights, states, keys, tree, start, stop, gamma, *, root_plan=None):
+def grow(
+    weights, states, keys, tree, start, stop, gamma, *, root_plan=None, scale_gain=False
+):
     """Continue after start completed simulations until stop are complete."""
     probability = isinstance(weights, OutcomeModel)
     exploration = weights.exploration if probability else PUCT
     # Both terminal objectives use Q directly, with no intermediate gains.
     terminal_score = network.final_score(weights)
+    if scale_gain and not network.discounted_gain(weights):
+        raise ValueError("full-tree scaling requires discounted gain")
     if network.discounted_gain(weights):
         # Pin the objective even when a caller uses the legacy search default.
         gamma = game.GAIN_DISCOUNT
     walk = jax.vmap(
         partial(
-            descend, probability=probability or terminal_score, exploration=exploration
+            descend,
+            probability=probability or terminal_score,
+            exploration=exploration,
+            scale_gain=scale_gain,
         )
     )
 

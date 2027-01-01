@@ -56,7 +56,10 @@ supervisorctl start threes-distill-g12
 
 The queue waits without loading JAX until both search workers have exited and
 all seven search results are complete. It verifies matched deal IDs and CSV
-checksums before starting. The eight-hour process timeout includes queue time.
+checksums before starting. The service enables `--full-tree` to run the
+[full-tree PUCT comparison](BENCHMARK.md) after those seven results and before
+the students. All five students still use the original V8 teacher and controls.
+The eight-hour process timeout includes queue time.
 The V8 trainer stays paused. No service is exposed on the network.
 
 Read `results/live.json` for progress and `results/report.json` for completed

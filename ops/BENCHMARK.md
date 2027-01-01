@@ -58,7 +58,7 @@ Each checkout has a `benchmark.revision` file with its commit ID. The
 Supervisor jobs run once. The second job waits for the first to finish,
 checks that the four reports exist and writes to the same results directory.
 
-All three alternatives change only the current decision at the tree root.
+The first three alternatives change only the current decision at the tree root.
 The tree below that decision keeps the original stochastic PUCT and backs
 up point gains with discount 0.995. The model and real draw stream stay fixed.
 
@@ -80,6 +80,14 @@ up point gains with discount 0.995. The model and real draw stream stay fixed.
   insertion line, pending bonus candidate and next hint. Their average equals
   the exact one-step expectation under the model. Subsequent visits sample
   normally. If K is too large all visits to that action sample normally.
+
+**Full-tree scaled PUCT** uses the same root selector as scaled PUCT and
+applies the transform inside the tree as well. Each node uses its own value
+forecast and board score. The transform also applies to the initial value
+of an unvisited move. Forced coverage stays at the root. Backups still use
+point gains with discount 0.995. Compare directly against root-only scaling
+on the same 2,048 deals starting at 812,800,000 with 256 simulations per move.
+The stock V8 comparison is also reported.
 
 Run `python -m scripts.jax_zero.root_report results` to regenerate
 `paired.json`. The primary comparison is mean terminal score against

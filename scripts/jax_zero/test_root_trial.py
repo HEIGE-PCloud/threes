@@ -20,6 +20,40 @@ def position():
 
 
 class RootTest(unittest.TestCase):
+    def test_full_tree_scales_child_with_own_value(self):
+        # Both searches take the same root action and sample the same insertion.
+        # At its child only the local gain scale makes action 1 preferable.
+        node = search.Evaluation(
+            jnp.array([[1.0, 0.0, 0.0, 0.0], [0.6, 0.4, 0.0, 0.0]]),
+            jnp.array([10.0, 8700.0]),
+            jnp.array([9, 12]),
+            jnp.array([-1, -1]),
+        )
+        tree = search.Tree(
+            node,
+            jnp.full(2, -1),
+            jnp.zeros(2),
+            jnp.array([[0] * 4, [10, 10, 0, 0]]),
+            jnp.array([[0.0] * 4, [87000.0, 95700.0, 0.0, 0.0]]),
+        )
+        state = position()
+        key = jax.random.key(12)
+        first, tag, _, _ = search.descend(tree, state, key)
+        self.assertEqual(first.moves, state.moves + 1)
+        tree = tree._replace(tag=tree.tag.at[1].set(tag))
+        for scaled, expected in ((False, 0), (True, 1)):
+            leaf, edge, _, _ = search.descend(tree, state, key, scale_gain=scaled)
+            self.assertEqual(leaf.moves, state.moves + 2)
+            self.assertEqual(edge // search.OUTCOMES, 4 + expected)
+
+    def test_full_tree_scales_unvisited_moves_without_forcing_coverage(self):
+        node = search.Evaluation(jnp.array([0.99, 0.01, 0.0, 0.0]), 8700.0, 9.0, -1)
+        visits = jnp.array([1, 0, 0, 0])
+        total = jnp.array([9570.0, 0.0, 0.0, 0.0])
+        self.assertEqual(search.select(node, visits, total, True, scale_gain=True), 1)
+        self.assertEqual(search.select(node, visits, total, False, scale_gain=True), 0)
+        np.testing.assert_allclose(search.scaled_utility(node, 8700.0), 0.5)
+
     def test_exact_chance_marginals(self):
         state = position()
         for slots, expected in (
@@ -90,11 +124,13 @@ class RootTest(unittest.TestCase):
         states = states._replace(board=states.board.at[0].set(win))
         keys = jax.random.split(jax.random.key(12), 4)
         w = tiny()
+        forced_gain = search.evaluate(w, states)[1].value[0]
         for method in trial.METHODS:
             run = jax.jit(trial.run, static_argnames=("simulations", "method"))
             out = run(w, states, keys, 256, method=method)
             np.testing.assert_array_equal(out.visits.sum(1), 256)
             self.assertEqual(int(out.action[0]), 2)
+            np.testing.assert_allclose(out.total[0, 2], 256 * forced_gain, rtol=1e-5)
             self.assertTrue(jnp.isfinite(out.total).all())
             self.assertTrue(jnp.isfinite(out.policy).all())
             np.testing.assert_allclose(out.policy.sum(1), 1.0, atol=1e-6)

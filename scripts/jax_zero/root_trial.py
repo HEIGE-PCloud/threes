@@ -1,4 +1,4 @@
-"""Frozen V8 root-only search ablations. Production policy targets are unchanged."""
+"""Frozen V8 search ablations. Production policy targets are unchanged."""
 
 from functools import partial
 from typing import NamedTuple
@@ -9,14 +9,14 @@ from jax import lax
 
 from . import game, network, search
 
-METHODS = ("scaled", "halving", "stratified")
+SCALED = ("scaled", "full-tree")
+METHODS = (*SCALED, "halving", "stratified")
 
 
 def utility(node, visits, total):
     """Center the saturating selection curve near the predicted remaining gain."""
     q = jnp.where(visits > 0, total / jnp.maximum(visits, 1), node.value)
-    scale = jnp.maximum(node.value, 128.0 + node.points / 12.0)
-    return q / (q + scale)
+    return search.scaled_utility(node, q)
 
 
 def scaled_action(node, visits, total):
@@ -116,7 +116,7 @@ def run(weights, states, keys, simulations, *, method):
         limit = half // legal.sum(1)
 
     def plan(mask, visits, total):
-        if method == "scaled":
+        if method in SCALED:
             action = jax.vmap(scaled_action)(root, visits, total)
         else:
             action = jax.vmap(balanced)(mask, root.prior, visits)
@@ -137,9 +137,10 @@ def run(weights, states, keys, simulations, *, method):
             stop,
             game.GAIN_DISCOUNT,
             root_plan=partial(plan, mask),
+            scale_gain=method == "full-tree",
         )
 
-    if method == "scaled":
+    if method in SCALED:
         tree = grow(tree, legal, 0, simulations)
         return search.finish(
             obs,

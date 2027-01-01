@@ -1,6 +1,7 @@
 """Wait outside JAX until both frozen search jobs have published their reports."""
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -22,6 +23,7 @@ EXPECTED = {
     "v8-g12-s256-halving",
     "v8-g12-s256-stratified",
 }
+FULL_TREE = "v8-g12-s256-full-tree"
 
 
 def ready(states, complete):
@@ -55,7 +57,62 @@ def preflight(revision):
     print(json.dumps(study.settings(revision)), flush=True)
 
 
-def wait(revision):
+def benchmark_full_tree(revision, summary):
+    """Run one extra search before any student can acquire the GPU."""
+    # Keep the parent process free of JAX and its GPU allocator.
+    digest = hashlib.sha256((ROOT / "gen-0012/model.npz").read_bytes()).hexdigest()
+    if (summary["seed"], summary["games"], summary["checkpoints"]["v8"]) != (
+        812800000,
+        2048,
+        digest,
+    ):
+        raise ValueError("full-tree comparison requires the matched V8 controls")
+    if FULL_TREE not in summary["means"]:
+        status = {
+            "phase": "Full-tree PUCT benchmark",
+            "time": time.time(),
+            "revision": revision,
+            "progress": str(SEARCH / FULL_TREE / "live.json"),
+        }
+        print(status, flush=True)
+        tmp = OUT / "live.tmp"
+        tmp.write_text(json.dumps(status, indent=2))
+        tmp.replace(OUT / "live.json")
+        subprocess.run(
+            [
+                sys.executable,
+                "-Bu",
+                "-m",
+                "scripts.jax_zero.line_benchmark",
+                str(ROOT),
+                "12",
+                str(SEARCH / FULL_TREE),
+                "--revision",
+                revision,
+                "--seed",
+                str(summary["seed"]),
+                "--games",
+                str(summary["games"]),
+                "--simulations",
+                "256",
+                "--method",
+                "full-tree",
+            ],
+            check=True,
+        )
+    subprocess.run(
+        [sys.executable, "-Bu", "-m", "scripts.jax_zero.root_report", str(SEARCH)],
+        check=True,
+    )
+    paired = json.loads((SEARCH / "paired.json").read_text())
+    if (
+        FULL_TREE + " minus v8-g12-s256-scaled"
+        not in paired["paired_difference_and_approx_95pct_interval"]
+    ):
+        raise ValueError("missing comparison against root-only scaling")
+
+
+def wait(revision, full_tree=False):
     OUT.mkdir(exist_ok=True)
     while True:
         if (OUT / "STOP").exists():
@@ -84,7 +141,9 @@ def wait(revision):
             "revision": revision,
             "time": time.time(),
             "workers": states,
-            "pending": sorted(EXPECTED - complete),
+            "pending": sorted(
+                (EXPECTED | ({FULL_TREE} if full_tree else set())) - complete
+            ),
         }
         tmp = OUT / "live.tmp"
         tmp.write_text(json.dumps(status, indent=2))
@@ -96,6 +155,10 @@ def wait(revision):
     summary = root_report.summarize(SEARCH)
     if not EXPECTED <= summary["means"].keys():
         raise ValueError("incomplete paired comparison")
+    if full_tree:
+        benchmark_full_tree(revision, summary)
+        if (OUT / "STOP").exists():
+            return
     print("Search complete. Starting five-student study.", flush=True)
     os.execv(
         sys.executable,
@@ -116,9 +179,10 @@ def wait(revision):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--full-tree", action="store_true")
     args = parser.parse_args()
     revision = Path("study.revision").read_text().strip()
     if args.check:
         preflight(revision)
     else:
-        wait(revision)
+        wait(revision, args.full_tree)

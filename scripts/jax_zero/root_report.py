@@ -78,6 +78,7 @@ def summarize(results):
     pairs.extend((f"v{v}-g12-s256", f"v{v}-g12-s0") for v in (7, 8))
     for method, previous in (
         ("scaled", ""),
+        ("full-tree", "-scaled"),
         ("halving", "-scaled"),
         ("stratified", "-halving"),
     ):

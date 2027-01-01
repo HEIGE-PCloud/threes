@@ -1,5 +1,7 @@
 """Small, offline checks for the five-arm Gen 12 study."""
 
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +19,51 @@ from .test_line_gain import tiny
 
 
 class DistillationTests(unittest.TestCase):
+    def test_full_tree_queue_is_matched_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            (path / "gen-0012").mkdir()
+            (path / "gen-0012/model.npz").write_bytes(b"model")
+            summary = {
+                "seed": data.EVAL_SEED,
+                "games": data.GAMES,
+                "means": {},
+                "checkpoints": {"v8": hashlib.sha256(b"model").hexdigest()},
+            }
+            key = queue.FULL_TREE + " minus v8-g12-s256-scaled"
+            (path / "paired.json").write_text(
+                json.dumps({"paired_difference_and_approx_95pct_interval": {key: {}}})
+            )
+            with (
+                patch.multiple(queue, ROOT=path, OUT=path, SEARCH=path),
+                patch.object(queue.subprocess, "run") as run,
+            ):
+                queue.benchmark_full_tree("test", summary)
+                self.assertEqual(run.call_count, 2)
+                cmd = run.call_args_list[0].args[0]
+                self.assertEqual(
+                    cmd[-8:],
+                    [
+                        "--seed",
+                        "812800000",
+                        "--games",
+                        "2048",
+                        "--simulations",
+                        "256",
+                        "--method",
+                        "full-tree",
+                    ],
+                )
+                self.assertIn(
+                    "scripts.jax_zero.root_report", run.call_args_list[1].args[0]
+                )
+                summary["means"][queue.FULL_TREE] = {}
+                run.reset_mock()
+                queue.benchmark_full_tree("test", summary)
+                self.assertEqual(run.call_count, 1)
+                with self.assertRaises(ValueError):
+                    queue.benchmark_full_tree("test", summary | {"seed": 0})
+
     def test_queue_requires_complete_results_and_idle_workers(self):
         states = dict.fromkeys(queue.JOBS, "EXITED")
         self.assertTrue(queue.ready(states, queue.EXPECTED))
