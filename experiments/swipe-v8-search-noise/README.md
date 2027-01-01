@@ -71,3 +71,26 @@ greedy move 9.02% of the time, up from 5.89% at 256.
 [All noise metrics and clustered intervals](noise.json) ·
 [Input and repeat hashes](manifest.json) ·
 [Analysis code](../../scripts/jax_zero/line_noise_report.py)
+
+## Complete games on identical deals
+
+Each search started from the same deal IDs (812,800,000 through
+812,802,047). The game stream is independent of simulated draws. Timing
+includes compilation and completing the longest games on the RTX 5090.
+
+| Standard PUCT | Mean | Median | Early exits | 6,144+ | Wins | Win rate | Minutes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | 616,033 | 617,313 | 33 | 58.35% | 300 | 14.65% | 11.8 |
+| 512 | 731,130 | 726,490.5 | 25 | 68.75% | 427 | 20.85% | 22.9 |
+
+Moving from 256 to 512 gained 115,097 points per game (+18.68%, paired
+95% interval +85,870 to +144,323 points). The win-rate gain was 6.20
+percentage points (95% interval +3.91 to +8.49). Both budgets won 73 of
+the same deals. There were 354 wins unique to 512 and 227 unique to 256.
+A stronger average player can still lose games a weaker player wins.
+
+The [earlier 256-simulation sequential-halving player](../swipe-v8-g12/README.md)
+averaged 752,298 with 403 wins in 11.6 minutes. The mean score difference
+for conventional 512 relative to halving was −21,168 (−51,032 to +8,696).
+The win-rate difference was +1.17 percentage points (−1.25 to +3.59).
+Neither metric clearly separated these players on this panel.
