@@ -26,6 +26,29 @@ def interval(values, ids, z):
     return [mean, mean - z * se, mean + z * se]
 
 
+def ablate(weights):
+    """Disconnect added channels in a copy, retaining every co-trained base weight."""
+    w = jax.tree.map(np.asarray, weights)
+
+    def cut(layer, key, keep=0):
+        kernel, bias = layer[key]
+        if len(kernel) > keep:
+            kernel = kernel.copy()
+            kernel[keep:] = 0
+            layer[key] = kernel, bias if keep else np.zeros_like(bias)
+
+    line, cell, head, _ = cap.ARMS["base"]
+    for b in w["blocks"]:
+        cut(b, "write", line)
+        cut(b, "down", cell)
+        if "attention" in b:
+            cut(b["attention"], "out")
+    if "lane_policy" in w:
+        cut(w["lane_policy"], "out")
+    cut(w, "policy", head)
+    return jax.device_put(w)
+
+
 def run():
     if v1.read(study.OUT / "live.json")["phase"] != "Complete":
         raise RuntimeError("expected all fits and games to finish")
@@ -48,6 +71,7 @@ def run():
         "positions": {k: int(m.sum()) for k, m in masks.items()},
         "deals": {k: len(np.unique(ids[m])) for k, m in masks.items()},
         "kl": {},
+        "ablation": {},
     }
     template = line_model.initialize(0, **line_online.v8_settings("probe")["model"])
     q = rows[:, 26:30]
@@ -73,6 +97,18 @@ def run():
             for k, m in masks.items()
         }
         result["kl"][name] = row
+        if name != "base":
+            off = distill.predict(line_model.mixed(ablate(weights)), rows)
+            off_kl = np.sum(
+                q * np.log(np.maximum(q, 1e-12) / np.maximum(off, 1e-12)), axis=1
+            )
+            changed = p[:, ::-1].argmax(1) != off[:, ::-1].argmax(1)
+            result["ablation"][name] = {
+                "changed": int(changed.sum()),
+                "total": len(q),
+                "mean_tv": float(0.5 * np.abs(off - p).sum(1).mean()),
+                "kl_off_minus_on": interval(off_kl.astype(float) - kl, ids, z),
+            }
         print(name, row["all"], flush=True)
     v1.save(study.OUT / "held-by-stage.json", result)
 

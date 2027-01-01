@@ -6,7 +6,7 @@ import numpy as np
 
 from . import learn, line_model, line_online
 from . import line_capacity as cap
-from .line_capacity_probe import interval
+from .line_capacity_probe import ablate, interval
 from .test_line_model import examples
 
 
@@ -69,11 +69,30 @@ class CapacityTest(unittest.TestCase):
             logits = np.asarray(line_model.forward(w, rows)[0]).reshape(2, 8, 4)
             self.assertGreater(np.max(np.abs(logits[:, 0] - original)), 1e-6)
             np.testing.assert_allclose(
+                line_model.forward(ablate(w), self.x)[0], original, atol=1e-6
+            )
+            np.testing.assert_allclose(
                 logits, logits[:, 0, perms[:, 22:26] - 22], atol=2e-6
             )
             np.testing.assert_array_equal(
                 logits.reshape(-1, 4) == -1e6, rows[:, 22:26] < 0
             )
+
+    def test_cut_only_new_channels(self):
+        w = cap.expand(self.base, "2m")
+        for key, keep in (("down", 192), ("write", 352)):
+            layer = w["blocks"][0]
+            k, bias = layer[key]
+            layer[key] = k.at[keep:].set(0.1), bias
+        k, bias = w["policy"]
+        w["policy"] = k.at[64:].set(0.1), bias
+        reduced = ablate(w)
+        self.assertGreater(float(w["policy"][0][-1, 0]), 0)
+        np.testing.assert_allclose(
+            line_model.forward(reduced, self.x)[0],
+            line_model.forward(self.base, self.x)[0],
+            atol=1e-6,
+        )
 
     def test_gradients(self):
         w = cap.expand(self.base, "hybrid")

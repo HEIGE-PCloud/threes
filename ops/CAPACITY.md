@@ -92,6 +92,11 @@ remainder. The probe restores each saved EMA, recomputes KL and checks it
 against the recorded value. It clusters paired differences by game because
 positions within one trajectory are dependent. Each stage uses a Bonferroni
 adjustment for the seven comparisons to the base. The stages are exploratory.
+The probe also disables the added units or branches in each trained model
+and counts changes to the greedy action. This checks whether the model uses
+the additions. The original parameters have adapted alongside the new ones,
+so an ablation measures dependence on those additions. Compare independently
+fitted students to assess whether including them helped.
 
 Run `python experiments/swipe-v8-g12-capacity/check.py results` on the archived
 results directory to verify checksums, game IDs, statistics and intervals.
