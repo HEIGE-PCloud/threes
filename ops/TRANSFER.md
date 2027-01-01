@@ -110,3 +110,13 @@ Read results/live.json in each directory for progress. The labels have
 checksums in results/labels.json. The transfer directory contains
 results/report.json, per-deal arrays and EMA checkpoints. Only completed
 game panels appear in the report. The summary is keyed by update count.
+
+After completion, run
+`python experiments/swipe-v8-g12-transfer/check.py results` from the
+student workspace with the final verification script. It checks all 73
+game files, all 72 fitted checkpoints and the saved paired statistics.
+It also gives Bonferroni-adjusted intervals for 11 comparisons at each
+checkpoint separately. Two compare alternative teachers with conventional
+PUCT for the base student, and nine compare new architectures with the
+base student for their respective teachers. The primary family is at
+6,000 updates. The 3,000-update family is exploratory.
