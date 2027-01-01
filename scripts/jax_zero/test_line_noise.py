@@ -4,11 +4,46 @@ import jax
 import numpy as np
 
 from . import line_noise as noise
+from . import line_noise_report as report
 from . import rollout, search
 from .test_line_gain import tiny
 
 
 class NoiseTest(unittest.TestCase):
+    def test_unbiased_square_and_kl_bracket(self):
+        # Enumerate every equally likely triplet from two possible searches.
+        q = np.array([[0.25, 0.75, 0, 0], [0.75, 0.25, 0, 0]])
+        z = (np.arange(8)[None, :] >> np.arange(3)[:, None]) & 1
+        p = q[z]
+        model = np.tile([0.625, 0.375, 0, 0], (8, 1))
+        values, _ = report.terms(p, z, {"test": model})
+        self.assertAlmostEqual(values["squared_noise"].mean(), 0.125)
+        self.assertAlmostEqual(values["test_squared_excess"].mean(), 2 * 0.125**2)
+        self.assertAlmostEqual(values["different_move_percent"].mean(), 50)
+        actual = report.kl(q, q.mean(0)).mean()
+        self.assertLess(values["kl_empirical"].mean(), actual)
+        self.assertGreater(values["kl_leave_one_out"].mean(), actual)
+        np.testing.assert_allclose(
+            values["test_kl"], values["kl_empirical"] + values["test_kl_to_average"]
+        )
+
+    def test_repeat_switch_excludes_own_search(self):
+        a = np.array([[0, 0], [1, 0], [1, 0]])
+        b = np.array([[1, 0], [0, 0], [0, 0]])
+        diff = report.compare(a, b)
+        np.testing.assert_array_equal(diff["nested_flip_percent"], [100, 0])
+        np.testing.assert_allclose(diff["independent_flip_percent"], [100 / 3, 0])
+        x, n = report.repeat_switch(a, b)["high_repeats_new_percent"]
+        np.testing.assert_array_equal(n, [6, 0])
+        np.testing.assert_array_equal(x, [200, 0])
+
+    def test_deal_clusters(self):
+        x = np.array([1.0, 3.0, 2.0])
+        ids = np.arange(3)
+        a = report.interval(x, ids)
+        self.assertAlmostEqual(a[2] - 2, 1.96 / np.sqrt(3))
+        np.testing.assert_allclose(report.interval(x.repeat(5), ids.repeat(5)), a)
+
     def test_nested_matches_standalone(self):
         net = tiny()
         stream = rollout.start(np.uint32(120010000), 6)
