@@ -218,3 +218,39 @@ restore the latest complete checkpoint, run metadata and up to 20 most
 recent online replay groups. Both paths require V1 Gen 134–163. Only
 acknowledged backups are eligible for pruning. Use `run/STOP` to stop
 at the next generation boundary.
+
+## Swipe-Line V8 · discounted score gain
+
+The [V8 service](swipe-v8.conf) runs [the launcher](train-swipe-v8.sh)
+from `/workspace/swipe-line-v8` on the 5090. The deployed trainer revision
+is `31bc9490ae456f97cffa74e7e2afd3cc886b8f18`. Keep that full SHA in
+`trainer.revision`. V7 remains stopped at Gen 71.
+
+V8 initializes the same 1,025,570 parameters as V7 with fresh weights,
+Adam and EMA. The four policy logits learn the search visit distribution.
+The fifth output predicts discounted future score gain. For board score
+`S[t]` the return is `G[t] = S[t+1] - S[t] + 0.995 * G[t+1]`. Terminal
+continuation is zero. The last swipe includes the inserted tile. The
+trainer checks replay column 33 against this recurrence in both splits.
+
+The loss adds policy cross-entropy and MSE on `G[t] / (25000 + S[t])`.
+The positive floor keeps opening labels on a useful scale. Search converts
+each leaf back to points using that leaf's score and clamps negative gain
+estimates to zero. Backups use the same recurrence as replay. Selection
+uses the original CNN exploitation term `Q / (Q + 128 + S[t] / 12)`,
+plus the prior exploration bonus. Validation still reports actual game scores.
+
+Gen 0 fits the V1 Gen 134–163 replay for 384,000 updates. Recovery points
+are written every 24,000 updates. Online play starts with V1 Gen 144–163
+in replay and replaces one group per generation. Each group adds 2,048
+completed training games and 21 holdouts. There are 8,192 active games,
+256 simulations per move, 12,000 updates at batch size 2,048 and 2,048
+fixed validation deals without search. The Adam and EMA states persist.
+
+The Mac dashboard uses `--swipe-v8`. The backup destination is
+`~/Threes-Backups/swipe-line-v8` with the same V1 source as V7. Restore
+the matching revision, V8 metadata, latest complete checkpoint with actor
+stream, up to 20 recent V8 replay groups and the original V1 source files.
+For an interrupted Gen 0 use `initial-fit.json` and its matching state file.
+The generation backup agent begins transferring after Gen 0 publishes.
+Create `run/STOP` for a stop at a generation boundary.

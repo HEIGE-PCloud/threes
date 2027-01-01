@@ -584,8 +584,12 @@
       }
       function render() {
         if (!data) return;
+        const v8 = data.settings?.architecture === "swipe-line-v8";
         const v7 = data.settings?.architecture === "swipe-line-v7";
-        const scoreModel = v7 || data.settings?.architecture === "swipe-line-v6";
+        const scoreModel = v8 || v7 || data.settings?.architecture === "swipe-line-v6";
+        const target = v8 ? "Discounted gain" : "Final score";
+        const fixedMSE = v8 ? "Fixed gain MSE" : "Fixed score MSE";
+        const errorKey = v8 ? "gain_mae" : "final_mae";
         const v5 = data.settings?.architecture === "swipe-line-v5";
         const v4 = data.settings?.architecture === "swipe-line-v4";
         const v2 = data.settings?.architecture === "swipe-line-v2";
@@ -597,13 +601,15 @@
             "1,003,963 parameters · Six passes · BF16 · 4,096 games · Two epochs · No replay";
           $("notes").textContent =
             "Gen 0 starts from the original 384k checkpoint. Each model finishes all 4,096 games before the next model trains. Each fresh position is used exactly twice. Adam and EMA persist across generations. Charts refresh every 10 seconds.";
-        } else if (v7) {
-          document.title = "Swipe-Line V7 · Threes";
-          $("heading").textContent = "Swipe-Line V7";
+        } else if (v7 || v8) {
+          const version = v8 ? "V8" : "V7";
+          document.title = "Swipe-Line " + version + " · Threes";
+          $("heading").textContent = "Swipe-Line " + version;
           $("architecture").textContent =
-            "1,025,570 parameters · Six passes · BF16 · Policy 64 · Value 128";
+            "1,025,570 parameters · Six passes · BF16 · Policy 64 · Value 128" +
+            (v8 ? " · Discounted gain · γ = 0.995" : "");
           $("notes").textContent =
-            "Gen 0 trains for 384,000 updates on V1 Gen 134–163. Each round adds 2,048 training games, holds out 21 and runs 12,000 updates. Replay keeps 20 groups (40,960 games). V7 replaces the last V1 group at Gen 20.";
+            "Gen 0 trains for 384,000 updates on V1 Gen 134–163. Each round adds 2,048 training games, holds out 21 and runs 12,000 updates. Replay keeps 20 groups (40,960 games). " + version + " replaces the last V1 group at Gen 20.";
         } else if (scoreModel) {
           document.title = "Swipe-Line V6 · Threes";
           $("heading").textContent = "Swipe-Line V6";
@@ -712,7 +718,7 @@
         const curve = l.curve || data.curve || [],
           point = curve.at(-1);
         $("summary").innerHTML =
-          (scoreModel && !last ? card("Fixed score MSE", loss(point?.fixed_mse), "8,192 held-out positions") : card(
+          (scoreModel && !last ? card(fixedMSE, loss(point?.fixed_mse), "8,192 held-out positions") : card(
             "Validation mean",
             num(v?.mean_score),
             v
@@ -759,7 +765,7 @@
               "update",
             ) +
             (scoreModel ?
-              plot("Fixed score MSE", curve, [["Final score", r => r.fixed_mse]], loss, "update") +
+              plot(fixedMSE, curve, [[target, r => r.fixed_mse]], loss, "update") +
               plot("Fixed policy loss", curve, [["Cross-entropy", r => r.fixed_policy]], loss, "update") : "") +
             plot(
               "Learning rate × 10⁶",
@@ -898,7 +904,9 @@
           ];
           html +=
             '<h2>Learning across generations</h2><p>' +
-            (scoreModel ? "Loss adds policy cross-entropy and mean squared error on final score divided by 1,594,323. Fixed uses the original holdout. Recent uses held-out games in the current window. Replay samples training positions."
+            (scoreModel ? "Loss adds policy cross-entropy and mean squared error on " +
+              (v8 ? "discounted gain divided by (25,000 + current score). Search converts predictions back to points." : "final score divided by 1,594,323.") +
+              " Fixed uses the original holdout. Recent uses held-out games in the current window. Replay samples training positions."
             : sync ? "Fixed uses the original held-out positions. Fresh compares the same sample of new training positions before and after both epochs. Opening crowding counts games already lost or with at most one empty cell after 50 moves."
               : "Fixed games come from the original holdout. Recent games are held out from the rolling window.") +
             ' Components show unweighted losses.</p><div class="plots">' +
@@ -918,10 +926,10 @@
             ], loss) +
             plot("Policy loss", rows, losses("policy"), loss) +
             (scoreModel ?
-              plot("Final score MSE", rows, losses("mse"), loss) +
-              plot("Mean absolute error · points", rows, [
-                ["Fixed", r => r.diagnostics.teacher?.final_mae],
-                ["Recent", r => r.diagnostics.recent?.final_mae],
+              plot(target + " MSE", rows, losses("mse"), loss) +
+              plot(target + " · Mean absolute error in points", rows, [
+                ["Fixed", r => r.diagnostics.teacher?.[errorKey]],
+                ["Recent", r => r.diagnostics.recent?.[errorKey]],
               ]) :
               plot("Future gain loss", rows, losses("gain"), loss) +
               plot("Final score loss", rows, losses("final"), loss) +
