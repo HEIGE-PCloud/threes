@@ -9,7 +9,18 @@ from pathlib import Path
 import jax
 import numpy as np
 
-from . import game, line_actor, line_corrections, line_sync, rollout, v1, v1_eval
+from . import (
+    architecture_trial,
+    game,
+    line_actor,
+    line_corrections,
+    line_model,
+    line_online,
+    line_sync,
+    rollout,
+    v1,
+    v1_eval,
+)
 
 CHUNK = 8
 RANKS = (12, 13, 14, 15)
@@ -83,18 +94,37 @@ def load_chunk(path, lanes):
     return jax.device_put(stream), events
 
 
-def run(root, gen, out, seed, count, sims, revision):
-    if jax.default_backend() != "gpu":
-        raise RuntimeError("expected a GPU")
-    if min(count, sims) < 1 or seed < 0 or seed + count + 31 >= 2**32:
-        raise ValueError("invalid budget or game range")
-    config = v1.read(root / "settings.json")
+def load_actor(root, gen, config):
+    """V7 and V8 have the same tensor shapes but different value units and keys."""
+    version = config["architecture"]
+    if version in ("swipe-line-v7", "swipe-line-v8"):
+        settings = (
+            line_online.v8_settings
+            if version.endswith("8")
+            else line_online.v7_settings
+        )
+        expected = settings(config["commit"])
+        for key in ("actor", "model", "discount", "parameters"):
+            if config[key] != expected[key]:
+                raise ValueError(f"unexpected {version} {key}")
+        template = line_model.initialize(0, **config["model"])
+        path = line_corrections.checked(v1.folder(root, gen), "model.npz")
+        return architecture_trial.restore(path, template)
     if (
         config["actor"] != line_actor.settings("baseline", 6)
         or config["discount"] != 0.995
     ):
         raise ValueError("different model or search configuration")
-    weights = line_corrections.checkpoint(root, gen)
+    return line_corrections.checkpoint(root, gen)
+
+
+def run(root, gen, out, seed, count, sims, revision):
+    if jax.default_backend() != "gpu":
+        raise RuntimeError("expected a GPU")
+    if count < 1 or sims < 0 or seed < 0 or seed + count + 31 >= 2**32:
+        raise ValueError("invalid budget or game range")
+    config = v1.read(root / "settings.json")
+    weights = load_actor(root, gen, config)
     net = line_actor.model(weights, 6)
     width = ((count + 31) // 32) * 32
     settings = {
@@ -105,14 +135,17 @@ def run(root, gen, out, seed, count, sims, revision):
         "simulations": sims,
         "exploration_noise": False,
         "sample_moves": False,
-        "actor": line_actor.settings("baseline", 6)
-        | {"batch": width, "search": {"simulations": sims}},
+        "actor": config["actor"] | {"batch": width, "search": {"simulations": sims}},
         "revision": revision,
         "jax": jax.__version__,
         "device": jax.devices()[0].device_kind,
         "precision": "bf16",
         "parameters": sum(x.size for x in jax.tree.leaves(weights)),
     }
+    if config["architecture"] in ("swipe-line-v7", "swipe-line-v8"):
+        settings.update(
+            architecture=config["architecture"], discount=config["discount"]
+        )
     dest = out / "settings.json"
     if dest.exists() and v1.read(dest) != settings:
         raise ValueError("different benchmark settings")

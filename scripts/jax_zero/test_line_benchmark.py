@@ -5,11 +5,30 @@ from tempfile import TemporaryDirectory
 import jax
 import numpy as np
 
+from . import architecture_trial, line_model, line_online, network, rollout, v1
 from . import line_benchmark as bench
-from . import network, rollout
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_checkpoint_objective_and_integrity(self):
+        for config in (line_online.v7_settings("a"), line_online.v8_settings("b")):
+            with TemporaryDirectory() as d:
+                root = Path(d)
+                folder = v1.folder(root, 12)
+                folder.mkdir()
+                path = folder / "model.npz"
+                architecture_trial.save(
+                    path, line_model.initialize(5, **config["model"])
+                )
+                v1.save(folder / "hashes.json", {"model.npz": v1.digest(path)})
+                model = bench.load_actor(root, 12, config)
+                self.assertEqual(network.discount(model), config["discount"])
+                with self.assertRaises(ValueError):
+                    bench.load_actor(root, 12, config | {"discount": 0.9})
+                path.write_bytes(b"incomplete")
+                with self.assertRaises(ValueError):
+                    bench.load_actor(root, 12, config)
+
     def test_first_terminal_and_padding(self):
         ids = np.tile([1, 2, 3], (bench.CHUNK, 1))
         rank = np.full_like(ids, 11)
