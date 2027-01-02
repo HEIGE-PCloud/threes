@@ -324,6 +324,19 @@ across this boundary. Value loss uses different labels on each side.
 The first new self-play group uses the last pre-switch weights and can
 include moves from earlier generations.
 
+#### Live V9 switch
+
+| Checkpoint | Configuration |
+| --- | --- |
+| Gen 93 | Final constant 0.995 checkpoint, revision `fc8772b`, optimizer step 1,500,000 |
+| Gen 94 | First collection and fit with scheduled discounts, revision `2bf9e0c` |
+
+The reload restored 8,192 active games and 25 queued games. The Gen 93
+replay window covers groups 74–93. The first scheduled fit rotates in
+group 94, sampling groups 75–94. The zero-search mean at the switch was
+482,792 over 2,048 fixed deals, with 104 wins. Gen 94 validation is the
+first evaluation of weights updated with the new labels.
+
 ### Pinned rollback
 
 Save the original settings separately before switching. At the boundary
