@@ -3,15 +3,82 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Swipe-Line V1 · Threes</title>
+    <script>
+      // Resolve the saved preference before the first paint, even on a slow feed.
+      const themeKey = "threes.swipe.theme";
+      const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+      function applyTheme(preference) {
+        const root = document.documentElement;
+        const mode = ["light", "dark"].includes(preference) ? preference : "system";
+        root.dataset.preference = mode;
+        root.dataset.theme = mode === "system" ? (systemDark.matches ? "dark" : "light") : mode;
+      }
+      try {
+        applyTheme(localStorage.getItem(themeKey));
+      } catch {
+        applyTheme("system");
+      }
+    </script>
     <style>
+      :root {
+        color-scheme: light;
+        --page: #f4f6f7;
+        --panel: #fff;
+        --ink: #162f38;
+        --muted: #536977;
+        --accent: #06746d;
+        --border: #dce4e6;
+        --control: #cbd9de;
+        --live: #07604f;
+        --live-bg: #daf4e9;
+        --warning: #793700;
+        --warning-bg: #ffead4;
+        --axis: #566f7e;
+        --grid: #e1e8ea;
+        --cursor: #779395;
+        --legend: #445d6b;
+        --teal: #008077;
+        --orange: #c85b32;
+        --purple: #6552b6;
+        --blue: #427bab;
+        --divider: #edf1f3;
+        --table-head: #f8fafb;
+        --hover: #edf8f5;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page: #0b141a;
+        --panel: #131f27;
+        --ink: #e8f1f5;
+        --muted: #abc0cb;
+        --accent: #71dfc9;
+        --border: #283b46;
+        --control: #465e6c;
+        --live: #8af0ca;
+        --live-bg: #123c35;
+        --warning: #ffcd91;
+        --warning-bg: #492e18;
+        --axis: #a1b6c3;
+        --grid: #30434e;
+        --cursor: #bfced7;
+        --legend: #c4d6de;
+        --teal: #52d6c1;
+        --orange: #ff996d;
+        --purple: #b8a0ff;
+        --blue: #78baff;
+        --divider: #273841;
+        --table-head: #1a2b35;
+        --hover: #193738;
+      }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        background: #f4f6f7;
-        color: #162f38;
+        background: var(--page);
+        color: var(--ink);
         font:
           14px/1.5 system-ui,
           sans-serif;
@@ -59,21 +126,21 @@
       .key,
       label,
       footer {
-        color: #536977;
+        color: var(--muted);
         font-size: 13px;
       }
       .eyebrow {
         font-size: 11px;
         letter-spacing: 1.3px;
-        color: #06746d;
+        color: var(--accent);
         font-weight: 750;
       }
       section,
       article,
       .grid > div,
       .scroll {
-        background: white;
-        border: 1px solid #dce4e6;
+        background: var(--panel);
+        border: 1px solid var(--border);
         border-radius: 13px;
         padding: 16px;
         min-width: 0;
@@ -111,14 +178,14 @@
       }
       #badge {
         font-weight: 650;
-        color: #07604f;
-        background: #daf4e9;
+        color: var(--live);
+        background: var(--live-bg);
         padding: 5px 11px;
         border-radius: 18px;
       }
       #badge.warn {
-        background: #ffead4;
-        color: #793700;
+        background: var(--warning-bg);
+        color: var(--warning);
       }
       .grid,
       .plots {
@@ -155,14 +222,22 @@
         margin: 18px 0 6px;
         gap: 16px;
       }
+      .theme {
+        margin-left: auto;
+      }
       select {
         padding: 6px;
-        border: 1px solid #cbd9de;
+        border: 1px solid var(--control);
         border-radius: 7px;
         font: inherit;
-        color: inherit;
-        background: white;
+        color: var(--ink);
+        background: var(--panel);
         margin-left: 4px;
+        cursor: pointer;
+      }
+      select:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
       svg {
         width: 100%;
@@ -171,14 +246,14 @@
         touch-action: pan-y;
       }
       svg text {
-        fill: #607785;
+        fill: var(--axis);
         font: 12px system-ui;
       }
       article output {
         display: block;
         min-height: 19px;
         font-size: 12px;
-        color: #445d6b;
+        color: var(--legend);
       }
       .scroll {
         margin-top: 12px;
@@ -196,34 +271,34 @@
       td {
         padding: 9px 13px;
         text-align: right;
-        border-bottom: 1px solid #edf1f3;
+        border-bottom: 1px solid var(--divider);
       }
       th {
         position: sticky;
         top: 0;
-        color: #526a74;
-        background: #f8fafb;
+        color: var(--muted);
+        background: var(--table-head);
         font-weight: 550;
       }
       td:first-child,
       th:first-child {
         position: sticky;
         left: 0;
-        background: #f8fafb;
+        background: var(--table-head);
         font-weight: 650;
       }
       th:first-child {
         z-index: 2;
       }
       tbody tr:hover {
-        background: #edf8f5;
+        background: var(--hover);
       }
       details {
         margin: 15px 0;
       }
       summary {
         cursor: pointer;
-        color: #115c61;
+        color: var(--accent);
       }
       footer {
         margin: 22px 0;
@@ -263,6 +338,22 @@
         }
         section .row {
           gap: 3px;
+        }
+      }
+      @media (max-width: 680px) {
+        nav {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .theme {
+          margin-left: 0;
+        }
+        select {
+          display: block;
+          width: 100%;
+          min-height: 40px;
+          margin: 3px 0 0;
+          font-size: 16px;
         }
       }
     </style>
@@ -310,6 +401,13 @@
             <option value="5">5 generations</option>
             <option value="10">10 generations</option>
           </select></label
+        ><label class="theme"
+          >Theme
+          <select id="theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select></label
         >
       </nav>
       <div id="view"></div>
@@ -323,7 +421,7 @@
     </main>
     <script>
       const $ = (id) => document.getElementById(id),
-        colors = ["#008077", "#c85b32", "#6552b6", "#427bab"],
+        colors = ["var(--teal)", "var(--orange)", "var(--purple)", "var(--blue)"],
         valid = Number.isFinite;
       const num = (n, d = 0) =>
         valid(n)
@@ -427,7 +525,7 @@
           for (let i = 0; i <= 3; i++) {
             const y = min + ((max - min) * i) / 3;
             out +=
-              '<path stroke="#e1e8ea" d="M' +
+              '<path stroke="var(--grid)" d="M' +
               L +
               " " +
               Y(y) +
@@ -478,7 +576,7 @@
           svg.setAttribute("viewBox", "0 0 " + width + " 181");
           svg.innerHTML =
             out +
-            '<line stroke="#779395" stroke-dasharray="3 3" y1="8" y2="148" opacity=".65"/>';
+            '<line stroke="var(--cursor)" stroke-dasharray="3 3" y1="8" y2="148" opacity=".65"/>';
           function show(p) {
             const line = svg.lastElementChild;
             for (const key of ["x1", "x2"]) line.setAttribute(key, X(p.x));
@@ -1096,6 +1194,22 @@
         }
       }
       for (const k of ["axis", "range", "smooth"]) $(k).onchange = render;
+      const theme = $("theme");
+      theme.value = document.documentElement.dataset.preference;
+      theme.onchange = () => {
+        applyTheme(theme.value);
+        try {
+          localStorage.setItem(themeKey, theme.value);
+        } catch {
+          // Storage may be disabled. The selection still works in this tab.
+        }
+      };
+      systemDark.addEventListener("change", () => applyTheme(theme.value));
+      window.addEventListener("storage", (event) => {
+        if (event.key !== themeKey && event.key !== null) return;
+        applyTheme(event.newValue);
+        theme.value = document.documentElement.dataset.preference;
+      });
       window.addEventListener("resize", render);
       refresh();
       setInterval(refresh, 10000);
