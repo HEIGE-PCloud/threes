@@ -22,6 +22,25 @@ SCORE_SCALE = int(POINTS[-1])
 # The floor keeps the opening well scaled even when no points have been earned.
 GAIN_FLOOR = 25000
 GAIN_DISCOUNT = 0.995
+GAIN_TIERS = ((13, 0.998), (14, 1.0))
+
+
+def tiered_discount(board, xp=jnp):
+    """Per-swipe discount, from the largest rank BEFORE the swipe."""
+    rank = board.max(axis=-1)
+    result = xp.float32(GAIN_DISCOUNT)
+    for minimum, gamma in GAIN_TIERS:
+        result = xp.where(rank >= minimum, xp.float32(gamma), result)
+    return result
+
+
+def discount_settings():
+    return {
+        "base": GAIN_DISCOUNT,
+        "tiers": [
+            {"tile": 3 << (rank - 3), "discount": gamma} for rank, gamma in GAIN_TIERS
+        ],
+    }
 
 
 def gain_scale(rows):

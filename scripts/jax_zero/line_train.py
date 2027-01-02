@@ -58,7 +58,7 @@ def settings(commit):
     }
 
 
-def check_gain(rows):
+def check_gain(rows, *, tiered=False):
     """Check every stored return, including the final insertion and episode cuts."""
     if not len(rows) or rows[-1, 31] != 1:
         raise ValueError("incomplete discounted replay")
@@ -71,9 +71,12 @@ def check_gain(rows):
         future = np.roll(following[:, 33], -1)[: len(block)]
         end = block[:, 31] == 1
         predicted = np.where(end, block[:, 32], nxt) - points[: len(block)]
-        predicted = predicted.astype("f") + np.where(end, 0, future) * np.float32(
-            game.GAIN_DISCOUNT
+        factor = (
+            game.tiered_discount(block[:, :16], np)
+            if tiered
+            else np.float32(game.GAIN_DISCOUNT)
         )
+        predicted = predicted.astype("f") + np.where(end, 0, future) * factor
         if not np.array_equal(predicted, block[:, 33]):
             raise ValueError("incorrect discounted gain in replay")
 
@@ -207,6 +210,10 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
             if "scaled_after" in config:
                 starts = line_progress.prefixes(stream)
             v1.live(root, g, "Starting self-play")
+            schedule = config.get("discount_schedule")
+            tiered = schedule is not None and g > schedule["after_generation"]
+            if tiered:
+                row["discount_schedule"] = schedule
             current, rows, unseen = line_actor.collect(
                 root,
                 g,
@@ -218,6 +225,7 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
                 held_games=config["extra"],
                 endgame="endgame" in config
                 and g > config["endgame"]["after_generation"],
+                tiered_discount=tiered,
             )
             check_group(
                 out,
@@ -230,8 +238,8 @@ def train(root, config, progress, state, stream, pools, hold, fixed, minimum=MIN
                 extra=config["extra"],
             )
             if config.get("model", {}).get("discounted_gain"):
-                check_gain(rows)
-                check_gain(unseen)
+                check_gain(rows, tiered=tiered)
+                check_gain(unseen, tiered=tiered)
             pools = (pools + [rows])[-window_size:]
             hold = (hold + [unseen])[-window_size:]
             recent = metrics.sample(np.concatenate(hold), metrics.SIZE, v1.SEED + g)

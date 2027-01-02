@@ -62,6 +62,8 @@ class Evaluation(NamedTuple):
     value: jax.Array
     points: jax.Array
     win: jax.Array
+    # Only the scheduled V9 search stores an outgoing discount per node.
+    discount: jax.Array | None = None
 
 
 class Tree(NamedTuple):
@@ -80,7 +82,7 @@ class Result(NamedTuple):
     total: jax.Array
 
 
-def evaluate(weights, states):
+def evaluate(weights, states, *, tiered_discount=False):
     legal, win, won_points = jax.vmap(game.actions)(states.board)
     obs = jax.vmap(game.observation)(states, legal)
     if network.scalar_score(weights):
@@ -120,7 +122,10 @@ def evaluate(weights, states):
     p = jnp.where(legal, jnp.maximum(p, 1e-6), 0.0)
     # Terminal lanes have no legal moves and their predictions are discarded.
     p /= jnp.maximum(p.sum(1, keepdims=True), 1e-6)
-    return obs, Evaluation(p, jnp.where(win >= 0, forced_value, v), points, win)
+    discount = game.tiered_discount(states.board) if tiered_discount else None
+    return obs, Evaluation(
+        p, jnp.where(win >= 0, forced_value, v), points, win, discount
+    )
 
 
 def last_max(x):
@@ -215,7 +220,10 @@ def backup(tree, tag, gain, value, gamma):
         active = edge >= 0
         pair = jnp.maximum(edge, 0) // OUTCOMES
         parent, action = pair // 4, pair % 4
-        v = jnp.where(active, delta + gamma * v, 0.0)
+        # A merge can cross a threshold midway down a simulated path.
+        factors = tree.nodes.discount if tree.nodes is not None else None
+        factor = gamma if factors is None else factors[lanes, parent]
+        v = jnp.where(active, delta + factor * v, 0.0)
         visits = visits.at[lanes, parent, action].add(active.astype(jnp.int32))
         total = total.at[lanes, parent, action].add(v)
         return visits, total, tree.tag[lanes, parent], tree.gain[lanes, parent], v
@@ -285,7 +293,9 @@ def grow(
                 raise ValueError("root experiments require discounted gain")
             choice, weight = root_plan(tree.visits[:, 0], tree.total[:, 0])
             leaf, tag, gain, done = walk(tree, states, sub, choice)
-        _, node = evaluate(weights, leaf)
+        _, node = evaluate(
+            weights, leaf, tiered_discount=tree.nodes.discount is not None
+        )
         # Terminal transitions get a backup but no searchable child.
         tree = tree._replace(
             nodes=jax.tree.map(lambda x, y: x.at[:, i].set(y), tree.nodes, node),
@@ -329,9 +339,20 @@ def finish(obs, root, states, keys, visits, total, simulations, explore):
     return Result(obs, policy, action, visits, total)
 
 
-def search(weights, states, keys, simulations, gamma=0.98, explore=False):
+def search(
+    weights,
+    states,
+    keys,
+    simulations,
+    gamma=0.98,
+    explore=False,
+    *,
+    tiered_discount=False,
+):
     """Trace inside jit with static search budget and exploration mode."""
-    obs, root = evaluate(weights, states)
+    if tiered_discount and not network.discounted_gain(weights):
+        raise ValueError("scheduled discount requires a gain model")
+    obs, root = evaluate(weights, states, tiered_discount=tiered_discount)
     if simulations == 0 and not explore:
         # Measure the raw policy. Even immediate wins must be picked by the CNN.
         zeros = jnp.zeros_like(root.prior)

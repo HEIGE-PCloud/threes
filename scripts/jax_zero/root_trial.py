@@ -32,13 +32,22 @@ def scaled_plan(root, visits, total):
     return (action, jnp.zeros((len(action), 5)), jnp.zeros_like(action, bool)), None
 
 
-def endgame(weights, states, keys, simulations, explore, *, widths=(4608, 2304)):
+def endgame(
+    weights,
+    states,
+    keys,
+    simulations,
+    explore,
+    *,
+    widths=(4608, 2304),
+    tiered_discount=False,
+):
     """Extend V9 searches at 3,072 and 6,144 without capping eligible lanes."""
     if simulations != 256 or not network.discounted_gain(weights):
         raise ValueError("expected V9 with a 256-simulation base")
     if len(widths) != len(ENDGAME_STAGES) or min(widths) < 1:
         raise ValueError("expected one positive batch width per extension")
-    obs, root = search.evaluate(weights, states)
+    obs, root = search.evaluate(weights, states, tiered_discount=tiered_discount)
     root, tree = search.initialize(root, keys, simulations, explore)
     ranks = states.board.max(1)
 
@@ -168,14 +177,16 @@ def chance(supports, move, visits, limit, win):
     return draw, use, jnp.where(use, weight, 1.0)
 
 
-def run(weights, states, keys, simulations, *, method, explore=False):
+def run(
+    weights, states, keys, simulations, *, method, explore=False, tiered_discount=False
+):
     if explore and method != "scaled":
         raise ValueError("only root-scaled PUCT is enabled for online training")
     if method not in METHODS or not network.discounted_gain(weights):
         raise ValueError("expected V8 and a known root experiment")
     if simulations < 8 or simulations % 2:
         raise ValueError("need two stages with at least four visits each")
-    obs, root = search.evaluate(weights, states)
+    obs, root = search.evaluate(weights, states, tiered_discount=tiered_discount)
     root, tree = search.initialize(root, keys, simulations, explore)
     legal = root.prior > 0
     half = simulations // 2

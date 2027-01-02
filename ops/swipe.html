@@ -684,6 +684,7 @@
         if (!data) return;
         const v9 = data.settings?.architecture === "swipe-line-v9";
         const endgame = v9 && data.settings.endgame;
+        const discount = v9 && data.settings.discount_schedule;
         function searchMix(s) {
           if (!s?.search_counts || !s.decisions) return "";
           return Object.entries(s.search_counts)
@@ -1061,6 +1062,7 @@
             '<h2>Learning across generations</h2><p>' +
             (scoreModel ? "Loss adds policy cross-entropy and mean squared error on " +
               (gainModel ? "discounted gain divided by (25,000 + current score). Search converts predictions back to points." : "final score divided by 1,594,323.") +
+              (discount ? ` From Gen ${discount.after_generation + 1}, the discount is ${discount.base} below 3,072, ${discount.tiers[0].discount} at 3,072 and ${discount.tiers[1].discount.toFixed(3)} at 6,144. Gen ${discount.after_generation} is the last checkpoint with a constant discount. Replay and holdout targets changed together, so loss values across the switch are not directly comparable.` : "") +
               " Fixed uses the original holdout. Recent uses held-out games in the current window. Replay samples training positions."
             : sync ? "Fixed uses the original held-out positions. Fresh compares the same sample of new training positions before and after both epochs. Opening crowding counts games already lost or with at most one empty cell after 50 moves."
               : "Fixed games come from the original holdout. Recent games are held out from the rolling window.") +

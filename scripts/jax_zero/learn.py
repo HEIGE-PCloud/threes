@@ -182,7 +182,7 @@ def read(path):
     return rows
 
 
-def relabel(rows, count, gamma):
+def relabel(rows, count, gamma, *, tiered=False):
     """Reconstruct discounted gains from pre-move boards and terminal scores."""
     ends = np.flatnonzero(rows[:, 31] == 1)
     if len(ends) != count or not len(ends) or ends[-1] != len(rows) - 1:
@@ -198,12 +198,17 @@ def relabel(rows, count, gamma):
     points = game.POINTS[out[:, :16].astype(np.int32)].sum(axis=1, dtype=np.float32)
     out[:-1, 33] = np.diff(points)
     out[ends, 33] = out[ends, 32] - points[ends]
+    if tiered:
+        if gamma != game.GAIN_DISCOUNT:
+            raise ValueError("unexpected base discount for scheduled returns")
+        discounts = game.tiered_discount(out[:, :16], np)
     idx = ends
     while len(idx):
         active = idx > starts
         starts = starts[active]
         idx = idx[active] - 1
-        out[idx, 33] += np.float32(gamma) * out[idx + 1, 33]
+        factor = discounts[idx] if tiered else np.float32(gamma)
+        out[idx, 33] += factor * out[idx + 1, 33]
     return out
 
 

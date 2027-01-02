@@ -11,6 +11,7 @@ import numpy as np
 from . import architecture_trial as trial
 from . import (
     game,
+    learn,
     line_actor,
     line_bootstrap,
     line_million,
@@ -124,7 +125,7 @@ def v8_settings(commit):
     }
 
 
-def v9_settings(commit, *, endgame_after=None):
+def v9_settings(commit, *, endgame_after=None, discount_after=None):
     config = v8_settings(commit) | {
         "architecture": "swipe-line-v9",
         "scaled_after": V8_GENERATION,
@@ -140,6 +141,17 @@ def v9_settings(commit, *, endgame_after=None):
             "after_generation": endgame_after,
             **v1.self_play_settings("baseline", rollout.ENDGAME_TREE),
         }
+    if discount_after is not None:
+        if (
+            type(discount_after) is not int
+            or endgame_after is None
+            or discount_after < max(endgame_after, config["window"])
+        ):
+            raise ValueError("expected V9 with full online replay and tiered search")
+        config["discount_schedule"] = {
+            "after_generation": discount_after,
+            **game.discount_settings(),
+        }
     return config
 
 
@@ -152,6 +164,10 @@ def completed(config, latest):
 
 
 def restore(root, initial, config):
+    if "discount_schedule" in config:
+        boundary = config["discount_schedule"]["after_generation"]
+        if v1.read(root / "progress.json")["latest"] < boundary:
+            raise ValueError("missing V9 discount boundary checkpoint")
     if "endgame" in config:
         boundary = config["endgame"]["after_generation"]
         if v1.read(root / "progress.json")["latest"] < boundary:
@@ -251,6 +267,16 @@ def online_source(groups, config):
     return groups[-size:]
 
 
+def replay_targets(rows, count, generation, schedule):
+    """Verify the stored objective before deriving the active in-memory targets."""
+    stored_tiered = schedule is not None and generation > schedule["after_generation"]
+    line_train.check_gain(rows, tiered=stored_tiered)
+    if schedule is not None and not stored_tiered:
+        rows = learn.relabel(rows, count, game.GAIN_DISCOUNT, tiered=True)
+        line_train.check_gain(rows, tiered=True)
+    return rows
+
+
 def window(root, source, latest, config=None):
     def status(_, generation):
         v1.live(root, latest + 1, "Verifying replay", source_generation=generation)
@@ -258,11 +284,19 @@ def window(root, source, latest, config=None):
     config = settings("") if config is None else config
     size = config["window"]
     boundary = config.get("group_switch_after", 0)
+    schedule = config.get("discount_schedule")
     pools, held = line_million.groups(source, status)
     if config["model"].get("discounted_gain"):
         for train, valid in zip(pools, held, strict=True):
             line_train.check_gain(train)
             line_train.check_gain(valid)
+    # Fixed positions must be relabelled BEFORE sampling breaks up the games.
+    # V9's switch requires a full online window, so source training rows drop out.
+    if schedule is not None:
+        held = [
+            learn.relabel(valid, v1.HOLD, game.GAIN_DISCOUNT, tiered=True)
+            for valid in held
+        ]
     fixed = metrics.sample(np.concatenate(held), metrics.SIZE, line_million.SEED)
     # The initial fit and fixed holdout always see all 30 source groups.
     if config["model"].get("scalar_score"):
@@ -292,8 +326,8 @@ def window(root, source, latest, config=None):
             extra=v1.HOLD if i <= boundary else config["extra"],
         )
         if config["model"].get("discounted_gain"):
-            line_train.check_gain(train)
-            line_train.check_gain(valid)
+            train = replay_targets(train, config["games"], i, schedule)
+            valid = replay_targets(valid, config["extra"], i, schedule)
         return train, valid
 
     for group in replay_groups(latest, size, boundary):
@@ -405,8 +439,12 @@ def run(
         raise ValueError("provide an initial checkpoint only for V2, V4 and V5")
     path = root / "settings.json"
     if v9:
-        schedule = v1.read(path).get("endgame", {}) if path.exists() else {}
-        config = v9_settings(commit, endgame_after=schedule.get("after_generation"))
+        pinned = v1.read(path) if path.exists() else {}
+        config = v9_settings(
+            commit,
+            endgame_after=pinned.get("endgame", {}).get("after_generation"),
+            discount_after=pinned.get("discount_schedule", {}).get("after_generation"),
+        )
     elif v8:
         config = v8_settings(commit)
     elif v7:

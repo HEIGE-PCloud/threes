@@ -99,6 +99,7 @@ def collect(
     train_games=None,
     held_games=None,
     endgame=False,
+    tiered_discount=False,
 ):
     """Use the current network, never the frozen calibration checkpoint."""
     scalar = network.scalar_score(weights)
@@ -112,10 +113,12 @@ def collect(
         raise ValueError("scalar search and replay discount must match the model")
     if len(stream.stream.ids) != v1.BATCH:
         raise ValueError("wrong self-play batch")
+    if tiered_discount and not endgame:
+        raise ValueError("scheduled discount requires the endgame actor")
     if endgame:
         if tree != "root-scaled":
             raise ValueError("endgame extension requires the V9 actor")
-        tree = rollout.ENDGAME_TREE
+        tree = rollout.DISCOUNT_TREE if tiered_discount else rollout.ENDGAME_TREE
     return v1.collect(
         root,
         generation,

@@ -17,6 +17,7 @@ from . import (
     budget,
     fast_inference,
     fast_tree,
+    game,
     learn,
     network,
     rollout,
@@ -89,7 +90,9 @@ def self_play_settings(inference, tree):
         info["inference"] = inference
     if tree != "baseline":
         info["tree"] = tree
-    if tree == rollout.ENDGAME_TREE:
+    if tree == rollout.DISCOUNT_TREE:
+        info["discount_schedule"] = game.discount_settings()
+    if tree in rollout.ENDGAME_TREES:
         from .root_trial import ENDGAME_STAGES
 
         info["tiers"] = [
@@ -151,7 +154,7 @@ def collect(
         extended = stream.advance(model, g - 1, simulations=SIMULATIONS, tree=tree)
         elapsed = time.monotonic() - start
         decisions = BATCH * (stream.history.tick - begin)
-        if tree == rollout.ENDGAME_TREE:
+        if tree in rollout.ENDGAME_TREES:
             for stop in extended_counts:
                 extended_counts[stop] += extended[stop]
             budget = search_counts(decisions, extended_counts)
@@ -165,6 +168,11 @@ def collect(
             decisions=decisions,
             rate=decisions / elapsed,
             tick=stream.history.tick,
+            **(
+                {"discount_schedule": settings["discount_schedule"]}
+                if tree == rollout.DISCOUNT_TREE
+                else {}
+            ),
             **budget,
         )
     episodes = [stream.ready.popleft() for _ in range(total)]
@@ -190,6 +198,11 @@ def collect(
     np.save(out / "episodes.npy", games)
     train = np.concatenate([e.rows for i, e in enumerate(episodes) if i not in held])
     hold = np.concatenate([e.rows for i, e in enumerate(episodes) if i in held])
+    if tree == rollout.DISCOUNT_TREE:
+        # This also handles complete games queued before the checkpoint and
+        # unfinished games whose prefixes were played by the previous actor.
+        train = learn.relabel(train, train_games, game.GAIN_DISCOUNT, tiered=True)
+        hold = learn.relabel(hold, held_games, game.GAIN_DISCOUNT, tiered=True)
     games = games[games[:, 6] == 0]
     result = ev.summary(games[:, :4])
     elapsed = time.monotonic() - start

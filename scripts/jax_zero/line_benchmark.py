@@ -19,6 +19,7 @@ from . import (
     line_sync,
     rollout,
     root_trial,
+    search,
     v1,
     v1_eval,
 )
@@ -27,9 +28,15 @@ CHUNK = 8
 RANKS = (12, 13, 14, 15)
 
 
-@partial(jax.jit, static_argnames=("simulations", "method"))
-def play(stream, model, simulations, method="baseline"):
-    planner = None if method == "baseline" else partial(root_trial.run, method=method)
+@partial(jax.jit, static_argnames=("simulations", "method", "tiered_discount"))
+def play(stream, model, simulations, method="baseline", *, tiered_discount=False):
+    planner = None
+    if method != "baseline":
+        planner = partial(
+            root_trial.run, method=method, tiered_discount=tiered_discount
+        )
+    elif tiered_discount:
+        planner = partial(search.search, tiered_discount=True)
 
     def step(s, _):
         return rollout.advance(
@@ -157,6 +164,15 @@ def run(root, gen, out, seed, count, sims, revision, method=None):
         settings.update(
             architecture=config["architecture"], discount=config["discount"]
         )
+    plan = config.get("discount_schedule")
+    tiered = plan is not None and gen > plan["after_generation"]
+    if tiered:
+        if plan != {
+            "after_generation": plan["after_generation"],
+            **game.discount_settings(),
+        }:
+            raise ValueError("unrecognized checkpoint discount schedule")
+        settings["discount_schedule"] = plan
     if method != "baseline":
         settings["root_method"] = method
         settings["policy"] = (
@@ -203,7 +219,9 @@ def run(root, gen, out, seed, count, sims, revision, method=None):
         if dest.exists():
             stream, events = load_chunk(dest, lanes)
         else:
-            next_stream, events = jax.device_get(play(stream, net, sims, method))
+            next_stream, events = jax.device_get(
+                play(stream, net, sims, method, tiered_discount=tiered)
+            )
             save_chunk(dest, next_stream, lanes, events)
             stream = jax.device_put(next_stream)
         consume(games, first, lanes, events, tick)

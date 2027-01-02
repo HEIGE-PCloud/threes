@@ -14,6 +14,8 @@ from . import budget_search, game, search, training_search
 MIXED_TREES = budget_search.MODES
 FAST_SIMULATIONS = 64
 ENDGAME_TREE = "root-scaled-endgame"
+DISCOUNT_TREE = "root-scaled-endgame-discount"
+ENDGAME_TREES = (ENDGAME_TREE, DISCOUNT_TREE)
 
 
 class Stream(NamedTuple):
@@ -62,11 +64,18 @@ def policy(weights, states, keys, simulations, gamma, explore, tree="baseline"):
             gamma=gamma,
             explore=explore,
         )
-    if tree in ("root-scaled", ENDGAME_TREE):
+    if tree == "root-scaled" or tree in ENDGAME_TREES:
         from . import root_trial
 
-        if tree == ENDGAME_TREE:
-            return root_trial.endgame(weights, states, keys, simulations, explore)
+        if tree in ENDGAME_TREES:
+            return root_trial.endgame(
+                weights,
+                states,
+                keys,
+                simulations,
+                explore,
+                tiered_discount=tree == DISCOUNT_TREE,
+            )
         result = root_trial.run(
             weights, states, keys, simulations, method="scaled", explore=explore
         )

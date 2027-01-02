@@ -57,7 +57,7 @@ class Games:
         )
         events = jax.device_get(events)
         self.ready.extend(self.history.push(events, version))
-        if tree == rollout.ENDGAME_TREE:
+        if tree in rollout.ENDGAME_TREES:
             from .root_trial import ENDGAME_STAGES
 
             # Rows contain the pre-move board. Step.rank is the post-move rank.
