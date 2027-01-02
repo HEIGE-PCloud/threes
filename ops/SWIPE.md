@@ -295,6 +295,62 @@ in the collection interval, excluding padding. Scores cover completed
 training games, which may span the switch. Fixed-budget benchmark commands
 and validation keep their explicit simulation counts.
 
+### V9 discount by largest tile
+
+The optional `discount_schedule` in `run/settings.json` records the last
+constant-discount checkpoint in `after_generation`. The base actor and
+its metadata stay pinned. The schedule applies to every newly searched
+move in the next collection and every value target in the next fit.
+An existing V9 run without a schedule keeps its constant 0.995 discount.
+
+| Largest tile before this swipe | Discount on future gain |
+| --- | ---: |
+| Below 3,072 | 0.995 |
+| 3,072 | 0.998 |
+| 6,144 | 1.000 |
+
+Each simulated edge backs up the immediate points gained plus the
+parent board's discount times the continuation. A threshold-crossing
+merge changes the discount starting with the following swipe. Compacted
+trees retain the discount of each node. Exploration, visit targets,
+score normalization, optimizer and zero-search validation are unchanged.
+
+The trainer verifies archived returns using their original rule, then
+recomputes column 33 in memory for older replay still in the window.
+Fixed and recent holdouts use the same rule as training. New replay files
+contain the new returns for entire games, including queued games and moves
+before the switch. Original policy visits stay intact. Compare gameplay
+across this boundary. Value loss uses different labels on each side.
+The first new self-play group uses the last pre-switch weights and can
+include moves from earlier generations.
+
+### Pinned rollback
+
+Save the original settings separately before switching. At the boundary
+record the SHA-256 of the server checkpoint's `hashes.json`. Once the Mac
+backup verifies that full generation, run [pin_v9.py](pin_v9.py) before
+the backup agent retires that actor stream. Supply the backup root, saved
+original settings file, boundary generation, new destination directory
+and server manifest digest in that order. Use Python 3.11 or later.
+
+The snapshot includes checksums, the original trainer source archive
+and revision, a full checkpoint, prior metrics and manifests, the active
+replay window, and V1 source groups. Its stream includes lane IDs, boards,
+counters, turns, unfinished trajectories, queued episodes and the next
+deal ID. The preserved seeds, IDs, turns and update numbers determine
+the random keys.
+
+For rollback, pause the experimental worker at a completed checkpoint
+and preserve that branch separately. In a **fresh** working copy of the
+rollback directory verify `sha256sum -c SHA256SUMS`. Extract
+`swipe-line-v9/trainer.tar.gz` inside `swipe-line-v9`. Provide the
+matching `threes-lab/.venv` alongside the two run directories and zstd
+on PATH. Run the archived V9 launcher from the restored directory. Keep
+later generation directories out of this copy because recovery scans
+ahead. Use a separate backup destination for the resumed timeline and
+retarget monitoring so a newer backup acknowledgement cannot suppress
+transfers. Verify the restored step, active lanes and first new generation.
+
 ### Monitoring and recovery
 
 The [dashboard](http://127.0.0.1:8769/) uses `--swipe-v9`. Scaled target
