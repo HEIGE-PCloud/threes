@@ -1,5 +1,85 @@
 # Frozen Swipe-Line benchmark
 
+## Single-game V9 inference
+
+Use a separate GPU worker with the existing JAX CUDA environment and a C++17
+compiler. This player uses one deal and one tree at a time. Only four files
+are needed from the frozen run for a given generation. Copy `settings.json`
+and the corresponding `gen-NNNN/{model.npz,metrics.json,hashes.json}` into
+the same relative paths. The loader checks the model digest and selects
+the pre- or post-G93 discounts from the configuration and checkpoint.
+No optimizer state, replay, trainer or access to its stream is required.
+
+### Calibrate first
+
+Run from the checkout root. Here G103 is an example of a scheduled-discount
+checkpoint. Keep the checkpoint, seed range and budget fixed for scored games.
+
+```sh
+export XLA_PYTHON_CLIENT_PREALLOCATE=false
+python -Bu -m scripts.jax_zero.solo_eval run 103 profile-fixed \
+  --profile-batches 1 16 32 64 128 256 --simulations 1024
+python -Bu -m scripts.jax_zero.solo_eval run 103 profile-time \
+  --profile-batches 32 64 128 256 --seconds 1
+```
+
+The timing probe takes positions every 256 turns from a separate greedy
+stream. It excludes forced choices and compilation. Each batch width receives
+the same positions. `reference.json` measures the original JAX search with
+one lane. Fixed-count mode uses the same simulation count for both players
+and reports their median latency ratio. Timed mode includes a 256-visit
+JAX reference for context only. Compare `profile.json` across widths for
+distinct boards evaluated, completed simulations, depth, agreement with
+the reference action, and latency. Measure playing strength on complete games.
+
+The CPU tree caches public states and swipes. Each batch reserves in-flight
+visits in the PUCT exploration term and leaves mean values unchanged. Repeated
+samples of the same pending leaf share one neural call and each receive a
+backup. The tree starts with small batches to limit repeats near the root.
+It evaluates unique unresolved leaves with the frozen BF16 JAX network.
+Immediate wins and sole legal swipes return directly. V9's scaled root,
+ordinary inner selection, discount per parent, and greedy final visit
+choice apply without root noise or move sampling.
+
+The environment uses the training code's JAX openings and real draw keys.
+Simulated draws use a separate native generator seeded from the JAX search
+key. Batch reservations and different simulated draws can change moves at
+equal visit counts. The time budget is a soft search deadline after warmup,
+including host traversal, GPU work, transfers and tree cleanup. A batch in
+progress can overrun. A one-million-visit ceiling bounds memory. Actual
+game transitions and writing the journal are outside this timer.
+
+### Play and resume
+
+The following example plays the first 20 deals of the V4 benchmark in order.
+At 1,850 moves per deal, one second per move takes roughly 10.3 GPU hours
+for 20 games or 51.4 hours for 100, before forced-move savings and overhead.
+Declare the sample size before starting. A small sample gives a wide interval.
+
+```sh
+python -Bu -m scripts.jax_zero.solo_eval run 103 solo-results \
+  --seed 791400000 --games 20 --seconds 1 --batch 128
+```
+
+For a reproducible fixed search budget, replace `--seconds 1` with
+`--simulations 8192` and use a fresh output directory. The example
+width and simulation count are provisional until measured on the target GPU.
+Repeat the same invocation to resume. A directory lock prevents a second
+writer. The evaluator checks configuration and replays the action journals
+against the seeded environment before continuing the unfinished game.
+Only a partial final line is discarded. Completed moves are never searched
+again. Timed reruns can choose different actions as hardware load varies.
+
+* `live.json` tracks the current deal, turn and last decision.
+* `deal-*.jsonl` contains one durable record per move with the public
+  observation, action, visits, mean gains, timing and outcome.
+* `games.csv` and `report.json` are updated after each complete game.
+  The report includes score statistics, tile counts, a 95% Wilson interval
+  for wins, latency percentiles and search work on non-forced moves.
+  Use `complete` to distinguish partial results from the final cohort.
+
+## Batched V4 benchmark
+
 [Gen 31 results and per-game data](../experiments/swipe-v4-g31-s1024/) cover 1,000 deals at 1,024 simulations per move. The frozen V4 model reached 12,288 in 385 games (38.5%).
 
 The [survey of public Threes solvers](../docs/public-solvers/) compares published results, card generators and definitions of a win.
