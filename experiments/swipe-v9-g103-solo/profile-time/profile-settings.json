@@ -1,0 +1,44 @@
+{
+  "generation": 103,
+  "sha256": "524287240bf2ec918ced47d3a7344d9ecb2e64cc649249813cc4241d55215725",
+  "discount": {
+    "base": 0.995,
+    "tiers": [
+      {
+        "tile": 3072,
+        "discount": 0.998
+      },
+      {
+        "tile": 6144,
+        "discount": 1.0
+      }
+    ]
+  },
+  "budget": {
+    "seconds": 1.0
+  },
+  "batch": [
+    32,
+    64,
+    128,
+    256,
+    512,
+    1024
+  ],
+  "games": 20,
+  "seed": 791400000,
+  "exploration_noise": false,
+  "sample_moves": false,
+  "device": "NVIDIA GeForce RTX 5090",
+  "jax": "0.6.2",
+  "source": {
+    "solo.py": "e52a264722bdf12f1878683ddecf04003dd1c184dc4f73bf0b5ab70806fa1454",
+    "solo_tree.cpp": "0ae124313af2a4e8b8bfb7975ab6d2e3ab77ebb289a7234c3bda4a7db35a49f5",
+    "solo_eval.py": "1e17ae7ef56f51845a5967afcb222e81f9aecca3c46487300fc828c206a10e9a",
+    "game.py": "a939d7c0758251846a530c2e536253214c444b464a143957a0869645881a8e7c",
+    "network.py": "b219270f21e2aba3e6cabf56d182259548f26aa36dd4cd9388a9a2485276da79",
+    "line_model.py": "83c365bbc8c6bd62397b8b8e9a8f4b3a2334cd7969ba4756584ed06fe0df901b",
+    "root_trial.py": "69e395fc2d66bfcf9f5cf3ebdd6468d0f8c30ef0b3f663ac8dd7045219bf6405",
+    "search.py": "925fddb3a79caa7611c93f6a162acbee3b1ceb22b7694d2dace385ea51999200"
+  }
+}
